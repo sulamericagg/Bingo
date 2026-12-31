@@ -18,6 +18,7 @@ import { IC } from './icones';
 import { Pe } from './pe';
 import type { Acampa, Botao } from './acampa';
 import { FoneMao } from './fone';
+import { Pontos } from './pontos';
 import type { Lavagem } from './lavagem';
 
 export interface PostoO {
@@ -64,6 +65,7 @@ export class Posto {
   private volta = document.createElement('button');
   private fone = document.createElement('button');
   private naMao: FoneMao | null = null;
+  private pontos: Pontos | null = null;
   private morto = false;
   private fazendo = false;
   private visto = '';
@@ -142,7 +144,7 @@ export class Posto {
     this.menu.classList.toggle('some', m !== 'menu');
     this.toque.style.display = m === 'pe' ? '' : 'none';
     this.fone.style.display = m === 'pe' && this.o.tel ? '' : 'none';
-    if (m !== 'pe') this.o.tel?.guarda();
+    if (m !== 'pe') this.o.tel?.guarda(), this.pontos?.fecha(), (this.pontos = null);
     this.acao.style.display = this.outra.style.display = this.terceira.style.display = 'none';
     this.visto = '';
     this.volta.style.display = m === 'espera' || m === 'tela' ? 'none' : '';
@@ -336,6 +338,10 @@ export class Posto {
       if (T.aberto()) this.naMao ??= new FoneMao(pe, this.o.drive.scene);
       this.naMao?.passo(dt, T.aberto(), T.qr());
     }
+    // a bolinha do que está na mira usa o mesmo botão da tela
+    this.pontos ??= new Pontos(this.o.wrap, () => this.acao.style.display !== 'none' && !(this.acao as HTMLButtonElement).disabled && this.acao.click());
+    const nomes: Record<string, string> = { subir: t('ouro.pt.caminhao', 'Seu caminhão'), loja: t('ouro.pt.loja', 'Restaurante') };
+    this.pontos.passo(dt, [...pe.alvos.map((a) => ({ id: a.id, nome: nomes[a.id] ?? '', p: a.p, alto: a.id === 'subir' ? 2.2 : 1.35, r: a.r })), ...(this.acampa?.pontos() ?? [])], pe.pos, this.o.drive.camera, pe.estado === 'pe' && !T?.aberto() && !this.acampa?.ocupado);
     if (antes === 'sobe' && pe.estado === 'dentro') {
       this.o.drive.olho = null;
       return this.poe('menu');
@@ -368,6 +374,7 @@ export class Posto {
     this.tela?.fecha();
     this.acampa?.dispose();
     this.naMao?.dispose();
+    this.pontos?.fecha();
     this.fone.remove();
     this.pe?.dispose();
     this.o.drive.olho = null;

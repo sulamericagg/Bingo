@@ -33,7 +33,7 @@ Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto func
 - [ ] Descer/subir: fechar a porta de frente, entrar sem girar; subir pelo carona se bloqueado; braço não gira 360
 - [ ] Descer em qualquer acostamento parado; atropelado cai em ragdoll e rola para o lado livre; trocar pneu (vídeos)
 - [ ] Correr fixo estilo botão de bonequinho; câmera de ombro com retícula; 1ª pessoa com mão; colisão do pé; andar no barro; sujar e limpar cabine; banheiro
-- [ ] Bolinha de interação em tudo; banquinho só com a caixa aberta (abre, pega, fecha); frigobar, refri, mercadinho
+- [ ] (a pé no posto e no acampamento: feito na 1.0.19; falta no pátio e na carga) Bolinha de interação em tudo; banquinho só com a caixa aberta (abre, pega, fecha); frigobar, refri, mercadinho
 - [ ] Lanterna à noite, medo no escuro (lobisomem, ET); mão no rosto com luz forte
 - [ ] Dublagem: cada NPC tem UMA voz fixa (homem 1, mulher 1); painel no site para subir áudio por tipo de fala; jogo baixa sozinho
 ## Comida, posto, sono

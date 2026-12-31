@@ -5,6 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { ASSENTO, banquinho, LISTRAS, MODELOS, pratoFeito, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
+import type { Ponto } from './pontos';
 import type { HandP, Metrics, Pose, V3 } from '../../../3d/people';
 import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
@@ -141,6 +142,13 @@ export class Acampa {
     return this.chao(CAIXA.x - 0.1, vaoBanco(2.5).z);
   }
   /** o que os botões grandes oferecem agora (até três) */
+  /** o que dá para usar no acampamento, para as bolinhas (pontos.ts) */
+  pontos(): Ponto[] {
+    if (this.cena || this.sentado >= 0 || this.mao >= 0) return [];
+    const l: Ponto[] = [{ id: 'caixa', nome: t('ouro.a.cozinha', 'Caixa-cozinha'), p: this.meioCaixa.clone(), alto: 0.35, r: 2.1 }];
+    this.e.bancos.forEach((b, i) => b && !b[3] && l.push({ id: `b${i}`, nome: t('ouro.a.cadeira', 'Cadeira'), p: this.bancos[i].position.clone(), alto: 0.75, r: 1.9 }));
+    return l;
+  }
   botoes(): Botao[] {
     if (this.cena || this.pe.estado !== 'pe') return [];
     if (this.sentado >= 0) {
