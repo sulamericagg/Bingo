@@ -367,21 +367,17 @@ export class Lanche {
     this.mastiga = Math.max(0, this.mastiga - dt);
     let px = chapa ? 0.1 : 0.0, py = chapa ? -0.56 : -0.56;
     if (this.fase === 'come' || this.fase === 'vai') (px = 0), (py = -0.45);
-    if (this.mastiga > 0.2 && this.boca < 0.1 && !this.bebe) py = -0.36;
-    if (this.fase === 'come' && this.bebe > 0.3) py = -0.27;
     const k = 1 - Math.exp(-dt * 3.4);
     this.olha.x += (px - this.olha.x) * k;
     this.olha.y += (py - this.olha.y) * k;
-    let bob = 0;
     if (this.mastiga > 0) {
       this.batida += dt * 2.3;
-      bob = Math.sin(this.batida * Math.PI * 2);
       if (Math.floor(this.batida) !== Math.floor(this.batida - dt * 2.3)) this.som('mastiga', 0.8);
     }
     // chega o rosto perto da chapa enquanto a torrada está nela
     this.perto += ((chapa ? 1 : 0) - this.perto) * (1 - Math.exp(-dt * 2.6));
-    c.position.copy(OLHO).addScaledVector(_b.set(-0.1, -0.05, -0.13), this.perto).add(_a.set(Math.sin(this.tempo * 0.7) * 0.0015, bob * 0.0018 + Math.sin(this.tempo * 1.5) * 0.0012, 0));
-    c.rotation.set(this.olha.y + bob * 0.004, this.olha.x, 0, 'YXZ');
+    c.position.copy(OLHO).addScaledVector(_b.set(-0.1, -0.05, -0.13), this.perto);
+    c.rotation.set(this.olha.y, this.olha.x, 0, 'YXZ');
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
   }
