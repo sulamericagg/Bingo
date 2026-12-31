@@ -19,6 +19,7 @@ import type { Solids } from '../../3d/road/solids';
 import { Dents } from '../../3d/vehicle/dent';
 import { t as fala } from '../../i18n';
 import { sfx } from '../../3d/common/sfx';
+import { pousa } from '../../3d/road/pousa';
 import { Sombra } from '../../3d/road/sombra';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Look } from './bioma';
@@ -29,6 +30,7 @@ import type { Gado } from './gado';
 import { alguem, type Gente, pessoa } from './gente';
 import { Bandeira, type Manda } from './bandeira';
 import { aviso, placa } from './placas';
+import { chaoDaObra, lasca } from './obra-chao';
 import { planeja, type Sinistro, vez } from './sinistro';
 import { Cones, Esquiva } from './solto';
 
@@ -347,7 +349,9 @@ export class Acontece {
   }
   private carro(a: Ativo, i: number, s: number, lat: number, ry: number): THREE.Group {
     const c = buildTraffic(i);
-    this.leva(a, c.root, s, lat, ry);
+    pousa(this.road, c.root, s, lat, ry, 0.72, i % 6 === 1 ? 2 : 1.25);
+    c.root.position.x -= a.grp.position.x;
+    c.root.position.z -= a.grp.position.z;
     a.grp.add(c.root);
     const g = i % 6 === 1 ? [2.4, 7, 2.8] : [1.8, 4.4, 1.4];
     this.caixa(a, () => [s, lat], ry, g[0], g[1], g[2]);
@@ -539,10 +543,12 @@ export class Acontece {
     yield;
     const peao = (o: Partial<Gente>): Gente => ({ ...alguem(rnd, { saia: false, chapeu: 'capacete' }), colete: true, ...o });
     const pa = (b: Mb) => (pessoa(b, peao({ curva: 0.35, maoE: [0.2, 0.95, 0.5], maoD: [-0.12, 1.1, 0.35] })), b.use(S.wood, 0x8a6a48).bar([0.3, 0.2, 0.95], [-0.2, 1.3, 0.25], 0.018, 5).use(S.steel, 0x777c7f).box(0.24, 0.03, 0.3, 0.34, 0.12, 1.05, 0.01, 0.4));
+    this.aoFim(a, chaoDaObra((q, l) => this.at(q, l), s + 6, s - 20, s + 3.5, a.grp));
+    const entulho: Peca[] = Array.from({ length: this.lod ? 14 : 26 }, (_, i) => ({ s: s + 8 + rnd() * 11, lat: i % 3 ? 5.3 + rnd() * 1.1 : 0.9 + rnd() * 0.5, f: lasca(rnd, i % 3 ? 0.16 + rnd() * 0.26 : 0.1 + rnd() * 0.12) }));
     this.junta(a, [
-      // massa asfáltica nova na faixa em obra
-      { s: s + 20, lat: 3, f: (b) => monte(b, 0, 0, 1.6, 0x2e2d2e, rnd) }, { s: s + 25, lat: 7.6, f: (b) => monte(b, 0, 0, 2.1, 0x8a5a3c, rnd) }, { s: s - 26, lat: 7.8, f: (b) => monte(b, 0, 0, 1.7, 0x8f8a80, rnd) },
-      { s: s + 17.6, lat: 2.6, ry: 0.3, f: pa, quem: peao({}) }, { s: s + 23, lat: 1.8, ry: 2.6, f: pa, quem: peao({}) }, emPe(s - 8, 5.2, 1.9, peao({ maoE: [0.16, 1.1, 0.24], maoD: [-0.16, 1.1, 0.24] })),
+      // massa asfáltica nova entre o que já foi feito e o buraco aberto; placas arrancadas na beira do corte
+      { s: s + 5, lat: 3.4, f: (b) => monte(b, 0, 0, 1.3, 0x242324, rnd) }, ...entulho, { s: s + 25, lat: 7.6, f: (b) => monte(b, 0, 0, 2.1, 0x8a5a3c, rnd) }, { s: s - 26, lat: 7.8, f: (b) => monte(b, 0, 0, 1.7, 0x8f8a80, rnd) },
+      { s: s + 15.6, lat: 2.6, ry: 0.3, f: pa, quem: peao({}) }, { s: s + 19.4, lat: 1.9, ry: 2.9, f: pa, quem: peao({}) }, emPe(s - 8, 5.2, 1.9, peao({ maoE: [0.16, 1.1, 0.24], maoD: [-0.16, 1.1, 0.24] })),
       emPe(s - 7, 6.4, -1.6, peao({ corChapeu: 0xd8d5ca })),
     ]);
     yield;
@@ -573,7 +579,7 @@ export class Acontece {
     let conta = 0;
     a.passo = (dt, _t, eu) => {
       z += vai * dt * 0.9;
-      if (Math.abs(z) > 14) vai = -Math.sign(z);
+      if (z > 0 || z < -17) vai = z > 0 ? -1 : 1;
       this.leva(a, r, s + z, 3.1, 0);
       const cars = T()?.cars ?? [];
       const dentro = (w: 1 | -1) => cars.some((c) => c.way === w && c.s > s - 60 && c.s < s + 58);
@@ -595,7 +601,7 @@ export class Acontece {
       const D = T()?.desvio;
       if (D) D.splice(D.indexOf(des), 1);
     });
-    this.fumo(a, 'steam', { rate: 3, size: 1.6, radius: 1 }, () => [s + 20, 3, 0.9]);
+    this.fumo(a, 'steam', { rate: 3, size: 1.6, radius: 1 }, () => [s + 5, 3.4, 0.8]);
   }
   /** põe quem comanda o trânsito no lugar: sai da frente do caminhão e volta. Devolve o passo de cada quadro */
   private manda(a: Ativo, b: Bandeira, s: number, lat: number, ry: number): (dt: number, m: Manda, eu: Eu) => void {

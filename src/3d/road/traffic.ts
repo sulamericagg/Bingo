@@ -14,6 +14,7 @@ import { carroFila, fleetColor, frota, type Car } from './cars';
 import { enxerga } from './faixa';
 import { Lamps } from './lamps';
 import { Baus, CABINE, PARCEIROS, temAtlas } from './parceiros';
+import { pousa } from './pousa';
 import { HALF, type Road } from './road';
 
 export const LANE_W = 1.9;
@@ -870,6 +871,10 @@ export class Traffic {
       const lat = -c.way * LANE_W + c.off;
       root.position.set(O[0] + Math.cos(O[3]) * lat, O[1] - 0.02 + (Math.abs(lat) > HALF ? this.road.ground(s, lat, O[1]) - O[1] : 0), O[2] - Math.sin(O[3]) * lat);
       root.rotation.set(-Math.atan(this.road.grade(s)) * c.way + c.roll, O[3] + (c.way < 0 ? Math.PI : 0) + c.skew, 0, 'YXZ');
+      if (Math.abs(lat) + 0.9 > HALF + 0.4) {
+        pousa(this.road, root, s, lat, (c.way < 0 ? Math.PI : 0) + c.skew);
+        root.rotation.x += c.roll;
+      }
       if (c.marca >= 0) this.baus?.put(root, c.marca);
       // a carreta vira no pino e segue a pista: o eixo dela está uns 10 m atrás
       const en = c.car.engate;

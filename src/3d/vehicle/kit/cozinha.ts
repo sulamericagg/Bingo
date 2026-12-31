@@ -101,9 +101,13 @@ export const BANCOS = 6;
 /** altura do assento aberto */
 export const ASSENTO = 0.45;
 const PERNA = 0.5, MADEIRA = 0xc08a4e;
+/** cores do pano: principal e listra */
+export const LISTRAS: [number, number][] = [[0xb3262b, 0xe8e4d8], [0x1f4d9a, 0xe8e4d8], [0x1d7a45, 0xe0b52c], [0x1c1d20, 0xb3262b], [0x2a8fb5, 0x17191c], [0xd9731f, 0x2b2e33]];
+/** ripa (0), estofado (1) e cadeira de abrir e fechar com encosto (2): dobram na mesma grossura, cabem no mesmo vão */
+export const MODELOS = 3;
 /** banquinho de ripa: origem no chão, no meio; quem senta olha para +z. `userData.abre(0..1)`: 0 dobrado, 1 armado */
-export function banquinho(): THREE.Group {
-  const g = new THREE.Group();
+export function banquinho(modelo = 0, cor = 0): THREE.Group {
+  const g = new THREE.Group(), [c1, c2] = LISTRAS[cor] ?? LISTRAS[0];
   g.name = 'banquinho';
   const perna = (x: number, tinta: number): THREE.Group => {
     const f = new THREE.Group();
@@ -118,13 +122,39 @@ export function banquinho(): THREE.Group {
   };
   const A = perna(0.158, MADEIRA), B = perna(0.13, 0xb07c42), T = new THREE.Group();
   T.add(part((b) => {
+    if (modelo === 1) {
+      // estofado: base de madeira, almofada de couro com vivo e botões
+      b.use(S.wood, MADEIRA).box(0.37, 0.014, 0.29, 0, 0.008, -0.109, 0.004);
+      b.use([0.55, 0, 0, 0], c1).box(0.36, 0.034, 0.28, 0, 0.03, -0.109, 0.016);
+      b.use([0.6, 0, 0, 0], c2).box(0.366, 0.006, 0.286, 0, 0.026, -0.109, 0.003);
+      for (const x of [-0.1, 0, 0.1]) for (const z of [-0.055, -0.165]) b.ball(0.008, x, 0.047, z, 8);
+      return;
+    }
+    if (modelo === 2) {
+      // lona listrada esticada entre os dois canos
+      for (let i = 0; i < 7; i++) b.use([0.92, 0, 0, 0], i % 2 ? c2 : c1).box(0.36 / 7, 0.008, 0.27, -0.18 + (i + 0.5) * (0.36 / 7), 0.012, -0.109, 0);
+      b.use(S.steel, 0xb4b8bb).cyl(0.011, 0.38, 'x', 0, 0.01, 0.026, 12, 0.002).cyl(0.011, 0.38, 'x', 0, 0.01, -0.244, 12, 0.002);
+      return;
+    }
     b.use(S.wood, 0xcf9a5c);
     for (let i = 0; i < 5; i++) b.box(0.37, 0.016, 0.05, 0, 0.012, 0.012 - i * 0.0605, 0.004);
     b.use(S.wood, MADEIRA);
     for (const s of [1, -1]) b.box(0.02, 0.016, 0.27, s * 0.1, -0.003, -0.115, 0.003);
   }, 14, 0.05));
   g.add(T);
+  // encosto da cadeira: sobe junto com o assento e deita por cima dele ao fechar
+  const E = new THREE.Group();
+  if (modelo === 2) {
+    E.position.set(0, 0.014, -0.25);
+    E.add(part((b) => {
+      b.use(S.steel, 0xb4b8bb);
+      for (const s of [1, -1]) b.bar([s * 0.185, 0, 0], [s * 0.185, 0.4, 0], 0.011, 10);
+      for (let i = 0; i < 7; i++) b.use([0.92, 0, 0, 0], i % 2 ? c2 : c1).box(0.36 / 7, 0.24, 0.008, -0.18 + (i + 0.5) * (0.36 / 7), 0.27, 0, 0);
+    }, 14, 0.05));
+    T.add(E);
+  }
   g.userData.abre = (k: number): void => {
+    E.rotation.x = k * -0.2 + (1 - k) * 1.5;
     const a = 0.03 + (0.52 - 0.03) * k, h = PERNA * Math.cos(a), z = (PERNA / 2) * Math.sin(a);
     A.position.y = B.position.y = h / 2;
     A.rotation.x = a;

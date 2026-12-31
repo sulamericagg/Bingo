@@ -87,7 +87,7 @@ Nome da rede no telefone: TruckGran (letra e caminhão do dono; sem a moldura de
 - Sons fone-toque, fone-cobrar e fone-caixa: arquivo enviado em 31/12 pela pessoa dona do jogo, que disse ser produção própria com um amigo e autorizada. fone-errado: voz sintetizada (Piper, faber).
 
 ### Pedidos de 31/12 (noite)
-- [ ] Obra: rolo compressor quadrado; asfalto tem que estar quebrado de verdade (trincas, buraco, recorte, terra), com motivo para os homens estarem ali
-- [ ] Carro no acostamento/fora da pista enterrado no chão; física ruim ao sair da pista (atravessa o chão)
-- [ ] Opção de cadeira no acampamento (ripa, banco bonito, cadeira de abrir e fechar, cores) = T63
+- [x] (1.0.17) Obra: rolo compressor quadrado; asfalto tem que estar quebrado de verdade (trincas, buraco, recorte, terra), com motivo para os homens estarem ali
+- [x] (1.0.17) Carro no acostamento/fora da pista enterrado no chão; física ruim ao sair da pista (atravessa o chão)
+- [x] (1.0.17) Opção de cadeira no acampamento (ripa, banco bonito, cadeira de abrir e fechar, cores) = T63
 - [ ] Folhas de textura mandadas em 31/12 (terra vermelha, areia, brita, grama, barro com pneu, calçada; pneu, chapa xadrez, telha, tinta riscada, couro, madeira; asfalto trincado, asfalto novo, buraco remendado, cascalho, concreto): ver o que serve para a obra e o chão. Confirmar a origem e pedir os arquivos separados e grandes

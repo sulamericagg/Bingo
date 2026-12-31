@@ -4,7 +4,7 @@
  *  O que está onde mora em acampaE.ts; aqui é só corpo, objeto e animação. `aviso` recebe cada ação feita (para o comboio).
  * ============================================================ */
 import * as THREE from 'three';
-import { ASSENTO, banquinho, pratoFeito, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
+import { ASSENTO, banquinho, LISTRAS, MODELOS, pratoFeito, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
 import type { HandP, Metrics, Pose, V3 } from '../../../3d/people';
 import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
@@ -83,13 +83,13 @@ export class Acampa {
     this.liso = d.carreta.body.getObjectByName('cozinha-longe') ?? null;
     if (this.liso) this.liso.visible = false;
     for (let i = 0; i < this.e.bancos.length; i++) {
-      const g = banquinho();
+      const g = banquinho(est.modelo, est.cor);
       g.traverse((o) => (o.castShadow = o.receiveShadow = true));
       this.bancos.push(g);
       g.visible = est.bancos[i] > 0;
       this.casa(i);
     }
-    this.fantasma = banquinho();
+    this.fantasma = banquinho(est.modelo, est.cor);
     this.fantasma.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) (m.material = this.tinta), (m.renderOrder = 5);
@@ -161,7 +161,14 @@ export class Acampa {
       const l: Botao = { id: 'lanche', ic: 'comer', rot: t('ouro.a.lanche', 'Lanche'), sub: `R$ ${LANCHE}` };
       return this.est.pratos > 0 ? [{ id: 'serve', ic: 'servir', rot: t('ouro.a.prato', 'Prato'), sub: `R$ ${this.preco}` }, l, m] : [l, m];
     }
-    if (qual === 'grade') return [{ id: 'pega', ic: 'pegar', rot: t('ouro.a.banquinho', 'Banquinho') }];
+    if (qual === 'grade') {
+      const m = this.est.modelo ?? 0, l: Botao[] = [{ id: 'pega', ic: 'pegar', rot: t('ouro.a.banquinho', 'Banquinho') }];
+      // troca só com todos guardados: o jogo inteiro é igual
+      if (this.e.bancos.some((b) => b)) return l;
+      l.push({ id: 'modelo', ic: 'sentar', rot: t('ouro.a.modelo', 'Modelo'), sub: [t('ouro.a.ripa', 'Ripa'), t('ouro.a.estofado', 'Estofado'), t('ouro.a.cadeira', 'Cadeira')][m] });
+      if (m) l.push({ id: 'cor', ic: 'servir', rot: t('ouro.a.cor', 'Cor'), sub: `${(this.est.cor ?? 0) + 1}/${LISTRAS.length}` });
+      return l;
+    }
     if (qual) return [{ id: `s${qual.slice(1)}`, ic: 'sentar', rot: t('ouro.a.sentar', 'Sentar') }, { id: `t${qual.slice(1)}`, ic: 'pegar', rot: t('ouro.a.pegar', 'Pegar') }];
     return [];
   }
@@ -182,6 +189,7 @@ export class Acampa {
   }
   usa(id: string): void {
     if (this.cena) return;
+    if (id === 'modelo' || id === 'cor') return this.troca(id);
     if (id === 'abre' || id === 'fecha') this.cena = this.mexeTampa(id === 'abre');
     else if (id === 'pega') this.cena = this.tira(this.livre);
     else if (id === 'por' && this.pode) this.cena = this.poe();
@@ -192,6 +200,45 @@ export class Acampa {
     else if (/^t\d$/.test(id)) this.cena = this.recolhe(+id[1]);
     else if (/^s\d$/.test(id)) this.cena = this.senta(+id[1]);
     if (this.cena) this.pe.ator.over ??= this.corpo;
+  }
+  /** amostra armada no chão, ao lado da grade, enquanto escolhe */
+  private amostra: THREE.Group | null = null;
+  private amostraT = 0;
+  private troca(o: 'modelo' | 'cor'): void {
+    const E = this.est;
+    if (o === 'modelo') E.modelo = ((E.modelo ?? 0) + 1) % MODELOS;
+    else E.cor = ((E.cor ?? 0) + 1) % LISTRAS.length;
+    const fora = (g: THREE.Object3D | null): void => {
+      g?.removeFromParent();
+      g?.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
+    };
+    const faz = (): THREE.Group => {
+      const g = banquinho(E.modelo, E.cor);
+      g.traverse((q) => (q.castShadow = q.receiveShadow = true));
+      return g;
+    };
+    this.bancos.forEach((g, i) => {
+      const v = g.visible;
+      fora(g);
+      this.bancos[i] = faz();
+      this.bancos[i].visible = v;
+      this.casa(i);
+    });
+    fora(this.fantasma);
+    this.fantasma = faz();
+    this.fantasma.traverse((q) => {
+      const m = q as THREE.Mesh;
+      if (m.isMesh) (m.material = this.tinta), (m.renderOrder = 5);
+    });
+    this.fantasma.visible = false;
+    fora(this.amostra);
+    const a = (this.amostra = faz()), v = vaoBanco(2.5);
+    this.chao(CAIXA.x + 0.42, v.z - 0.1, a.position);
+    a.rotation.y = giroDe(a.position, this.pe.pos);
+    (a.userData.abre as (k: number) => void)(1);
+    this.amostraT = 5;
+    this.d.scene.add(this.fantasma, a);
+    sfx.click();
   }
   /* ---------------- gestos ---------------- */
   private *tempo(T: number, f: (k: number) => void): Passos {
@@ -506,6 +553,10 @@ export class Acampa {
     } else pe.ator.over ??= this.corpo;
     pe.ombro = this.sentado < 0 && longeDe(pe.pos, this.frenteCaixa) < 4.5 ? 0.62 : 0;
     pe.pedras = this.e.bancos.flatMap((b, i) => (b ? [{ x: this.bancos[i].position.x, z: this.bancos[i].position.z, r: 0.2 }] : []));
+    if (this.amostra && ((this.amostraT -= dt) <= 0 || this.cena || this.mao >= 0)) {
+      this.amostra.removeFromParent();
+      this.amostra = null;
+    }
     if (!this.cena) this.contorno();
   }
   private contorno(): void {
@@ -550,7 +601,7 @@ export class Acampa {
     this.pe.toque = null;
     this.pe.ombro = 0;
     this.pe.pedras = [];
-    for (const o of [this.base, this.fantasma, this.anel, this.prato, this.talher, ...this.bancos]) {
+    for (const o of [this.base, this.fantasma, this.anel, this.prato, this.talher, ...(this.amostra ? [this.amostra] : []), ...this.bancos]) {
       o.removeFromParent();
       o.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     }

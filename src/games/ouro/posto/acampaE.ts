@@ -70,16 +70,20 @@ export interface Estoque {
   bancos: number[];
   pratos: number;
   copos: number;
+  /** modelo do banquinho e cor do pano */
+  modelo?: number;
+  cor?: number;
 }
 export const LOUCA = 6;
 export function estoqueDe(sl: { caixa?: Partial<Estoque> | null }): Estoque {
   const c = sl.caixa, k = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(LOUCA, Math.floor(v))) : LOUCA);
-  return (sl.caixa = { bancos: Array.from({ length: LUGARES }, (_, i) => (Array.isArray(c?.bancos) && !c.bancos[i] ? 0 : 1)), pratos: k(c?.pratos), copos: k(c?.copos) });
+  const q = (v: unknown, n: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < n ? v : 0);
+  return (sl.caixa = { bancos: Array.from({ length: LUGARES }, (_, i) => (Array.isArray(c?.bancos) && !c.bancos[i] ? 0 : 1)), pratos: k(c?.pratos), copos: k(c?.copos), modelo: q(c?.modelo, 3), cor: q(c?.cor, 6) });
 }
 /** foi embora: o que ficou fora se perde, e com a tampa aberta a louça cai na estrada. Enquanto a oficina não vende
  *  reposição, sobra sempre um banquinho e um prato: ninguém fica sem poder comer na carreta */
 export function parte(s: Estoque, e: Acampamento, pratoFora: boolean, bancoNaMao: number): Estoque {
   const bancos = s.bancos.map((v, i) => (e.bancos[i] || i === bancoNaMao ? 0 : v));
   if (!bancos.some((v) => v)) bancos[0] = 1;
-  return { bancos, pratos: Math.max(1, e.aberta ? 0 : s.pratos - (pratoFora ? 1 : 0)), copos: e.aberta ? 0 : s.copos };
+  return { ...s, bancos, pratos: Math.max(1, e.aberta ? 0 : s.pratos - (pratoFora ? 1 : 0)), copos: e.aberta ? 0 : s.copos };
 }

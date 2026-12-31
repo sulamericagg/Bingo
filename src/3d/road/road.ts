@@ -321,7 +321,22 @@ export class Road {
     const ra = this.ramps.length ? this.rampAt(s, lat) : -1; // CONSERTOS
     if (ra >= 0) return y0 - 0.12 + ra; // CONSERTOS
     if (Math.abs(lat) <= HALF + 0.4) return y0 - 0.02;
-    return this.terrain(s, lat, y0);
+    const m = this.malha;
+    return m && Math.abs(lat) < m.c[m.c.length - 1] ? this.desenhado(s, lat, m) : this.terrain(s, lat, y0);
+  }
+  /** grade do chão que se vê (world.ts): colunas de um lado e o passo ao longo da pista */
+  malha: { c: number[]; ds: number } | null = null;
+  /** altura do chão DESENHADO: a malha corta caminho entre as colunas, e a roda tem que pisar nela, não na curva exata por baixo */
+  private desenhado(s: number, lat: number, m: { c: number[]; ds: number }): number {
+    const a = Math.abs(lat), g = lat < 0 ? -1 : 1, r = Math.floor((s + YARD) / m.ds) * m.ds - YARD, k = (s - r) / m.ds;
+    let i = 0;
+    while (m.c[i + 1] < a) i++;
+    const f = (a - m.c[i]) / (m.c[i + 1] - m.c[i]);
+    const linha = (q: number): number => {
+      const [n, e] = this.at(q), y = this.Y[n] * (1 - e) + this.Y[n + 1] * e;
+      return this.terrain(q, g * m.c[i], y) * (1 - f) + this.terrain(q, g * m.c[i + 1], y) * f;
+    };
+    return linha(r) * (1 - k) + linha(r + m.ds) * k;
   }
   /** aterro que segura a rampa de escape: talude dos lados e no fim (nada de parede) */
   private rampHill(s: number, lat: number): number {

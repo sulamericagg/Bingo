@@ -12,8 +12,8 @@ import type { Tier } from '../../core/quality';
 import { gfxTime, syncWater, type Environment } from '../gfx';
 import { solidMat } from '../model/mats';
 import { correnteza, marcaPonte, pilares, pontVelha, rabiscos, uCorre } from './pier';
-import { chunkSteps, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
-import { YARD, type Road } from './road';
+import { chunkSteps, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial, cols } from './ground';
+import { YARD, type Road, DS, HALF } from './road';
 import { Sombra } from './sombra';
 import { fence, Green, powerline, signs, structures, PLANTA } from './roadside';
 
@@ -57,6 +57,7 @@ export class RoadWorld {
   ) {
     // o pedaço novo monta sempre depois do limite da planta: ela entra pela distância, nunca pelo pedaço
     this.ahead = [640, 800, 960, 1120][tier];
+    road.malha = { c: cols(tier).filter((v) => v >= HALF), ds: tier >= 2 ? DS : DS * 2 };
     this.mat = roadMaterial(tier, !!road.plan?.look);
     this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
     this.water = riverMaterial(env.quality, env.sky, !!road.plan?.look?.barrenta);
