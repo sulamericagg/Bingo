@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildGrain, type TrailerParts } from '../../games/garimpo/models/trailers';
-import { buildCart } from '../../games/ouro/loads';
+import { buildCart, haulOf } from '../../games/ouro/loads';
 import type { Cargo } from '../../games/ouro/freight';
 import { levels } from '../model/mb';
 import { newPlate } from '../model/decals';
@@ -29,7 +29,7 @@ export interface Receita {
 const RIGIDOS: ChassisId[] = ['vovo', 'toco', 'redondo', 'caixote', 'vovo', 'quadrado', 'toco'];
 const CAVALOS: ChassisId[] = ['redondo', 'avancado', 'quadrado', 'bicudo', 'avancado', 'gota', 'tita'];
 const LEITOS = ['madeira', 'amarrada', 'bau', 'graneleiro', 'lonada', 'cacamba', 'cheia', 'madeira', 'trator', 'prancha', 'bau'];
-const REBOQUES: NonNullable<Receita['carreta']>[] = ['graneleira', 'madeira', 'tanque', 'tijolo', 'graneleira', 'tubo', 'racao', 'escavadeira', 'motor', 'graneleira', 'fruta'];
+const REBOQUES: NonNullable<Receita['carreta']>[] = ['graneleira', 'brinquedo', 'madeira', 'tanque', 'tijolo', 'graneleira', 'movel', 'tubo', 'racao', 'escavadeira', 'remedio', 'motor', 'fruta'];
 const TRIM = [0xe9e4d6, 0x2a2b2d, 0xb23327, 0x20508c, 0x2f6b41, 0xd0a030, 0x7c8286, 0xe9e4d6];
 const RIM = [0xb9bec2, 0xd8dadb, 0x8b8f92, 0xe6e2d8, 0xa53226, 0xcfa53a];
 
@@ -194,11 +194,14 @@ export function caminhaoBR(i: number, tinta: number, tier: number, puxa?: boolea
       const c = buildCart('leite' as Cargo, tier);
       (t = c.cart), (len = c.haul.len);
     } else {
-      const c = buildCart(R.carreta, tier);
+      const cor = CARRETA[Math.floor(R.sujo * 997) % CARRETA.length];
+      const c = buildCart(R.carreta, tier, null, haulOf(R.carreta).reta === 'bau' ? undefined : cor);
+      // baú fechado: ninguém vê o que tem dentro
+      if (c.cart.portas) c.cart.load.removeFromParent();
       (t = c.cart), (len = c.haul.len);
     }
     t.legs.visible = false;
-    if (R.carreta !== 'tanque') {
+    if (R.carreta === 'graneleira' || (R.carreta !== 'tanque' && !haulOf(R.carreta).reta)) {
       const cor = CARRETA[Math.floor(R.sujo * 997) % CARRETA.length];
       if (R.carreta === 'graneleira') repinta(t.root, cor, 0.08, 0.17);
       else for (const o of t.root.children) if (o !== t.load) repinta(o, cor, 0.0, 0.09);

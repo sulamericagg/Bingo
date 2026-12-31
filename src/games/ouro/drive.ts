@@ -33,7 +33,7 @@ import { G } from './glyphs';
 import { type Around, drawNav } from './nav';
 import { type Alert, Phone } from './phone';
 import { Sharp } from './sharp';
-import type { TrailerParts } from '../garimpo/models/trailers';
+
 import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
 import { buildBody, rides, tintHeap, tonsFor, tripLook } from './body';
@@ -161,13 +161,14 @@ export class Drive {
   private places!: Places;
   /** viagem do mapa grande (nula na demonstração) */
   via: Trajeto | null = null;
-  private cart!: TrailerParts;
+  private cart!: Cart['cart'];
   private cartSkins: Skins | null = null;
   private cartBody!: THREE.Group;
   /** o que está na carreta: reboque, modelo e jeito de carregar */
   haul: Haul = haulOf('graos');
   private rigged: Cart | null = null;
   private boat: THREE.Object3D | null = null;
+  private porta = 0;
   /** cena de carregar ou descarregar */
   private loader: Loader | null = null;
   /** carro de alerta atrás da carga larga */
@@ -555,6 +556,12 @@ export class Drive {
     else if (this.loader && this.load) {
       this.loader.dispose();
       this.loader = null;
+    }
+    // portas do baú: abrem para a empilhadeira e fecham antes de sair
+    if (this.cart.portas) {
+      const abre = this.loader && (this.load !== this.loadTo || !this.load) ? 1 : 0;
+      this.porta = Math.max(0, Math.min(1, this.porta + Math.sign(abre - this.porta) * Math.min(Math.abs(abre - this.porta), dt / 2.4)));
+      this.cart.portas(this.porta);
     }
     this.via?.anda(rig.s);
     if (this.via && Math.hypot(rig.tr.x, rig.tr.z) > 3000) this.rebase();

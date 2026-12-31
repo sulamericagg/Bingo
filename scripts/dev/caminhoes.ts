@@ -43,15 +43,16 @@ w.F = (i: number, puxa: boolean, giro: number, alt: number, nivel: number, k = 1
 };
 w.pronto = true;
 /** só a carreta com a carga: window.G(carga, giro, altura, distância) */
-(w as unknown as { G: unknown }).G = (c: string, giro: number, alt: number, k: number) => {
+(w as unknown as { G: unknown }).G = (c: string, giro: number, alt: number, k: number, ab = 0) => {
   atual?.removeFromParent();
   const t = buildCart(c as Cargo, 2);
   t.cart.root.position.z = -t.haul.len / 2;
+  t.cart.portas?.(ab);
   const g = new THREE.Group();
   g.add(t.cart.root);
   S.add((atual = g));
   C.position.set(Math.sin(giro) * k, alt, Math.cos(giro) * k);
-  C.lookAt(0, 1.5, 0);
+  C.lookAt(0, 1.9, 0);
   R.render(S, C);
   return { tri: R.info.render.triangles, url: R.domElement.toDataURL('image/jpeg', 0.92) };
 };

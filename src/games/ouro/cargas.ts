@@ -138,6 +138,39 @@ class Obra {
         this.i.push(a0, b0, b0 + 1, a0, b0 + 1, a0 + 1);
       }
   }
+  /** ponta de tijolo virada para ±x: seis furos fundos (2 × 3). `w` ao longo de z, `a` de altura, `f` de fundura */
+  furado(x: number, y: number, z: number, s: number, w: number, a: number, f: number, t: V3): void {
+    const q = (p: V3[], n: V3, c: V3, u0 = 0.55, v0 = 0.06, u1 = 0.95, v1 = 0.3) => {
+      const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+      const id = p.map((k, i) => this.v(k[0], k[1], k[2], n, 'lado', uv[i][0], uv[i][1], c));
+      s > 0 ? this.i.push(id[0], id[1], id[2], id[0], id[2], id[3]) : this.i.push(id[0], id[2], id[1], id[0], id[3], id[2]);
+    };
+    // no plano: `k` corre no sentido que deixa a face para fora
+    const P = (k: number, v: number, d = 0): V3 => [x - s * d, y + v, z - k];
+    const face: V3 = [s, 0, 0];
+    const m = w * 0.085;
+    const fw = (w - m * 3) / 2;
+    const fa = (a - m * 4) / 3;
+    const W = w / 2;
+    const H = a / 2;
+    for (let i = 0; i < 3; i++) { const k = -W + i * (fw + m); q([P(k, -H), P(k + m, -H), P(k + m, H), P(k, H)], face, t); }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) { const k = -W + m + i * (fw + m); const v = -H + j * (fa + m); q([P(k, v), P(k + fw, v), P(k + fw, v + m), P(k, v + m)], face, t); }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+      const k0 = -W + m + i * (fw + m);
+      const k1 = k0 + fw;
+      const v0 = -H + m + j * (fa + m);
+      const v1 = v0 + fa;
+      q([P(k0, v0), P(k1, v0), P(k1, v0, f), P(k0, v0, f)], [0, 1, 0], tom(t, 0.55));
+      q([P(k0, v1, f), P(k1, v1, f), P(k1, v1), P(k0, v1)], [0, -1, 0], tom(t, 0.22));
+      q([P(k0, v0), P(k0, v0, f), P(k0, v1, f), P(k0, v1)], [0, 0, -1], tom(t, 0.4));
+      q([P(k1, v0, f), P(k1, v0), P(k1, v1), P(k1, v1, f)], [0, 0, 1], tom(t, 0.4));
+      q([P(k0, v0, f), P(k1, v0, f), P(k1, v1, f), P(k0, v1, f)], face, tom(t, 0.09));
+    }
+    // lados do tijolo que saiu do alinhamento
+    q([P(W, -H), P(W, -H, f), P(W, H, f), P(W, H)], [0, 0, -1], tom(t, 0.5));
+    q([P(-W, -H, f), P(-W, -H), P(-W, H), P(-W, H, f)], [0, 0, 1], tom(t, 0.5));
+    q([P(-W, H), P(W, H), P(W, H, f), P(-W, H, f)], [0, 1, 0], tom(t, 0.9));
+  }
   /** palete de ripa */
   palete(x: number, z: number, w: number, d: number): void {
     const t = (k: number) => tom([0.92, 0.88, 0.82], 0.75 + h(x * 7 + z * 3 + k) * 0.4);
@@ -158,45 +191,79 @@ class Obra {
     return m;
   }
 }
-/** cinta de carga com catraca: sobe de um lado, passa por cima com a quina protegida e desce do outro */
-function cinta(b: Mb, z: number, hw: number, a: number, c = 0xc9701c): void {
+/** cinta de carga: fita com as duas listras, quina protegida, catraca com alavanca e gancho na longarina da carreta */
+function cinta(b: Mb, z: number, hw: number, a: number, dentro = false, c = 0xd9641e): void {
   const e = 0.05;
-  const arco: [number, number][] = [[1.27, 0.0], [hw + 0.012, a - e - 0.02], [hw - e * 0.4, a + 0.004], [hw - e * 2, a + 0.014], [-hw + e * 2, a + 0.014], [-hw + e * 0.4, a + 0.004], [-hw - 0.012, a - e - 0.02], [-1.27, 0.0]];
-  b.use(S.plastic, c);
-  for (let i = 1; i < arco.length; i++) {
-    const [xa, ya] = arco[i - 1];
-    const [xb, yb] = arco[i];
-    b.surf((u, v) => [xa + (xb - xa) * u, ya + (yb - ya) * u, z - 0.028 + v * 0.056], 1, 1, { two: 0.003 });
-  }
+  // na carga seca prende na longarina por fora; no baú, na ripa da parede
+  const px = dentro ? 1.215 : 1.332;
+  const py = dentro ? 0.44 : -0.2;
+  // sobe pela beira da carreta, dobra por cima da tampa de ripa e só então vai para a carga
+  const volta: [number, number][] = dentro ? [[px, py]] : [[px, py], [px, 0.585], [px - 0.012, 0.602], [1.236, 0.602], [1.228, 0.612]];
+  const arco: [number, number][] = [...volta, [hw + 0.012, a - e - 0.02], [hw - e * 0.4, a + 0.004], [hw - e * 2, a + 0.014], [-hw + e * 2, a + 0.014], [-hw + e * 0.4, a + 0.004], [-hw - 0.012, a - e - 0.02], ...volta.map(([x, y]) => [-x, y] as [number, number]).reverse()];
+  const fita = (z0: number, z1: number, cor: number, fora: number) => {
+    b.use([0.78, 0, 0.12, 0.1], cor);
+    for (let i = 1; i < arco.length; i++) {
+      const [xa, ya] = arco[i - 1];
+      const [xb, yb] = arco[i];
+      const l = Math.hypot(xb - xa, yb - ya) || 1;
+      const nx = ((yb - ya) / l) * fora * (xa + xb > 0 ? 1 : 1);
+      const ny = (-(xb - xa) / l) * fora;
+      b.surf((u, v) => [xa + (xb - xa) * u + Math.abs(nx) * Math.sign(xa + xb), ya + (yb - ya) * u + Math.abs(ny), z + z0 + v * (z1 - z0)], 1, 1, { two: 0.003 });
+    }
+  };
+  fita(-0.03, 0.03, c, 0);
   b.fine(() => {
-    b.use(S.plastic, 0x2a2d30).both(() => b.box(0.05, 0.12, 0.13, hw - 0.012, a - 0.05, z, 0.006).box(0.12, 0.02, 0.13, hw - 0.045, a + 0.006, z, 0.004));
-    const t = 0.24;
-    const x = 1.27 + (hw + 0.012 - 1.27) * t;
-    b.use(S.steel, 0xb4b9bd).box(0.05, 0.2, 0.075, x + 0.02, (a - 0.07) * t, z, 0.008).box(0.085, 0.022, 0.1, x + 0.05, (a - 0.07) * t + 0.09, z, 0.005);
+    for (const q of [-0.017, 0.011]) fita(q, q + 0.006, 0x2a1a12, 0.002);
+    // protetor de quina
+    b.use(S.plastic, 0x25282b).both(() => b.box(0.045, 0.13, 0.14, hw - 0.012, a - 0.055, z, 0.006).box(0.13, 0.018, 0.14, hw - 0.05, a + 0.004, z, 0.004));
+    // catraca: corpo em U, carretel, alavanca aberta e a ponta da fita sobrando
+    const t = 0.3;
+    const x = dentro ? px + (hw + 0.012 - px) * t + 0.022 : px + 0.02;
+    const y = dentro ? py + (a - 0.07 - py) * t : 0.26;
+    b.use(S.steel, 0xb7bcc0).box(0.012, 0.2, 0.014, x, y, z - 0.041, 0.002).box(0.012, 0.2, 0.014, x, y, z + 0.041, 0.002).box(0.03, 0.05, 0.096, x, y - 0.085, z, 0.006);
+    b.cyl(0.026, 0.09, 'z', x + 0.012, y + 0.02, z, 10, 0.003).bar([x + 0.012, y + 0.02, z - 0.04], [x + 0.075, y + 0.17, z - 0.04], 0.007, 6).bar([x + 0.012, y + 0.02, z + 0.04], [x + 0.075, y + 0.17, z + 0.04], 0.007, 6).cyl(0.012, 0.09, 'z', x + 0.077, y + 0.172, z, 8, 0.003);
+    b.use([0.78, 0, 0.12, 0.1], c).box(0.004, 0.34, 0.05, x + 0.02, y - 0.24, z, 0, 0.04);
+    // gancho dos dois lados
+    b.use(S.steel, 0xa9aeb2).both(() => b.tube([[px, py + 0.05, z], [px + 0.004, py - 0.02, z], [px - 0.012, py - 0.055, z], [px - 0.045, py - 0.05, z], [px - 0.05, py - 0.015, z]], 0.008, 6, 3));
   });
 }
-const monta = (faz: (o: Obra) => void, cintas: [number, number, number][], topo = 1.6) => (): THREE.Object3D => {
-  const g = part((b) => cintas.forEach(([z, hw, a]) => cinta(b, z, hw, a)), 30, 0.05);
-  g.add(levels((l) => {
-    const o = new Obra(l);
-    o.topo = topo;
-    faz(o);
-    return [o.faz()];
-  }, 30));
+/** corda de amarrar nas ripas do baú: segura a última fileira */
+function trava(b: Mb, z: number, ys: number[]): void {
+  for (const y of ys) b.use([0.78, 0, 0.12, 0.1], 0xd9641e).box(2.46, 0.05, 0.006, 0, y, z, 0.001).use(S.steel, 0xb7bcc0).box(0.2, 0.07, 0.03, 0.4, y, z - 0.012, 0.006);
+}
+/** carga em fileiras soltas (filhos com userData.fila): a empilhadeira traz uma por vez */
+const monta = (n: number, faz: (o: Obra, i: number) => void, amarra: (b: Mb) => void, topo = 1.6) => (): THREE.Object3D => {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const f = levels((l) => {
+      const o = new Obra(l);
+      o.topo = topo;
+      faz(o, i);
+      return [o.faz()];
+    }, 30);
+    f.userData.fila = i;
+    g.add(f);
+  }
+  g.add(part(amarra, 30, 0.05));
   return g;
 };
-const paletes = (o: Obra, fn: (x: number, z: number, i: number) => void): void => {
-  for (let i = 0; i < 12; i++) {
-    const x = i % 2 ? 0.61 : -0.61;
-    const z = -4.05 + Math.floor(i / 2) * 1.62;
+/** sete fileiras de dois paletes */
+const NF = 7;
+const filaZ = (r: number) => (r - (NF - 1) / 2) * 1.62;
+const paletes = (o: Obra, r: number, fn: (x: number, z: number, i: number) => void): void => {
+  for (const q of [0, 1]) {
+    const x = q ? -0.61 : 0.61;
+    const z = filaZ(r);
     o.palete(x, z, 1.18, 1.42);
-    fn(x, z, i);
+    fn(x, z, r * 2 + q);
   }
 };
-const seis = (hw: number, a: number): [number, number, number][] => Array.from({ length: 6 }, (_, i) => [-4.05 + i * 1.62, hw, a]);
+const cintas = (hw: number, a: number, dois = false) => (b: Mb): void => {
+  for (let r = 0; r < NF; r++) for (const d of dois ? [-0.36, 0.36] : [0]) cinta(b, filaZ(r) + d, hw, a);
+};
 
 /** sacaria: cinco por camada, trançados (três de um lado, dois do outro), como se empilha de verdade */
-export const racao = monta((o) => paletes(o, (x, z, i) => {
+export const racao = monta(NF, (o, r) => paletes(o, r, (x, z, i) => {
   const A = 0.185;
   const tipo: Quadro = Math.floor(i / 2) % 3 === 1 ? 'rafia' : 'juta';
   for (let l = 0; l < 8; l++) {
@@ -210,10 +277,10 @@ export const racao = monta((o) => paletes(o, (x, z, i) => {
       o.fofo(x + px + (h(n + 0.1) - 0.5) * 0.05, 0.235 + l * A, z + pz + (h(n + 0.2) - 0.5) * 0.05, tres ? 0.72 : 0.6, A * 1.28, 0.42, tipo, tom([1, 0.99, 0.97], 0.84 + h(n + 0.3) * 0.3), { g, canto: 0.5, mole: 1, semente: n % 17, tomba: (h(n + 0.4) - 0.5) * 0.07 });
     }
   }
-}), seis(1.2, 1.7), 1.7);
+}), cintas(1.2, 1.7, true), 1.7);
 /** caixaria no palete: cada caixa com a sua folga; o rótulo sai para fora */
-const caixaria = (fr: Quadro, cores: number[], outra: Quadro, nl: number, a: number, chance = 0.8) => (o: Obra): void => {
-  paletes(o, (x, z, i) => {
+const caixaria = (fr: Quadro, cores: number[], outra: Quadro, nl: number, a: number, chance = 0.8) => (o: Obra, r: number): void => {
+  paletes(o, r, (x, z, i) => {
     const s = x > 0 ? 1 : -1;
     if (o.lvl === 2) return o.caixa(x, 0.14 + (nl * a) / 2, z, 1.14, nl * a, 1.38, outra, fr, 'tampa', tinta(cores[i % cores.length]));
     for (let l = 0; l < nl; l++)
@@ -225,12 +292,12 @@ const caixaria = (fr: Quadro, cores: number[], outra: Quadro, nl: number, a: num
       }
   });
 };
-export const remedio = monta(caixaria('remedio', [0xffffff, 0xf4ece0, 0xffffff], 'papelao', 5, 0.35, 0.84), seis(1.2, 1.9), 1.9);
-export const brinquedo = monta(caixaria('brinquedo', [0xe8a33a, 0x4f9fce, 0xd96a55, 0x76b562, 0xffffff, 0xb28ac9], 'papelao', 4, 0.43, 0.86), seis(1.2, 1.87), 1.9);
+export const remedio = monta(NF, caixaria('remedio', [0xffffff, 0xf4ece0, 0xffffff], 'papelao', 5, 0.35, 0.84), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
+export const brinquedo = monta(NF, caixaria('brinquedo', [0xe8a33a, 0x4f9fce, 0xd96a55, 0x76b562, 0xffffff, 0xb28ac9], 'papelao', 4, 0.43, 0.86), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
 /** fruta em caixa de ripa: quatro andares, vão entre as ripas mostrando a fruta, monte por cima */
-export const fruta = monta((o) => {
+export const fruta = monta(NF, (o, r) => {
   const F = [0xf08a24, 0xd43a2a, 0x8fbf3c, 0xf2c83a, 0xe8632a, 0xf08a24];
-  paletes(o, (x, z, i) => {
+  paletes(o, r, (x, z, i) => {
     const c = F[(Math.floor(i / 2) * 2 + (i % 2)) % F.length];
     const A = 0.29;
     const N = 5;
@@ -241,8 +308,8 @@ export const fruta = monta((o) => {
         const pz = z + (k > 1 ? 0.345 : -0.345) + (h(n + 0.1) - 0.5) * 0.02;
         const y = 0.14 + l * A;
         const t = tom(tinta(c), 0.9 + h(n + 0.2) * 0.25);
-        const r = h(n + 0.6) * 0.3;
-        o.caixa(px, y + A * 0.44, pz, 0.53, A * 0.82, 0.64, 'fruta', 'fruta', 'fruta', tom(t, l === N - 1 ? 1 : 0.62), 0, [r, r, r + 0.62, r + (l === N - 1 ? 0.7 : 0.3)]);
+        const q = h(n + 0.6) * 0.3;
+        o.caixa(px, y + A * 0.44, pz, 0.53, A * 0.82, 0.64, 'fruta', 'fruta', 'fruta', tom(t, l === N - 1 ? 1 : 0.62), 0, [q, q, q + 0.62, q + (l === N - 1 ? 0.7 : 0.3)]);
         const lin = h(n + 0.3) * 0.7;
         const w = tom([1.05, 1, 0.92], 0.82 + h(n + 0.5) * 0.36);
         if (o.lvl < 2) {
@@ -258,14 +325,13 @@ export const fruta = monta((o) => {
         if (l === N - 1) o.fofo(px, y + A * 0.84, pz, 0.51, 0.13, 0.62, 'fruta', tom(t, 1.05), { canto: 0.7 });
       }
   });
-}, seis(1.2, 1.62), 1.6);
+}, cintas(1.2, 1.62), 1.6);
 /** sofás de dois e três lugares, com braço, encosto e almofada soltos, em cima de papelão, em dois andares */
-export const sofas = monta((o) => {
+export const sofas = monta(9, (o, r) => {
   const C = [0x8d8a84, 0x5c4634, 0xc9b79a, 0x3f4a5a, 0x9a5a40, 0xb4aca0, 0x59634f];
-  for (let r = 0; r < 8; r++)
     for (let l = 0; l < 2; l++) {
       const n = r * 2 + l;
-      const z = -4.15 + r * 1.17;
+      const z = (r - 4) * 1.19;
       const y = l * 0.99;
       const c = tinta(C[(r * 3 + l * 2) % C.length], 1.25);
       // estrado de compensado entre os andares
@@ -285,29 +351,40 @@ export const sofas = monta((o) => {
       // papelão protegendo a quina de fora
       for (const s of [1, -1]) if ((r + l) % 3 !== 1) o.caixa(s * 1.115, Y + 0.33, z + 0.25, 0.012, 0.5, 0.46, 'papelao', 'papelao', 'papelao', tom(BRANCO, 0.9 + h(n + s) * 0.15), h(n) * 0.02);
     }
-}, [-3.57, -1.23, 1.11, 3.45].map((z) => [z, 1.12, 1.87] as [number, number, number]), 1.9);
-/** tijolo de oito furos, paletizado e cintado */
-export const tijolo = monta((o) => paletes(o, (x, z, i) => {
+}, (b) => { for (let r = 0; r < 9; r++) cinta(b, (r - 4) * 1.19 + 0.1, 1.12, 1.87, true); }, 1.9);
+/** tijolo furado, paletizado e cintado. Na face de fora o furo é furo: moldura, quatro paredes e o fundo escuro */
+export const tijolo = monta(NF, (o, r) => paletes(o, r, (x, z, i) => {
   const t = tom([1.35, 1.22, 1.12], 0.9 + h(i) * 0.22);
-  // cada palete é um bloco de 6 × 4 de altura; as fileiras saem um pouco do prumo
+  const s = Math.sign(x);
+  const A = 1.26;
+  const D = 1.38;
   for (let l = 0; l < 3; l++) {
     const n = i * 9 + l;
-    const dx = (h(n) - 0.5) * 0.025;
-    for (const q of [-1, 0, 1]) o.caixa(x + dx + (h(n + q * 0.3) - 0.5) * 0.02, 0.14 + (l + 0.5) * 0.42, z + q * 0.45, 1.1, 0.416, 0.44, 'lado', 'furos', 'lado', tom(t, 0.92 + h(n + q) * 0.16), 0);
+    for (const q of [-1, 0, 1]) o.caixa(x - s * (o.lvl < 2 ? 0.05 : 0), 0.14 + (l + 0.5) * (A / 3), z + q * (D / 3), o.lvl < 2 ? 1.0 : 1.1, A / 3, D / 3, 'lado', 'furos', 'lado', tom(t, 0.92 + h(n + q) * 0.16));
+  }
+  if (o.lvl < 2) {
+    const nc = 6;
+    const nl = 6;
+    for (let l = 0; l < nl; l++) for (let c = 0; c < nc; c++) {
+      const n = i * 71 + l * 13 + c;
+      const fora = (h(n) - 0.5) * 0.022;
+      o.furado(x + s * (0.55 + fora), 0.14 + (l + 0.5) * (A / nl), z + (c + 0.5 - nc / 2) * (D / nc), s, D / nc - 0.005, A / nl - 0.005, 0.105, tom(t, 0.8 + h(n + 0.3) * 0.36));
+    }
   }
   // uns soltos por cima
-  if (h(i + 0.7) > 0.4) for (let k = 0; k < 3; k++) o.caixa(x + (h(i + k) - 0.5) * 0.6, 1.45, z + (h(i * 3 + k) - 0.5) * 0.9, 0.29, 0.14, 0.19, 'lado', 'furos', 'lado', t, h(i * 7 + k) * 3, [0, 0, 0.5, 0.333]);
-}), seis(1.2, 1.41), 1.4);
+  if (h(i + 0.7) > 0.4) for (let k = 0; k < 3; k++) o.caixa(x + (h(i + k) - 0.5) * 0.6, 1.47, z + (h(i * 3 + k) - 0.5) * 0.9, 0.29, 0.14, 0.19, 'lado', 'furos', 'lado', t, h(i * 7 + k) * 3, [0, 0, 0.5, 0.333]);
+}), cintas(1.17, 1.41, true), 1.4);
 /** caixotes de máquina: tábua de verdade, moldura pregada e travessa em diagonal */
-export const caixotes = monta((o) => {
-  for (let i = 0; i < 4; i++) {
-    const z = -3.5 + i * 2.32;
-    const A = [1.75, 1.5, 1.85, 1.6][i];
+const ALT = [1.75, 1.5, 1.85, 1.6, 1.7];
+export const caixotes = monta(5, (o, i) => {
+  {
+    const z = (i - 2) * 2.32;
+    const A = ALT[i];
     const t = tom([1, 0.97, 0.92], 0.9 + h(i) * 0.22);
     const m = tom(t, 0.82);
     for (const x of [-0.8, 0, 0.8]) o.caixa(x, 0.06, z, 0.14, 0.12, 2.06, 'ripa', 'ripa', 'ripa', m, 0, [0, 0, 0.3, 1]);
     for (const e of [-1, 0, 1]) for (const l of [0, 1]) o.caixa(0, 0.12 + (l + 0.5) * (A / 2), z + e * 0.66, 2.1, A / 2, 0.66, 'tabua', 'tabua', 'tabua', tom(t, 0.94 + h(i * 7 + e + l) * 0.12));
-    if (o.lvl === 2) continue;
+    if (o.lvl === 2) return;
     const Y = 0.12 + A / 2;
     for (const s of [1, -1]) {
       for (const y of [0.17, A + 0.05]) (o.caixa(s * 1.065, y, z, 0.035, 0.13, 2.02, 'ripa', 'ripa', 'ripa', m, 0, [0, 0.2, 1, 0.5]), o.caixa(0, y, z + s * 1.005, 2.16, 0.13, 0.035, 'ripa', 'ripa', 'ripa', m, 0, [0, 0.2, 1, 0.5]));
@@ -315,17 +392,16 @@ export const caixotes = monta((o) => {
       for (const q of [-0.98, 0, 0.98]) o.caixa(q, Y, z + s * 1.006, 0.13, A, 0.032, 'compensado', 'compensado', 'ripa', m, 0, [0, 0, 0.3, 1]);
     }
   }
-}, [-3.5, -1.18, 1.14, 3.46].map((z, i) => [z + 0.45, 1.08, 0.12 + [1.75, 1.5, 1.85, 1.6][i]] as [number, number, number]), 1.8);
+}, (b) => { for (let i = 0; i < 5; i++) for (const d of [-0.5, 0.5]) cinta(b, (i - 2) * 2.32 + d, 1.085, 0.12 + ALT[i]); }, 1.8);
 /** geladeira vai em pé na embalagem: papelão, base e tampa de isopor e fita */
-export const geladeiras = monta((o) => {
-  for (let r = 0; r < 11; r++)
+export const geladeiras = monta(13, (o, r) => {
     for (let c = 0; c < 3; c++) {
       const n = r * 3 + c;
-      const z = -4.2 + r * 0.84;
+      const z = (r - 6) * 0.84;
       const x = (c - 1) * 0.79 + (h(n) - 0.5) * 0.012;
       const a = r % 4 === 2 ? 1.62 : 1.82;
       const t = tom(BRANCO, 0.88 + h(n + 0.2) * 0.2);
       o.caixa(x, 0.06, z, 0.76, 0.1, 0.76, 'isopor', 'isopor', 'isopor', [0.93, 0.95, 0.97]);
       o.caixa(x, 0.11 + (a - 0.11) / 2, z, 0.75, a - 0.11, 0.74, n % 5 === 1 ? 'papelao' : 'remedio', n % 5 === 1 ? 'papelao' : 'farmacia', 'tampa', t, (h(n + 0.4) - 0.5) * 0.015);
     }
-}, [-3.78, -2.1, -0.42, 1.26, 2.94].map((z) => [z, 1.17, 1.83] as [number, number, number]), 1.9);
+}, (b) => trava(b, -6 * 0.84 - 0.39, [0.7, 1.35]), 1.9);

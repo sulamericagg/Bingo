@@ -18,7 +18,7 @@ import { part, rpoly } from '../model/mb';
 import { heapMesh, K, lamp, mound, type Ram, seat, steering, tailLamp, wheelMesh } from '../model/parts';
 import { Digger, Scooper, type Soil } from './digger';
 
-export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'liquido';
+export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'doca' | 'liquido';
 /** no galpão: o granel escorre por baixo, a máquina desce andando, o resto sai na ponte rolante */
 export type DropWay = 'escorre' | 'rampa' | 'ponte' | 'liquido';
 export interface LoadScene {
@@ -367,7 +367,7 @@ export class Loader {
         this.base = zc;
         root.add(this.crane.root);
       }
-      if (way === 'garfo') {
+      if (way === 'garfo' || way === 'doca') {
         this.lift = forklift(true);
         root.add(this.lift.root);
       }
@@ -420,7 +420,7 @@ export class Loader {
     pile.scale.set(1, left, 1);
   }
   /** quanto dura a cena sem escavadeira (s) */
-  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 9, liquido: 9, escorre: 6, ponte: 9 };
+  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 15, doca: 16, liquido: 9, escorre: 6, ponte: 9 };
   /** terminou: o pórtico roda para trás e sai de cima; a escavadeira recolhe o braço */
   private rest(dt: number): void {
     if (this.o.way === 'portico' && this.away < 1) {
@@ -525,6 +525,8 @@ export class Loader {
     }
     if (way === 'portico') {
       const c = this.crane!;
+      // cinta só depois que a carga pousou
+      if (cargo.children.some((q) => q.userData.fila !== undefined)) for (const q of cargo.children) if (q.userData.fila === undefined) q.visible = k > 0.9;
       const x = mix(-7.6, 0, ease(k, 0.34, 0.66));
       const g = ground(-7.6, lx.z);
       const h = this.o.h ?? 2.6;
@@ -539,6 +541,7 @@ export class Loader {
       for (const r of c.ropes) r.scale.y = Math.max(0.05, 9.4 - by - 0.3);
       return;
     }
+    if (this.filas()) return;
     const f = this.lift!;
     const x = mix(-9.5, 0, ease(k, 0.16, 0.7));
     const g = ground(-9.5, lx.z);
@@ -554,6 +557,63 @@ export class Loader {
     for (const w of f.wheels) w.rotation.x = turn;
     if (k > 0.1 && k < 0.7) this.ring('motor', 0.9);
   }
+  /**
+   *  Carga em fileiras: uma viagem de empilhadeira para cada. No baú ela entra por trás e a primeira fileira vai lá na frente;
+   *  na carga seca ela encosta de lado. A última coisa é passar as cintas.
+   */
+  private filas(): boolean {
+    const { cargo, trailer: tr, way, ground } = this.o;
+    const fs = cargo!.children.filter((c) => c.userData.fila !== undefined);
+    if (fs.length < 2) return false;
+    const f = this.lift!;
+    const n = fs.length;
+    const lx = tr.load.position;
+    const t = Math.min(0.9999, this.done / 0.94) * n;
+    const i = Math.floor(t);
+    const k = this.done >= 0.94 ? 1 : t - i;
+    const doca = way === 'doca';
+    for (const c of cargo!.children) if (c.userData.fila === undefined) c.visible = this.done >= 0.96;
+    cargo!.position.copy(this.home);
+    fs.forEach((c, j) => {
+      const vez = n - 1 - j; // a da frente entra primeiro
+      c.visible = vez <= i;
+      if (vez < i || this.done >= 0.94) c.position.set(0, 0, 0);
+    });
+    const c = fs[n - 1 - i];
+    // centro da fileira no referencial da carga
+    const zc = (c.userData.zc ??= new THREE.Box3().setFromObject(c.children[c.children.length - 1]).getCenter(new THREE.Vector3()).applyMatrix4(cargo!.matrixWorld.clone().invert()).z) as number;
+    const vai = ease(k, 0.02, 0.62);
+    const solta = ease(k, 0.66, 0.74);
+    const volta = ease(k, 0.76, 1);
+    if (doca) {
+      // rampa de doca: a empilhadeira anda no nível do assoalho
+      const z0 = tr.bay.z0 - 5.2 - (lx.z + zc);
+      const dz = z0 * (1 - vai);
+      if (k < 0.74) c.position.set(0, 0.12 * (1 - solta), dz);
+      const z = lx.z + zc + dz - 2.35 + (z0 - 1) * volta;
+      f.root.rotation.y = 0;
+      const chao = ground(0, Math.min(z, tr.bay.z0 - 2));
+      const sobe = Math.max(0, Math.min(1, (z - (tr.bay.z0 - 5.5)) / 4.5));
+      f.root.position.set(0, mix(chao, tr.bay.floor, sobe), z);
+      if (k < 0.74) c.position.y += f.root.position.y - tr.bay.floor;
+      f.fork.position.y = 0.06 + 0.12 * (1 - solta);
+      for (const w of f.wheels) w.rotation.x = z / 0.55;
+    } else {
+      const x = mix(-7, 0, vai);
+      const g = ground(-7, lx.z + zc);
+      const hi = lx.y + 0.3;
+      const y = k < 0.66 ? mix(g + 0.05, hi, ease(k, 0.02, 0.3)) : mix(hi, lx.y, solta);
+      if (k < 0.74) c.position.set(x, y - lx.y, 0);
+      const bx = x - 2.6 - 5 * volta;
+      f.root.rotation.y = Math.PI / 2;
+      f.root.position.set(bx, ground(bx, lx.z + zc), lx.z + zc);
+      f.fork.position.y = Math.max(0.04, y - f.root.position.y - 0.05);
+      for (const w of f.wheels) w.rotation.x = bx / 0.55;
+    }
+    if (k > 0.05 && k < 0.6) this.ring('motor', 0.9);
+    if (k >= 0.72 && k < 0.78) this.ring('pouso', 0.8);
+    return true;
+  }
   /** pula para o fim */
   skip(): void {
     this.done = 1;
@@ -566,6 +626,8 @@ export class Loader {
       cargo.position.copy(this.home);
       cargo.rotation.x = 0;
       cargo.visible = !this.o.out;
+      for (const c of cargo.children) if (c.userData.fila !== undefined) c.position.set(0, 0, 0);
+      for (const c of cargo.children) c.visible = true;
     }
     this.root.removeFromParent();
     this.root.traverse((q) => (q as THREE.Mesh).geometry?.dispose());

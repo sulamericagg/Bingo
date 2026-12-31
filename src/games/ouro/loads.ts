@@ -1,6 +1,6 @@
 /* ============================================================
  *  OURO TRUCK — o que vai em cima da carreta em cada frete: reboque certo, modelo da carga e jeito de carregar.
- *  Granel vai na graneleira; o resto na prancha, com os modelos de src/3d/vehicle/cargo ou estes daqui.
+ *  Granel na graneleira, tora na florestal, caixaria no baú, saco e tijolo na carga seca; máquina na prancha, com os modelos de src/3d/vehicle/cargo ou estes daqui.
  * ============================================================ */
 import * as THREE from 'three';
 import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
@@ -9,6 +9,7 @@ import type { LoadWay } from '../../3d/vehicle/loader';
 import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo } from './freight';
 import { buildTank, type TankKind } from './tanker';
+import { buildReta, type Reta, type RetaParts } from './carretas';
 import { buildToras } from './toras';
 import { brinquedo, caixotes, fruta, geladeiras, racao, remedio, sofas, tijolo } from './cargas';
 
@@ -46,28 +47,28 @@ export class Rake {
 }
 export interface Cart {
   haul: Haul;
-  cart: TrailerParts;
+  cart: TrailerParts & Partial<RetaParts>;
   rake: Rake;
   boat: THREE.Object3D | null;
   /** z e altura das lanternas de trás */
   rear: number;
   lamp: number;
 }
-export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart {
+export function buildCart(c: Cargo, tier: number, was: Cart | null = null, cor?: number): Cart {
   const haul = haulOf(c);
   was?.boat?.removeFromParent();
-  const same = was && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.len === haul.len;
-  const cart = same ? was.cart : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
-  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank ? -0.09 : -0.02);
+  const same = was && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.reta === haul.reta && was.haul.len === haul.len;
+  const cart: Cart['cart'] = same ? was.cart : haul.reta ? buildReta(haul.reta, haul.len, cor) : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
+  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank || haul.reta ? -0.09 : -0.02);
   const boat = haul.build?.(tier) ?? null;
   if (boat) {
     cart.load.add(boat);
     cart.setLoad(1);
   }
-  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain ? 1.12 : 0.74 };
+  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain || haul.reta ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain || haul.reta ? 1.12 : 0.74 };
 }
 /** onde vão os adesivos da carreta (skin/cart.ts) */
-export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank ? 'tanque' : !h.grain);
+export const skinOf = (h: Haul): boolean | 'tanque' | 'bau' => (h.reta === 'bau' ? 'bau' : h.tank || h.reta ? 'tanque' : !h.grain);
 /** pinta o granel com a cor da carga (material só dele) */
 /** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
 const EARTH = new THREE.Color(0x8a5a36);
@@ -99,6 +100,8 @@ export interface Haul {
   grain: boolean;
   /** carreta-tanque, e de quê: a carga é líquida */
   tank?: TankKind;
+  /** carreta reta: baú, carga seca ou florestal (carretas.ts) */
+  reta?: Reta;
   /** vai em cima do próprio caminhão, nesta carroceria (body.ts) */
   body?: BedKind;
   way: LoadWay;
@@ -112,6 +115,8 @@ export interface Haul {
 }
 const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais', forno: 'forno' };
 const OWN: Partial<Record<Cargo, () => THREE.Object3D>> = { tijolo, madeira: buildToras, motor: caixotes, racao, geladeira: geladeiras, movel: sofas, fruta, brinquedo, remedio };
+/** palete fechado e coisa que não pode molhar vai no baú */
+const BAU: Cargo[] = ['brinquedo', 'remedio', 'movel', 'geladeira'];
 const FRAG: Partial<Record<Cargo, number>> = { vidro: 1, animais: 0.8, geladeira: 0.4, fruta: 0.35, iate: 0.4, remedio: 0.35 };
 const WAY: Partial<Record<CargaId, LoadWay>> = { iate: 'portico', tubos: 'portico', conteiner: 'portico', vidro: 'garfo', animais: 'garfo', escavadeira: 'rampa', trator: 'rampa', foraestrada: 'rampa' };
 export function haulOf(c: Cargo): Haul {
@@ -120,7 +125,10 @@ export function haulOf(c: Cargo): Haul {
   if (d.bed === 'tanque') return { len: 10.4, grain: false, tank: c === 'leite' ? 'leite' : 'combustivel', way: 'liquido', w: 2.6, h: 3.9, frag: 0, wide: false, build: null };
   const own = OWN[c];
   const frag = FRAG[c] ?? 0;
-  if (own) return { len: 11, grain: false, way: 'garfo', w: 2.6, h: c === 'madeira' ? 2.6 : 2.2, frag, wide: false, build: own };
+  if (own) {
+    const reta: Reta = c === 'madeira' ? 'florestal' : BAU.includes(c) ? 'bau' : 'grade';
+    return { len: 10.5, grain: false, reta, way: reta === 'florestal' ? 'portico' : reta === 'bau' ? 'doca' : 'garfo', w: 2.6, h: c === 'madeira' ? 2.6 : 2.2, frag, wide: false, build: own };
+  }
   const g = CARGAS[MODEL[c] ?? 'conteiner'];
   return { len: Math.max(9.4, (g as { prancha?: number }).prancha ?? 10.4), grain: false, way: WAY[g.id as CargaId] ?? 'portico', w: g.tamanho[0], h: g.tamanho[1], frag, wide: !!d.escort, build: (tier) => g.build(tier) };
 }

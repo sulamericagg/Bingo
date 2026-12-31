@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { S } from '../../3d/model/mats';
 import { levels, type Mb, part } from '../../3d/model/mb';
+import { FEIXES } from './carretas';
 import casca from './tora-casca.webp';
 import relevo from './tora-relevo.webp';
 import ponta from './tora-ponta.webp';
@@ -46,15 +47,16 @@ class Malha {
 }
 const HW = 1.13;
 const ALTO = 2.2;
-const FEIXES = [-2.36, 2.36];
-function toras(lvl: 0 | 1 | 2): THREE.Mesh[] {
+function toras(lvl: 0 | 1 | 2, qf: number): THREE.Mesh[] {
   const A = new Malha();
   const B = new Malha();
   const N = [10, 7, 5][lvl];
   const K = [3, 2, 1][lvl];
   const passo = lvl === 2 ? 0.36 : 0.205;
-  const L = 4.3;
-  FEIXES.forEach((zc, f) => {
+  const L = 5.5;
+  {
+    const f = qf;
+    const zc = FEIXES[f];
     let n = f * 500;
     const nr = Math.floor(ALTO / (passo * 0.86));
     for (let l = 0; l < nr; l++) {
@@ -114,40 +116,32 @@ function toras(lvl: 0 | 1 | 2): THREE.Mesh[] {
         }
       }
     }
-  });
+  }
   const [ma, mb] = mats();
   return [A.faz(ma), B.faz(mb)];
 }
-/** fueiros verdes de ponta amarela, travessas, cintas com catraca e a grade alta que protege a cabine */
-function ferragem(b: Mb): void {
-  const VERDE = 0x1f7d4c;
-  for (const zc of FEIXES) {
-    for (const z of [zc - 1.35, zc + 1.35]) {
-      b.use(S.paint, 0x23457c).box(2.52, 0.13, 0.18, 0, 0.065, z, 0.012);
-      b.both(() => b.box(0.13, 0.34, 0.2, 1.24, 0.17, z, 0.014));
-      b.use(S.paint, VERDE).both(() => b.box(0.07, 2.5, 0.11, 1.225, 1.27, z, 0.01).box(0.02, 2.5, 0.15, 1.262, 1.27, z, 0.003));
-      b.use(S.paint, 0xe0b024).both(() => b.box(0.076, 0.2, 0.156, 1.232, 2.55, z, 0.004));
-    }
-    for (const dz of [-0.45, 0.45]) {
+/** cintas com catraca por cima de cada feixe (fueiro, travessa e grade são da carreta florestal: carretas.ts) */
+function cintas(b: Mb): void {
+  for (const zc of FEIXES)
+    for (const dz of [-1.25, 0, 1.25]) {
       const z = zc + dz;
-      const arco: [number, number][] = [[1.26, 0.02], [1.17, 1.55], [0.95, 2.12], [0.4, 2.36], [-0.4, 2.36], [-0.95, 2.12], [-1.17, 1.55], [-1.26, 0.02]];
-      b.use(S.plastic, 0xd9601c);
+      const arco: [number, number][] = [[1.24, -0.05], [1.17, 1.5], [0.97, 2.06], [0.45, 2.33], [-0.45, 2.33], [-0.97, 2.06], [-1.17, 1.5], [-1.24, -0.05]];
+      b.use([0.78, 0, 0.12, 0.1], 0xd9601c);
       for (let i = 1; i < arco.length; i++) {
         const [xa, ya] = arco[i - 1];
         const [xb, yb] = arco[i];
         b.surf((u, v) => [xa + (xb - xa) * u, ya + (yb - ya) * u, z - 0.035 + v * 0.07], 1, 1, { two: 0.004 });
       }
-      b.fine(() => b.use(S.steel, 0xb4b9bd).box(0.05, 0.2, 0.09, 1.25, 0.42, z, 0.01).box(0.09, 0.03, 0.11, 1.27, 0.5, z, 0.006));
+      b.fine(() => b.use(S.steel, 0xb4b9bd).box(0.03, 0.2, 0.09, 1.245, 0.42, z, 0.01).bar([1.25, 0.44, z - 0.04], [1.31, 0.6, z - 0.04], 0.007, 6).bar([1.25, 0.44, z + 0.04], [1.31, 0.6, z + 0.04], 0.007, 6).cyl(0.012, 0.09, 'z', 1.312, 0.602, z, 8, 0.003));
     }
-  }
-  b.use(S.paint, VERDE);
-  b.both(() => b.box(0.09, 2.72, 0.09, 1.16, 1.36, 4.98, 0.01).bar([1.16, 1.7, 4.98], [1.16, 0.03, 5.36], 0.03, 8));
-  b.box(0.07, 2.66, 0.07, 0, 1.36, 4.98, 0.01);
-  for (const y of [0.1, 0.96, 1.82, 2.68]) b.box(2.4, 0.075, 0.075, 0, y, 4.98, 0.01);
-  if (!b.far) for (let i = -8; i <= 8; i++) if (i) b.box(0.018, 2.54, 0.018, i * 0.135, 1.38, 4.98, 0);
 }
 export function buildToras(): THREE.Group {
-  const g = part(ferragem, 30, 0.12);
-  g.add(levels((l) => toras(l), 30));
+  const g = new THREE.Group();
+  FEIXES.forEach((_, f) => {
+    const l = levels((l) => toras(l, f), 30);
+    l.userData.fila = f;
+    g.add(l);
+  });
+  g.add(part(cintas, 30, 0.12));
   return g;
 }
