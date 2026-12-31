@@ -10,6 +10,7 @@ import { geom } from '../../3d/model/mb';
 import { toca } from '../../games/ouro/som/gravado';
 import { bastao } from './placas';
 import { type Gente, PELES, pessoa } from './gente';
+import { Vivo } from './molde';
 
 const BR = 0.29;
 const AN = 0.3;
@@ -65,6 +66,7 @@ export class Bandeira {
   private e: Braco;
   private d: Braco;
   private corpo: THREE.Mesh;
+  private vivo: Vivo | null = null;
   private pau: THREE.Group | null = null;
   private giro = 0;
   private manda: Manda = 'nada';
@@ -80,6 +82,15 @@ export class Bandeira {
     this.e = new Braco(1, q);
     this.d = new Braco(-1, q);
     this.g.add(this.corpo, this.e.g, this.d.g);
+    if (Vivo.tem()) {
+      // gente de verdade, com esqueleto: o corpo e os braços antigos nem entram
+      this.g.remove(this.corpo, this.e.g, this.d.g);
+      for (const m of [this.corpo, ...(this.e.g.children as THREE.Mesh[]), ...(this.d.g.children as THREE.Mesh[])]) m.geometry.dispose();
+      this.vivo = new Vivo({ ...q, alt: 1 }, solidMat(), [placa, false]);
+      this.vivo.malha.userData.own = true;
+      this.vivo.malha.castShadow = true;
+      this.g.add(this.vivo.malha);
+    }
     this.fase = Math.random() * 6;
     if (placa) {
       // placa de duas caras no mesmo cabo: PARE na frente, SIGA nas costas
@@ -137,6 +148,11 @@ export class Bandeira {
     if (!this.pau) {
       this.kp += ((chama ? 1 : 0) - this.kp) * Math.min(1, dt * 5);
       this.e.poe(_v.set(0.27, 0.85, 0.05).lerp(_s.set(0.76, 1.44, 0.12), macio(this.kp)), 0.3);
+    }
+    if (this.vivo) {
+      this.vivo.malha.rotation.y = this.corpo.rotation.y;
+      const [a, b] = [this.e.mao, this.d.mao];
+      this.vivo.poe({ maoE: [a.x, a.y, a.z], maoD: [b.x, b.y, b.z] }, [this.pau ? 0.25 : 0.3, this.aberto * this.k + 0.1]);
     }
     // ----- fala: só com alguém por perto, sem repetir de seguida
     if ((this.fala -= dt) > 0 || manda === 'nada' || m < -6 || m > 48) return;

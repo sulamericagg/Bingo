@@ -17,7 +17,7 @@ export function lotacao(lugares: [number, number, number][], id: number): THREE.
   const R = sorteia(id + 5);
   for (let i = 0; i < 5; i++) R();
   const cheio = 0.35 + R() * 0.45;
-  const quem = lugares.filter(() => R() < cheio).map((l) => ({ l, g: { ...alguem(R), sentado: true, alt: 0.94 + R() * 0.1, chapeu: R() < 0.12 ? ('bone' as const) : undefined, maoE: [0.12, 0.98, 0.3], maoD: [-0.12, 0.98, 0.3] } as const, r: (R() - 0.5) * 0.35 }));
+  const quem = lugares.filter(() => R() < cheio).map((l) => ({ l, g: { ...alguem(R), sentado: true, leve: true, alt: 0.94 + R() * 0.1, chapeu: R() < 0.12 ? ('bone' as const) : undefined, maoE: [0.12, 0.98, 0.3], maoD: [-0.12, 0.98, 0.3] } as const, r: (R() - 0.5) * 0.35 }));
   const t = new THREE.LOD();
   for (const longe of [0, 1] as const) {
     const b = new Mb(longe ? 2 : 1, 0.1);

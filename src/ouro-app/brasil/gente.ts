@@ -5,6 +5,7 @@
  * ============================================================ */
 import type { Surf } from '../../3d/model/mats';
 import { type Mb, mix, type P3 } from '../../3d/model/mb';
+import { molda } from './molde';
 
 export interface Gente {
   camisa: number;
@@ -31,6 +32,8 @@ export interface Gente {
   montado?: boolean;
   /** no banco: quadril em 0,93, joelho para a frente */
   sentado?: boolean;
+  /** atrás do vidro: bem menos pontos */
+  leve?: boolean;
   /** inclina o corpo para a frente (rad) */
   curva?: number;
 }
@@ -46,6 +49,8 @@ export function alguem(R: () => number, o: Partial<Gente> = {}): Gente {
   return { camisa: pick(CAMISAS), calca: pick(CALCAS), pele: pick(PELES), cabelo: pick([0x1d1714, 0x2b1f18, 0x55504c]), chapeu: R() < 0.45 ? pick(['palha', 'bone', 'palha'] as const) : undefined, saia, alt: saia ? 0.93 + R() * 0.05 : 0.96 + R() * 0.1, ...o };
 }
 export function pessoa(b: Mb, g: Gente): void {
+  // gente de verdade, do elenco; o resto da função é só a silhueta de longe
+  if (molda(b, g)) return;
   const k = g.alt ?? 1;
   const cur = g.curva ?? 0;
   const pele = g.pele ?? PELES[1];

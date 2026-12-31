@@ -197,6 +197,16 @@ export class Mb {
     B.m.push(s[0], s[1], s[2] + wear, Math.min(1, mud));
     return id;
   }
+  /** um vértice com superfície, cor e normal próprias (malha pronta de fora, ligada com `tri`) */
+  ponto(s: Surf, c: THREE.Color, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+    this.sf = s;
+    this.buf = this.solid;
+    this.cr = c.r;
+    this.cg = c.g;
+    this.cb = c.b;
+    this.ca = 0;
+    return this.vert(x, y, z, nx, ny, nz, 0);
+  }
   tri(a: number, b: number, c: number): void {
     if (this.neg) this.buf.i.push(a, c, b);
     else this.buf.i.push(a, b, c);

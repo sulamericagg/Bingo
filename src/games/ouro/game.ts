@@ -1,6 +1,7 @@
 /* ============================================================
  *  OURO TRUCK — o jogo: menu com 3 saves → pátio e mural de fretes → carrega → estrada → descarrega → recebe.
  * ============================================================ */
+import { moldes } from '../../ouro-app/brasil/molde';
 import { carregaFrota } from '../../3d/road/frota';
 import './ouro.css';
 import { Extra } from './sharp';
@@ -375,7 +376,7 @@ export class Ouro implements MiniGameHandle {
     // o motorista é de cada empresa: quem hospeda passa a mostrar o desta
     if (s.firm && s.firm.face >= 0) host().cast.pick?.(s.firm.face);
     const sh = this.shut();
-    await Promise.all([sh.set(0.02), carregaFrota()]);
+    await Promise.all([sh.set(0.02), carregaFrota(), moldes]);
     const cv = document.createElement('canvas');
     cv.className = 'ot-cv';
     this.wrap.prepend(cv);
