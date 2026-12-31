@@ -706,3 +706,13 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
   - T235 detalhe (5 fotos): ondas do baú DEITADAS (passo ~8 cm), alumínio; também baú liso branco no toco/VUC; portas traseiras de duas folhas que abrem 270° e encostam na lateral; fecho de VARÃO que gira (alavanca embaixo, came em cima e embaixo); por dentro ripas de madeira deitadas na parede para prender corda, teto claro com travessas; para-choque zebrado; proteção lateral de duas barras. Carrega pela porta de trás. Vale para carreta e para caminhão inteiro (truck/toco)
 - [ ] **T239** CD (centro de distribuição): galpão comprido claro, fileira de docas numeradas com vedação preta e nivelador, gente com paleteira e esteira de rolo com caixa, porta-palete; o baú encosta de ré e carrega/descarrega pela doca
 - [ ] **T240** container: buscar no PORTO (navio cargueiro, pilhas, pórtico), carreta porta-container (esqueleto com travas nos cantos), container fechado, várias cores; bitrem de dois containers
+- [ ] **T241** empilhadeira gigante e braço do operador esticado → tamanho real (~2,8 m), operador proporcional
+- [ ] **T242** tora flutuando no pórtico → carregar com máquina de garra, feixe por feixe, garra fechada na tora
+- [ ] **T243** manchas de sombra enormes no campo sem árvore em cima
+- [ ] **T244** carga seca: tampas de madeira são portas (dois lados + traseira), dobradiça embaixo, baixam para a empilhadeira e fecham antes da cinta; alta qualidade
+- [ ] **T245** transporte de VIDRO, dois modelos (12 fotos): (a) carroceria de madeira com CAVALETE em A de ferro azul/preto, chapas verdes em pé dos dois lados, cinta e papelão na quina, com ou sem munck; (b) carreta INLOADER fechada: oca, sem eixo no meio, roda independente em cada lateral, teto em cumeeira, porta traseira inteira; dá ré por cima do cavalete em A que está no chão, abaixa a suspensão, braços apertam o vidro, levanta. Minijogo: acertar a ré com o vidro no meio (raspou = trinca). Também no trânsito. Marca só nossa
+- [ ] **T246** tirar da tela o ícone verde de engate (só visual) e a alavanca com seta que não mostra efeito nenhum
+- [ ] **T247** botão da carga = silhueta de PRANCHETA (não cubo)
+- [ ] **T248** mandar print da câmera do helicóptero / plantão de notícia no acidente
+- [ ] **T249** freio-motor continua MANUAL (desafio), ícone de motor ao lado do piloto automático, nome e explicação; usar errado (giro alto) gasta o motor
+- [ ] **T250** dano igual Euro Truck: cada batida mostra quanto deu (+3%) e o total; acumula; só para no 100%. Socorro tira do canto e põe na estrada; guincho não fica se oferecendo antes

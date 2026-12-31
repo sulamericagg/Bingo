@@ -47,7 +47,9 @@ class Malha {
 }
 const HW = 1.13;
 const ALTO = 2.2;
-function toras(lvl: 0 | 1 | 2, qf: number): THREE.Mesh[] {
+/** quantos feixes a garra pega por pilha */
+export const PEGAS = 4;
+function toras(lvl: 0 | 1 | 2, qf: number, pega = -1): THREE.Mesh[] {
   const A = new Malha();
   const B = new Malha();
   const N = [10, 7, 5][lvl];
@@ -59,7 +61,9 @@ function toras(lvl: 0 | 1 | 2, qf: number): THREE.Mesh[] {
     const zc = FEIXES[f];
     let n = f * 500;
     const nr = Math.floor(ALTO / (passo * 0.86));
-    for (let l = 0; l < nr; l++) {
+    const de = pega < 0 ? 0 : Math.floor((pega * nr) / PEGAS);
+    const ate = pega < 0 ? nr : Math.floor(((pega + 1) * nr) / PEGAS);
+    for (let l = de; l < ate; l++) {
       const topo = l / (nr - 1);
       const w = HW * (topo > 0.7 ? 1 - (topo - 0.7) * 1.5 : 1);
       const k = Math.max(1, Math.floor((w * 2 - (l % 2 ? passo / 2 : 0)) / passo));
@@ -69,7 +73,7 @@ function toras(lvl: 0 | 1 | 2, qf: number): THREE.Mesh[] {
         const x0 = (i - (k - 1) / 2) * passo + (h(n + 0.3) - 0.5) * 0.04;
         const y0 = 0.13 + passo * 0.5 + l * passo * 0.86 + (h(n + 0.6) - 0.5) * 0.03;
         const fim = [zc - L / 2 + (h(n + 0.1) - 0.5) * 0.5, zc + L / 2 + (h(n + 0.8) - 0.5) * 0.5];
-        const fora = l === 0 || i === 0 || i === k - 1 || topo > 0.62;
+        const fora = l === de || l === ate - 1 || i === 0 || i === k - 1 || topo > 0.62;
         const tom = 0.75 + h(n + 0.7) * 0.75;
         const quente = 1.04 + h(n + 0.4) * 0.2;
         // a cor entra já no espaço linear da conta
@@ -137,11 +141,17 @@ function cintas(b: Mb): void {
 }
 export function buildToras(): THREE.Group {
   const g = new THREE.Group();
-  FEIXES.forEach((_, f) => {
-    const l = levels((l) => toras(l, f), 30);
-    l.userData.fila = f;
-    g.add(l);
+  FEIXES.forEach((_, f) => g.add(levels((l) => toras(l, f), 30)));
+  // só na hora de carregar: a carga partida no que cabe na garra, de baixo para cima, e a pilha de onde ela sai
+  g.userData.pegas = () => Array.from({ length: PEGAS * 2 }, (_, i) => {
+    const q = i >> 1;
+    const o = levels((l) => toras(l, i % 2, q), 40);
+    const e = 0.86 * 0.205 * 12;
+    o.userData.meio = [0, 0.13 + ((q + 0.5) / PEGAS) * e, FEIXES[i % 2]];
+    return o;
   });
+  g.userData.pilha = () => levels((l) => toras(l, 0), 60);
+  g.userData.pilhaZ = FEIXES[0];
   g.add(part(cintas, 30, 0.12));
   return g;
 }

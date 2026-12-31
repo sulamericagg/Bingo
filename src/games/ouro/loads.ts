@@ -127,7 +127,7 @@ export function haulOf(c: Cargo): Haul {
   const frag = FRAG[c] ?? 0;
   if (own) {
     const reta: Reta = c === 'madeira' ? 'florestal' : BAU.includes(c) ? 'bau' : 'grade';
-    return { len: 10.5, grain: false, reta, way: reta === 'florestal' ? 'portico' : reta === 'bau' ? 'doca' : 'garfo', w: 2.6, h: c === 'madeira' ? 2.6 : 2.2, frag, wide: false, build: own };
+    return { len: 10.5, grain: false, reta, way: reta === 'florestal' ? 'garra' : reta === 'bau' ? 'doca' : 'garfo', w: 2.6, h: c === 'madeira' ? 2.6 : 2.2, frag, wide: false, build: own };
   }
   const g = CARGAS[MODEL[c] ?? 'conteiner'];
   return { len: Math.max(9.4, (g as { prancha?: number }).prancha ?? 10.4), grain: false, way: WAY[g.id as CargaId] ?? 'portico', w: g.tamanho[0], h: g.tamanho[1], frag, wide: !!d.escort, build: (tier) => g.build(tier) };

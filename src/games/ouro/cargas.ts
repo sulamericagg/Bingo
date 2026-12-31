@@ -30,7 +30,7 @@ const BRANCO: V3 = [1, 1, 1];
 const tinta = (hex: number, k = 1): V3 => (_c.setHex(hex), [_c.r * k, _c.g * k, _c.b * k]);
 const tom = (t: V3, k: number): V3 => [t[0] * k, t[1] * k, t[2] * k];
 
-class Obra {
+export class Obra {
   private p: number[] = [];
   private n: number[] = [];
   private u: number[] = [];

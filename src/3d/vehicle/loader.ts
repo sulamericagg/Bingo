@@ -3,6 +3,7 @@
  *    granel  escavadeira do Garimpo tira do monte e despeja (Digger/Scooper, o mesmo braço de lá)
  *    rampa   a máquina sobe andando pelas rampas da prancha
  *    portico guindaste de pórtico pega ao lado, atravessa e pousa
+ *    garra   máquina de garra pega o feixe de tora na pilha e pousa entre os fueiros
  *    garfo   empilhadeira pesada traz de lado e entrega em cima
  *  Descarregar (no galpão): escorre, rampa ao contrário ou ponte rolante.
  *  Tudo no referencial da carreta (origem no eixo de trás, frente em +z).
@@ -18,9 +19,9 @@ import { part, rpoly } from '../model/mb';
 import { heapMesh, K, lamp, mound, type Ram, seat, steering, tailLamp, wheelMesh } from '../model/parts';
 import { Digger, Scooper, type Soil } from './digger';
 
-export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'doca' | 'liquido';
+export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'doca' | 'garra' | 'liquido';
 /** no galpão: o granel escorre por baixo, a máquina desce andando, o resto sai na ponte rolante */
-export type DropWay = 'escorre' | 'rampa' | 'ponte' | 'liquido';
+export type DropWay = 'escorre' | 'rampa' | 'ponte' | 'liquido' | 'garfo' | 'doca';
 export interface LoadScene {
   way: LoadWay | DropWay;
   /** tirar em vez de pôr */
@@ -159,12 +160,40 @@ function bridge(): ReturnType<typeof gantry> {
   trolley.add(hook);
   return { root, trolley, ropes, hook };
 }
+/** garra de tora: rotator no alto, duas bocas curvas que giram em volta de z. Origem no pino da ponta do braço; o feixe fica 1,3 m abaixo */
+function garra(): { root: THREE.Group; bocas: THREE.Group[] } {
+  const L = 0xd9a21b;
+  const root = part((b) => {
+    b.use(S.iron, 0x2f3337).both(() => b.box(0.04, 0.34, 0.16, 0.12, -0.08, 0, 0.01));
+    b.use(S.steel, 0x9aa0a5).cyl(0.05, 0.34, 'x', 0, 0, 0, 12, 0.006);
+    b.use(S.iron, 0x34393d).cyl(0.2, 0.2, 'y', 0, -0.3, 0, 20, 0.02).cyl(0.26, 0.05, 'y', 0, -0.41, 0, 20, 0.008);
+    b.use(S.paint, L).box(0.86, 0.26, 0.84, 0, -0.56, 0, 0.04);
+    b.use(S.chrome, 0xd0d4d8).cyl(0.035, 0.7, 'x', 0, -0.76, 0.2, 10, 0).cyl(0.035, 0.7, 'x', 0, -0.76, -0.2, 10, 0);
+    b.fine(() => b.use(S.rubber, 0x141516).tube([[0.1, 0.05, 0.12], [0.34, -0.1, 0.2], [0.3, -0.42, 0.24]], 0.02, 6, 4).tube([[-0.1, 0.05, 0.12], [-0.34, -0.1, 0.2], [-0.3, -0.42, 0.24]], 0.02, 6, 4));
+  }, 70, 0.1);
+  const bocas = [1, -1].map((s) => {
+    const g = part((b) => {
+      const P: [number, number][] = [[-0.1, 0.12], [0.35, 0.1], [0.72, 0.0], [0.94, -0.24], [1.0, -0.55], [0.92, -0.92], [0.62, -1.22], [0.12, -1.34], [0.14, -1.27], [0.52, -1.1], [0.78, -0.85], [0.86, -0.54], [0.78, -0.28], [0.58, -0.12], [0.3, -0.06], [-0.08, -0.08]];
+      b.use(S.paint, L);
+      for (const z of [-0.36, 0, 0.36]) b.at(0, 0, z, () => b.plate(P.slice().reverse(), 0.05, 0, 0, 0, 0.008), 0, (s * Math.PI) / 2, 0);
+      b.use(S.iron, 0x3a3e42);
+      for (const [x, y] of [[0.0, 0.02], [0.9, -0.3], [0.93, -0.72], [0.7, -1.1], [0.2, -1.3]]) b.cyl(0.035, 0.78, 'z', s * x, y, 0, 10, 0.004);
+    }, 70, 0.06);
+    g.position.set(s * 0.3, -0.62, 0);
+    root.add(g);
+    return g;
+  });
+  return { root, bocas };
+}
 /** empilhadeira de contrapeso, frente em +z: chassi com caixa de roda, contrapeso fundido redondo, posto aberto com teto de grade, torre dupla */
-export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[] } {
+/** escala do desenho para uma máquina de 2,5 t: 2,8 m sem o garfo, 1,4 m de largura */
+const EMP = 0.66;
+export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[]; torre: THREE.Group } {
   const Y = 0xeca21a;
   const G = 0x26292c;
   const RODAS = [[0.55, 0.55], [-1.9, 0.46]] as const;
-  const root = part((b) => {
+  const root = new THREE.Group();
+  const corpo = part((b) => {
     const n = b.lo ? 3 : 7;
     const vao = (z: number, r: number): [number, number][] => Array.from({ length: (b.lo ? 8 : 16) + 1 }, (_, i) => { const a = (i / (b.lo ? 8 : 16)) * Math.PI; return [z - Math.cos(a) * r, r - 0.07 + Math.sin(a) * r]; });
     b.mud = { y0: 0.2, y1: 1.1, k: 0.45 };
@@ -184,9 +213,9 @@ export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; 
       b.use(S.steel, 0x767c80).both(() => b.box(0.3, 0.04, 0.5, 0.92, 0.66, -0.72, 0).box(0.03, 0.34, 0.5, 0.78, 0.82, -0.72, 0));
       b.use(S.rubber, 0x1b1d1f).box(1.4, 0.04, 0.95, 0, 1.0, 0.18, 0);
       // painel, coluna, volante, alavancas, banco
-      b.use(S.plastic, 0x202326).plate(rpoly([[0.56, 1.0, 0.03], [0.92, 1.0, 0.03], [0.86, 1.72, 0.08], [0.66, 1.66, 0.06]], 0.06, n), 1.3, 0, 0, 0, 0.03).bar([0.1, 1.1, 0.6], [0.1, 1.86, 0.36], 0.04, 7);
+      b.use(S.plastic, 0x202326).plate(rpoly([[0.56, 1.0, 0.03], [0.92, 1.0, 0.03], [0.86, 1.72, 0.08], [0.66, 1.66, 0.06]], 0.06, n), 1.3, 0, 0, 0, 0.03).bar([0.1, 1.1, 0.6], [0.1, 1.86, 0.03], 0.04, 7);
       b.light(0x9fe0c0, 0.4).box(0.24, 0.12, 0.012, -0.34, 1.66, 0.65, 0, 0.3);
-      steering(b, 0.1, 1.9, 0.33, 0.19);
+      steering(b, 0.1, 1.9, 0, 0.25);
       for (let i = 0; i < 3; i++) b.use(S.chrome, 0xc4c9cc).bar([-0.28 - i * 0.11, 1.68, 0.72], [-0.28 - i * 0.11, 1.92, 0.64], 0.013, 5).use(S.plastic, [0xc4281c, 0x17191a, 0x17191a][i]).ball(0.034, -0.28 - i * 0.11, 1.94, 0.63, b.lo ? 6 : 10);
       seat(b, 0.1, 1.5, -0.72, { color: 0x24272a, base: 0.05, arms: !b.lo });
       // botijão deitado em cima do contrapeso, com cinta e mangueira
@@ -210,20 +239,33 @@ export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; 
     // torre: trilho de fora em U, trilho de dentro, travessas, dois cilindros, correntes na polia e cilindros de inclinação
     b.use(S.iron, 0x34393d);
     b.both(() => {
-      b.box(0.05, 4.2, 0.22, 0.68, 2.2, 1.16, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.06, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.26, 0);
-      b.use(S.iron, 0x4a5055).box(0.05, 4.0, 0.14, 0.55, 2.34, 1.16, 0).use(S.iron, 0x34393d);
-      b.use(S.chrome, 0xd0d4d8).cyl(0.045, 3.9, 'y', 0.4, 2.3, 1.08, b.lo ? 18 : 14, 0).use(S.iron, 0x2b2f33).cyl(0.07, 2.0, 'y', 0.4, 1.35, 1.08, b.lo ? 18 : 14, 0.01);
+      b.box(0.05, 3.5, 0.22, 0.68, 1.85, 1.16, 0).box(0.12, 3.5, 0.03, 0.63, 1.85, 1.06, 0).box(0.12, 3.5, 0.03, 0.63, 1.85, 1.26, 0);
+      b.use(S.chrome, 0xd0d4d8).cyl(0.045, 3.1, 'y', 0.4, 1.9, 1.08, b.lo ? 18 : 14, 0).use(S.iron, 0x2b2f33).cyl(0.07, 2.0, 'y', 0.4, 1.35, 1.08, b.lo ? 18 : 14, 0.01);
       b.use(S.chrome, 0xc4c9cc).bar([0.6, 0.82, 0.5], [0.62, 1.42, 1.06], 0.03, 7).use(S.iron, 0x34393d);
-      if (b.far) return;
-      b.use(S.steel, 0x8f9598).cyl(0.09, 0.05, 'x', 0.22, 4.2, 1.17, b.lo ? 20 : 16, 0);
-      b.use(S.iron, 0x5a5f62);
-      if (b.lo) b.box(0.035, 3.3, 0.02, 0.22, 2.55, 1.26, 0);
-      else for (let y = 0.95; y < 4.2; y += 0.075) b.box(y % 0.15 < 0.075 ? 0.045 : 0.03, 0.062, 0.022, 0.22, y, 1.26, 0);
-      b.use(S.iron, 0x34393d);
     });
-    for (const [y, z] of [[0.42, 1.12], [2.3, 1.04], [4.24, 1.16]]) b.box(1.36, 0.14, 0.1, 0, y, z, 0);
-    if (oper) driver(b, 0.1, 1.62, -0.7, [0.1, 1.9, 0.33], 3);
+    for (const [y, z] of [[0.42, 1.12], [2.3, 1.04], [3.54, 1.16]]) b.box(1.36, 0.14, 0.1, 0, y, z, 0);
   }, 60, 0.12);
+  // gente não encolhe junto: senta no banco na medida de verdade e o volante chega perto
+  if (oper) root.add(part((b) => b.at(0, 0, 0, (q) => {
+    driver(q, 0.066, 1.1, -0.46, [0.066, 1.254, 0], 3);
+    // canela e botina até o assoalho
+    for (const s of [1, -1]) {
+      q.use(S.leather, 0x33415c).tube([[0.066 + s * 0.09, 0.93, 0.01], [0.066 + s * 0.1, 0.82, 0.05], [0.066 + s * 0.1, 0.73, 0.04]], 0.055, 8, 3);
+      q.use(S.rubber, 0x1c1a18).box(0.095, 0.08, 0.25, 0.066 + s * 0.1, 0.71, 0.08, 0.03);
+    }
+  }), 60, 0.12));
+  // estágio de dentro da torre: sobe quando o garfo passa da altura do peito
+  const torre = part((b) => {
+    b.both(() => {
+      b.use(S.iron, 0x4a5055).box(0.05, 3.35, 0.14, 0.55, 1.86, 1.16, 0);
+      if (b.far) return;
+      b.use(S.steel, 0x8f9598).cyl(0.09, 0.05, 'x', 0.22, 3.46, 1.17, b.lo ? 20 : 16, 0);
+      b.use(S.iron, 0x5a5f62);
+      if (b.lo) b.box(0.035, 2.6, 0.02, 0.22, 2.16, 1.26, 0);
+      else for (let y = 0.9; y < 3.45; y += 0.075) b.box(y % 0.15 < 0.075 ? 0.045 : 0.03, 0.062, 0.022, 0.22, y, 1.26, 0);
+    });
+    b.use(S.iron, 0x34393d).box(1.1, 0.12, 0.1, 0, 3.4, 1.16, 0).box(1.1, 0.12, 0.1, 0, 0.5, 1.16, 0);
+  }, 60, 0.1);
   const fork = part((b) => {
     b.use(S.iron, 0x3b4045).box(1.24, 0.13, 0.08, 0, 0.12, 1.33, 0).box(1.24, 0.13, 0.08, 0, 0.62, 1.33, 0);
     b.both(() => b.box(0.08, 0.66, 0.1, 0.42, 0.37, 1.29, 0).box(0.05, 1.35, 0.05, 0.6, 0.72, 1.33, 0));
@@ -232,16 +274,22 @@ export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; 
     // garfo em L que afina na ponta
     b.use(S.steel, 0x7a8186).both(() => b.plate([[1.37, -0.035], [3.72, -0.035], [3.8, -0.02], [3.8, -0.008], [2.5, 0.042], [1.5, 0.05], [1.45, 0.1], [1.45, 0.78], [1.37, 0.78]], 0.15, 0.42, 0, 0, 0.008));
   }, 60, 0.1);
-  root.add(fork);
+  // o garfo anda em metros de verdade: só o desenho dele encolhe
+  const garfo = new THREE.Group();
+  garfo.add(fork);
+  const torres = new THREE.Group();
+  torres.add(torre);
+  for (const g of [corpo, fork, torre]) g.scale.setScalar(EMP);
+  root.add(corpo, garfo, torres);
   const wheels: THREE.Object3D[] = [];
   for (const s of [1, -1]) for (const [z, r] of RODAS) {
     const w = wheelMesh(r, 0.36, 0xe4e2da, 'road', 40);
     w.position.set(s * 0.98, r, z);
     if (s < 0) w.rotation.y = Math.PI;
-    root.add(w);
     wheels.push(w);
+    corpo.add(w);
   }
-  return { root, fork, wheels };
+  return { root, fork: garfo, wheels, torre: torres };
 }
 
 /** braço de encher tanque por cima: coluna, lança que gira e tubo que desce na boca */
@@ -297,6 +345,7 @@ export class Loader {
   private dig: { d: Digger; s: Scooper; p: ExcavatorParts; pile: THREE.Object3D; left: number } | null = null;
   private crane: ReturnType<typeof gantry> | null = null;
   private lift: ReturnType<typeof forklift> | null = null;
+  private log: { p: ExcavatorParts; g: THREE.Object3D; gr: ReturnType<typeof garra>; soltas: THREE.Object3D[]; x: number; z: number } | null = null;
 
   constructor(
     scene: THREE.Object3D,
@@ -367,6 +416,22 @@ export class Loader {
         this.base = zc;
         root.add(this.crane.root);
       }
+      if (way === 'garra') {
+        const p = buildExcavator();
+        const g = new THREE.Group();
+        const X = -4.8;
+        g.add(p.body);
+        g.position.set(X, o.ground(X, zc) + ESTEIRA, zc);
+        // no lugar da concha entra a garra
+        for (const q of [...p.bucket.children, p.link, p.rocker, p.cylBucket] as THREE.Object3D[]) q.visible = false;
+        const pilha = cargo.userData.pilha() as THREE.Object3D;
+        pilha.position.set(X - 5.2, o.ground(X - 5.2, zc) - 0.1, zc - (cargo.userData.pilhaZ as number));
+        const gr = garra();
+        root.add(g, pilha, gr.root);
+        const soltas = cargo.userData.pegas() as THREE.Object3D[];
+        for (const c of soltas) (c.userData.solta = true), cargo.add(c);
+        this.log = { p, g, gr, soltas, x: X, z: zc };
+      }
       if (way === 'garfo' || way === 'doca') {
         this.lift = forklift(true);
         root.add(this.lift.root);
@@ -420,7 +485,7 @@ export class Loader {
     pile.scale.set(1, left, 1);
   }
   /** quanto dura a cena sem escavadeira (s) */
-  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 15, doca: 16, liquido: 9, escorre: 6, ponte: 9 };
+  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 21, doca: 21, garra: 30, liquido: 9, escorre: 6, ponte: 9 };
   /** terminou: o pórtico roda para trás e sai de cima; a escavadeira recolhe o braço */
   private rest(dt: number): void {
     if (this.o.way === 'portico' && this.away < 1) {
@@ -539,8 +604,10 @@ export class Loader {
       const by = hy - c.root.position.y;
       c.hook.position.set(0, by, 0);
       for (const r of c.ropes) r.scale.y = Math.max(0.05, 9.4 - by - 0.3);
+      this.laco(c.hook, h, k > 0.16 && k < 0.82);
       return;
     }
+    if (this.log) return this.toras();
     if (this.filas()) return;
     const f = this.lift!;
     const x = mix(-9.5, 0, ease(k, 0.16, 0.7));
@@ -568,16 +635,18 @@ export class Loader {
     const f = this.lift!;
     const n = fs.length;
     const lx = tr.load.position;
-    const t = Math.min(0.9999, this.done / 0.94) * n;
+    // o caminho de volta é o mesmo filme de trás para a frente. Antes a porta abre, depois ela fecha, e só então vem a cinta
+    const D = this.o.out ? 1 - this.done : this.done;
+    const t = clamp((D - 0.12) / 0.68, 0, 0.9999) * n;
     const i = Math.floor(t);
-    const k = this.done >= 0.94 ? 1 : t - i;
+    const k = D >= 0.8 ? 1 : t - i;
     const doca = way === 'doca';
-    for (const c of cargo!.children) if (c.userData.fila === undefined) c.visible = this.done >= 0.96;
+    for (const c of cargo!.children) if (c.userData.fila === undefined) c.visible = D >= 0.96;
     cargo!.position.copy(this.home);
     fs.forEach((c, j) => {
       const vez = n - 1 - j; // a da frente entra primeiro
-      c.visible = vez <= i;
-      if (vez < i || this.done >= 0.94) c.position.set(0, 0, 0);
+      c.visible = vez <= i && D > 0.12;
+      if (vez < i || D >= 0.8) c.position.set(0, 0, 0);
     });
     const c = fs[n - 1 - i];
     // centro da fileira no referencial da carga
@@ -590,29 +659,109 @@ export class Loader {
       const z0 = tr.bay.z0 - 5.2 - (lx.z + zc);
       const dz = z0 * (1 - vai);
       if (k < 0.74) c.position.set(0, 0.12 * (1 - solta), dz);
-      const z = lx.z + zc + dz - 2.35 + (z0 - 1) * volta;
+      const z = lx.z + zc + dz - 1.7 + (z0 - 1) * volta;
       f.root.rotation.y = 0;
       const chao = ground(0, Math.min(z, tr.bay.z0 - 2));
       const sobe = Math.max(0, Math.min(1, (z - (tr.bay.z0 - 5.5)) / 4.5));
       f.root.position.set(0, mix(chao, tr.bay.floor, sobe), z);
       if (k < 0.74) c.position.y += f.root.position.y - tr.bay.floor;
       f.fork.position.y = 0.06 + 0.12 * (1 - solta);
-      for (const w of f.wheels) w.rotation.x = z / 0.55;
+      for (const w of f.wheels) w.rotation.x = z / 0.36;
     } else {
       const x = mix(-7, 0, vai);
       const g = ground(-7, lx.z + zc);
       const hi = lx.y + 0.3;
       const y = k < 0.66 ? mix(g + 0.05, hi, ease(k, 0.02, 0.3)) : mix(hi, lx.y, solta);
       if (k < 0.74) c.position.set(x, y - lx.y, 0);
-      const bx = x - 2.6 - 5 * volta;
+      const bx = x - 2.22 - 5 * volta;
       f.root.rotation.y = Math.PI / 2;
       f.root.position.set(bx, ground(bx, lx.z + zc), lx.z + zc);
-      f.fork.position.y = Math.max(0.04, y - f.root.position.y - 0.05);
-      for (const w of f.wheels) w.rotation.x = bx / 0.55;
+      // já de ré, o garfo desce para andar baixo
+      f.fork.position.y = Math.max(0.05, mix(y - f.root.position.y - 0.05, 0.12, ease(k, 0.82, 1)));
+      for (const w of f.wheels) w.rotation.x = bx / 0.36;
     }
+    f.torre.position.y = Math.max(0, f.fork.position.y - 1.05);
     if (k > 0.05 && k < 0.6) this.ring('motor', 0.9);
     if (k >= 0.72 && k < 0.78) this.ring('pouso', 0.8);
     return true;
+  }
+  private cintas: THREE.Object3D | null = null;
+  /** duas cintas de içar em volta da carga, presas no balancim: nada sobe solto no ar */
+  private laco(hook: THREE.Group, h: number, tem: boolean): void {
+    if (!this.cintas) {
+      this.cintas = part((b) => {
+        b.use([0.78, 0, 0.12, 0.1], 0xe07a1c);
+        for (const z of [2.1, -2.1]) {
+          const P = [[0.5, -0.05], [1.34, -0.34], [1.34, -h - 0.3], [-1.34, -h - 0.3], [-1.34, -0.34], [-0.5, -0.05]];
+          for (let i = 1; i < P.length; i++) b.surf((u, v) => [mix(P[i - 1][0], P[i][0], u), mix(P[i - 1][1], P[i][1], u), z - 0.05 + v * 0.1], 1, 1, { two: 0.006 });
+        }
+      }, 90, 0.05);
+      hook.add(this.cintas);
+    }
+    this.cintas.visible = tem;
+  }
+  /** uma viagem da garra para cada feixe: desce na pilha, fecha, gira por cima dos fueiros e pousa */
+  private toras(): void {
+    const { p, g, gr, soltas, x: X, z: Z } = this.log!;
+    const { cargo, trailer: tr, ground } = this.o;
+    const lx = tr.load.position;
+    const n = soltas.length;
+    const D = this.o.out ? 1 - this.done : this.done;
+    const pronta = D >= 0.96;
+    for (const c of cargo!.children) if (!c.userData.solta) c.visible = pronta;
+    const t = clamp(D / 0.95, 0, 0.9999) * n;
+    const i = Math.floor(t);
+    const k = D >= 0.95 ? 1 : t - i;
+    const alvo = (j: number): [number, number, number] => {
+      const m = soltas[clamp(j, 0, n - 1)].userData.meio as number[];
+      const dx = m[0] - X;
+      const dz = lx.z + m[2] - Z;
+      return [Math.atan2(dx, dz), Math.hypot(dx, dz), lx.y + m[1] + 1.3];
+    };
+    const px = X - 5.2;
+    // o braço passa pela frente da máquina, nunca por cima da cabine do caminhão
+    const pega: [number, number, number] = [-Math.PI / 2, 5.2, ground(px, Z) + 1.95 + 1.3];
+    const de = i ? alvo(i - 1) : ([0.2, 5, 5] as [number, number, number]);
+    const para = alvo(i);
+    const alto = lx.y + 4.55;
+    let a: number;
+    let r: number;
+    let y: number;
+    if (k < 0.4) {
+      const v = ease(k, 0.02, 0.22);
+      a = mix(de[0], pega[0], v);
+      r = mix(de[1], pega[1], v);
+      y = mix(alto, pega[2], ease(k, 0.2, 0.31));
+    } else {
+      const v = ease(k, 0.5, 0.73);
+      a = mix(pega[0], para[0], v);
+      r = mix(pega[1], para[1], v);
+      y = k < 0.6 ? mix(pega[2], alto, ease(k, 0.4, 0.52)) : mix(alto, para[2], ease(k, 0.72, 0.84));
+      if (k > 0.89) y = mix(para[2], alto, ease(k, 0.89, 1));
+    }
+    const aberta = k < 0.4 ? 1 - ease(k, 0.32, 0.38) : ease(k, 0.84, 0.89);
+    // dois ossos: lança e braço até o pino da garra
+    const h = y - g.position.y - 0.95;
+    const q = r - 1.2;
+    const d = Math.min(EXC.boomL + EXC.armL - 0.05, Math.hypot(q, h));
+    const dobra = Math.acos(clamp((d * d - EXC.boomL ** 2 - EXC.armL ** 2) / (2 * EXC.boomL * EXC.armL), -1, 1));
+    const sobe = Math.atan2(h, q) + Math.atan2(EXC.armL * Math.sin(dobra), EXC.boomL + EXC.armL * Math.cos(dobra));
+    this.root.updateWorldMatrix(true, false);
+    poseExcavator(g, p, a, sobe, dobra, 0, 0);
+    gr.root.position.copy(this.root.worldToLocal(p.bucket.getWorldPosition(_v)));
+    // balança um tico quando gira
+    gr.root.rotation.z = Math.sin(this.t * 3.1) * 0.025;
+    gr.bocas.forEach((m, j) => (m.rotation.z = (j ? -1 : 1) * 0.62 * aberta));
+    soltas.forEach((c, j) => {
+      const m = c.userData.meio as number[];
+      const leva = j === i && k >= 0.36 && k < 0.86;
+      c.visible = !pronta && (j < i || (j === i && k >= 0.36));
+      if (leva) c.position.set(gr.root.position.x - m[0] - lx.x, gr.root.position.y - 1.3 - m[1] - lx.y, gr.root.position.z - m[2] - lx.z);
+      else c.position.set(0, 0, 0);
+    });
+    cargo!.position.copy(this.home);
+    if (k > 0.02 && k < 0.9 && D < 0.95) this.ring('motor', 0.9);
+    if (k >= 0.84 && k < 0.88) this.ring('pouso', 0.8);
   }
   /** pula para o fim */
   skip(): void {
@@ -627,6 +776,10 @@ export class Loader {
       cargo.rotation.x = 0;
       cargo.visible = !this.o.out;
       for (const c of cargo.children) if (c.userData.fila !== undefined) c.position.set(0, 0, 0);
+      for (const c of this.log?.soltas ?? []) {
+        c.removeFromParent();
+        c.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
+      }
       for (const c of cargo.children) c.visible = true;
     }
     this.root.removeFromParent();

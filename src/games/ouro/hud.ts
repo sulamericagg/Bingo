@@ -113,7 +113,7 @@ export class Hud implements TouchClaimer {
       </div>
       <div class="ot-gate" data-in="dirigir" hidden></div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
-      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-arc" data-in="dirigir">${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
       <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><b></b><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
       <div class="ot-peds" data-in="dirigir">${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
       <div class="ot-dash" data-in="dirigir">
@@ -143,7 +143,6 @@ export class Hud implements TouchClaimer {
     tap('.ot-cruise', () => on.cruise(0));
     tap('.ot-minus', () => on.cruise(-1));
     tap('.ot-plus', () => on.cruise(1));
-    tap('.ot-ret', () => on.retarder());
     tap('.ot-bl', () => on.blink(-1));
     tap('.ot-br', () => on.blink(1));
     tap('.ot-haz', () => (this.open(), on.hazard()));
@@ -349,14 +348,12 @@ export class Hud implements TouchClaimer {
     this.gate(o);
     this.txt('.ot-lim', String(o.limit));
     this.txt('.ot-auto b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
-    this.txt('.ot-ret em', o.ret ? String(o.ret) : '');
     this.cls('.ot-lim', 'over', o.kmh > o.limit + 6);
     this.cls('.ot-lamp', 'on', o.lamp);
     this.cls('.ot-lamp', 'alto', o.alto);
     this.cls('.ot-wip', 'on', o.wipe > 0);
     this.cls('.ot-cruise', 'on', o.cruise > 0);
     this.cls('.ot-auto', 'on', o.cruise > 0);
-    this.cls('.ot-ret', 'on', o.ret > 0);
     this.cls('.ot-hand', 'stop', o.hand);
     this.cls('.ot-rad', 'on', o.radio);
     this.cls('.ot-air', 'on', o.air);

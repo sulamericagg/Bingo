@@ -9,9 +9,10 @@
 import * as THREE from 'three';
 import { newPlate } from '../../3d/model/decals';
 import { S } from '../../3d/model/mats';
-import { type Mb, part, type P2 } from '../../3d/model/mb';
+import { levels, type Mb, part, type P2 } from '../../3d/model/mb';
 import { K } from '../../3d/model/parts';
 import { cartPanel } from '../../3d/vehicle/kit/hoses';
+import { Obra } from './cargas';
 import { airAxles, frame, kingpin, landing, rear, rolling, type TrailerParts } from '../garimpo/models/trailers';
 
 export type Reta = 'bau' | 'grade' | 'florestal' | 'porta';
@@ -138,29 +139,65 @@ function folha(s: number, cor: number): { g: THREE.Group; varoes: THREE.Object3D
   }, 16, 0.04));
   return { g, varoes };
 }
+/** altura da tampa de madeira da carga seca */
+const TAMPA = 0.6;
+const lin = (c: number, k = 1): [number, number, number] => { const q = new THREE.Color(c); return [q.r * k * 2.1, q.g * k * 2.1, q.b * k * 2.1]; };
+const sorte = (n: number): number => { const v = Math.sin(n * 91.7 + 13.1) * 43758.5; return v - Math.floor(v); };
+/** pranchas de madeira de foto, pintadas: fileiras ao longo de x, com emenda, folga e uma mais gasta que a outra */
+function pranchas(comp: number, alt: number, n: number, esp: number, cor: (k: number) => [number, number, number], semente: number, emenda = 3.1): THREE.Object3D {
+  return levels((lvl) => {
+    const o = new Obra(lvl);
+    o.topo = 0.01;
+    const m = Math.max(1, Math.round(comp / emenda));
+    for (let k = 0; k < n; k++) for (let i = 0; i < m; i++) {
+      const h = alt / n;
+      const c = cor(k);
+      const g = 0.82 + sorte(semente + k * 7 + i) * 0.36;
+      const v = Math.floor(sorte(semente + k * 3 + i * 5) * 7) / 7;
+      const u = sorte(semente + k + i * 11) * 0.12;
+      o.caixa(-comp / 2 + ((i + 0.5) * comp) / m, (k + 0.5) * h, 0, comp / m - 0.008, h - (lvl === 2 ? 0 : 0.018), esp, 'tabua', 'tabua', 'tabua', [c[0] * g, c[1] * g, c[2] * g], 0, [u, v, u + 0.86, v + 0.13]);
+    }
+    return [o.faz()];
+  }, 30);
+}
+/** tampa inteira de um lado: `n` folhas com ferragem, dobradiça embaixo e trinco. Origem na dobradiça; x ao longo, face de fora em +z */
+function tampa(comp: number, n: number, cor: number, semente: number): THREE.Group {
+  const g = new THREE.Group();
+  const claro = 0xe6dfca;
+  const m = pranchas(comp, TAMPA - 0.02, 4, 0.03, (k) => lin(k % 2 ? claro : cor, 0.85), semente, comp / n);
+  m.position.y = 0.012;
+  g.add(m);
+  g.add(part((b) => {
+    const w = comp / n;
+    for (let i = 0; i < n; i++) {
+      const x0 = -comp / 2 + i * w;
+      // quadro de ferro de cada folha e as chapas que seguram as pranchas, com parafuso
+      b.use(S.paint, cor);
+      for (const x of [x0 + 0.03, x0 + w - 0.03]) b.box(0.052, TAMPA, 0.05, x, TAMPA / 2, 0, 0.006);
+      b.use(S.iron, 0x33363a);
+      for (const t of [0.27, 0.5, 0.73]) {
+        const x = x0 + w * t;
+        b.box(0.05, TAMPA - 0.03, 0.007, x, TAMPA / 2, 0.019, 0.002);
+        b.fine(() => { b.use(S.steel, 0xa7acb0); for (let k = 0; k < 4; k++) b.cyl(0.011, 0.008, 'z', x, 0.085 + k * 0.145, 0.026, 8, 0.002); b.use(S.iron, 0x33363a); });
+        // dobradiça: o olhal gira no pino da longarina
+        b.cyl(0.016, 0.11, 'x', x, -0.012, 0.012, 8, 0.002);
+      }
+      // trinco de alavanca na emenda com a folha seguinte
+      b.fine(() => b.use(S.steel, 0xb9bec2).box(0.09, 0.05, 0.02, x0 + w - 0.03, TAMPA - 0.12, 0.034, 0.004).bar([x0 + w - 0.06, TAMPA - 0.12, 0.05], [x0 + w - 0.06, TAMPA - 0.26, 0.052], 0.008, 6).ball(0.014, x0 + w - 0.06, TAMPA - 0.27, 0.052, 8));
+    }
+  }, 30, 0.05));
+  return g;
+}
 function grade(b: Mb, front: number, cor: number): void {
   const L = front - BACK;
   const zc = (front + BACK) / 2;
   const W = 1.27;
-  // assoalho de prancha corrida
-  const n = b.far ? 1 : b.lo ? 4 : 9;
-  for (let i = 0; i < n; i++) {
-    const w = (W * 2 - 0.04) / n;
-    b.use([0.85, 0, 0.12, 0.35], new THREE.Color(0x8a6238).multiplyScalar(0.84 + ((i * 37) % 11) * 0.022).getHex()).box(w - (b.far ? 0 : 0.01), 0.06, L - 0.08, -W + 0.02 + (i + 0.5) * w, F - 0.03, zc, 0.004);
-  }
   const claro = 0xe6dfca;
   b.use(S.paint, cor).both(() => b.box(0.07, 0.18, L, W + 0.005, F - 0.09, zc, 0.012));
   b.box(W * 2 + 0.08, 0.18, 0.07, 0, F - 0.09, front, 0.012).box(W * 2 + 0.08, 0.18, 0.07, 0, F - 0.09, BACK, 0.012);
-  // tampas de ripa entre as colunas
-  const m = 8;
-  const alto = 0.56;
-  for (let i = 0; i <= m; i++) b.use(S.paint, cor).both(() => b.box(0.05, alto + 0.1, 0.09, W + 0.02, F + alto / 2 - 0.02, BACK + 0.05 + (i / m) * (L - 0.1), 0.008));
   const ripa = (k: number) => b.use([0.62, 0, 0.14, 0.3], new THREE.Color(k % 2 ? claro : cor).multiplyScalar(0.92).getHex());
-  for (let k = 0; k < 4; k++) {
-    const y = F + 0.08 + k * 0.142;
-    ripa(k).both(() => b.box(0.028, 0.112, L - 0.08, W, y, zc, 0.004));
-    b.box(W * 2, 0.112, 0.028, 0, y, BACK + 0.02, 0.004);
-  }
+  // cantoneira onde a tampa trava atrás e na frente
+  b.use(S.paint, cor).both(() => b.box(0.07, TAMPA + 0.06, 0.07, W + 0.005, F + TAMPA / 2, BACK + 0.02, 0.008).box(0.07, TAMPA + 0.06, 0.07, W + 0.005, F + TAMPA / 2, front - 0.02, 0.008));
   // cabeceira alta que protege a cabine
   b.use(S.paint, cor);
   for (const x of [-W + 0.02, -0.42, 0.42, W - 0.02]) b.box(0.08, 1.95, 0.08, x, F + 0.95, front - 0.03, 0.01);
@@ -245,6 +282,45 @@ export function buildReta(tipo: Reta, len: number, cor = COR[tipo]): RetaParts {
     setLoad: (f) => (load.visible = f > 0.01),
     bay: { hw: 1.27, z0: BACK, z1: front, top: F + 0.03, floor: F }, hooks: [],
   };
+  if (tipo === 'grade') {
+    const L = front - BACK;
+    const piso = pranchas(L - 0.08, 2.5, 9, 0.06, () => [1.05, 0.95, 0.85], 40, 3.3);
+    piso.rotation.x = -Math.PI / 2;
+    piso.position.set(0, F - 0.03, 0);
+    const po = new THREE.Group();
+    po.add(piso);
+    // pranchas ao longo da carreta
+    po.rotation.y = Math.PI / 2;
+    po.position.set(1.25, 0, (front + BACK) / 2);
+    root.add(po);
+    const lados = [1, -1].map((s) => {
+      const g = tampa(L - 0.12, 4, cor, s * 9 + 20);
+      const e = new THREE.Group();
+      e.add(g);
+      e.rotation.y = (s * Math.PI) / 2;
+      e.position.set(s * 1.292, F + 0.012, (front + BACK) / 2);
+      root.add(e);
+      return g;
+    });
+    const tras = tampa(2.5, 1, cor, 77);
+    const et = new THREE.Group();
+    et.add(tras);
+    et.rotation.y = Math.PI;
+    et.position.set(0, F + 0.012, BACK - 0.03);
+    root.add(et);
+    lados.push(tras);
+    let foi = -1;
+    // 0 fechada … 1 caída, encostada embaixo da longarina. Traseira primeiro, depois um lado e o outro
+    out.portas = (f) => {
+      if (Math.abs(f - foi) < 1e-3) return;
+      foi = f;
+      lados.forEach((g, i) => {
+        const q = Math.max(0, Math.min(1, (f - [0.12, 0.3, 0][i]) / 0.68));
+        g.rotation.x = 3.06 * q * q;
+      });
+    };
+    out.portas(0);
+  }
   if (tipo === 'bau') {
     const fs = [1, -1].map((s) => {
       const p = folha(s, cor);

@@ -197,7 +197,7 @@ export function caminhaoBR(i: number, tinta: number, tier: number, puxa?: boolea
       const cor = CARRETA[Math.floor(R.sujo * 997) % CARRETA.length];
       const c = buildCart(R.carreta, tier, null, haulOf(R.carreta).reta === 'bau' ? undefined : cor);
       // baú fechado: ninguém vê o que tem dentro
-      if (c.cart.portas) c.cart.load.removeFromParent();
+      if (haulOf(R.carreta).reta === 'bau') c.cart.load.removeFromParent();
       (t = c.cart), (len = c.haul.len);
     }
     t.legs.visible = false;

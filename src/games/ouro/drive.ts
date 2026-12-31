@@ -347,7 +347,7 @@ export class Drive {
       this.loader.onHit = (k) => this.onLoad?.(k);
       return;
     }
-    this.loader = new Loader(this.scene, { way: out ? (h.tank ? 'liquido' : h.grain ? 'escorre' : h.way === 'rampa' ? 'rampa' : 'ponte') : h.way, out, trailer: this.cart, cargo: this.boat, pedra: this.cargo !== 'graos' && this.cargo !== 'cafe', color: CARGO[this.cargo].color, ground: this.under, h: h.h });
+    this.loader = new Loader(this.scene, { way: out ? (h.tank ? 'liquido' : h.grain ? 'escorre' : h.way === 'rampa' ? 'rampa' : h.way === 'garfo' && h.reta ? 'garfo' : h.way === 'doca' ? 'doca' : 'ponte') : h.way, out, trailer: this.cart, cargo: this.boat, pedra: this.cargo !== 'graos' && this.cargo !== 'cafe', color: CARGO[this.cargo].color, ground: this.under, h: h.h });
     this.loader.onHit = (k) => this.onLoad?.(k);
   }
   onLoad: ((k: 'terra' | 'pouso' | 'motor') => void) | null = null;
@@ -559,7 +559,7 @@ export class Drive {
     }
     // portas do baú: abrem para a empilhadeira e fecham antes de sair
     if (this.cart.portas) {
-      const abre = this.loader && (this.load !== this.loadTo || !this.load) ? 1 : 0;
+      const abre = this.loader && Math.abs(rig.v) < 0.5 && this.load < (this.loadTo ? 0.82 : 0.98) ? 1 : 0;
       this.porta = Math.max(0, Math.min(1, this.porta + Math.sign(abre - this.porta) * Math.min(Math.abs(abre - this.porta), dt / 2.4)));
       this.cart.portas(this.porta);
     }
@@ -568,7 +568,9 @@ export class Drive {
     rig.loadT = this.tons * this.load * (1 - this.shed);
     this.feel.liquid = this.haul.tank ? this.load : 0;
     this.pour(dt);
-    this.engine.retarder = this.ret;
+    // freio-motor sozinho: descida, pé fora do acelerador e embalado
+    const desce = rig.v > 7 && ctl.gas < 0.05 && !ctl.cruise ? Math.max(0, rig.tr.pitch) : 0;
+    this.engine.retarder = Math.max(this.ret, desce > 0.05 ? 3 : desce > 0.03 ? 2 : desce > 0.018 ? 1 : 0);
     // consumo: marcha lenta, mais o que o motor faz de força (peso e subida pedem mais acelerador)
     this.fuel = Math.max(0, this.fuel - dt * (0.00004 + 0.00115 * (ctl.gas || (ctl.cruise > 0 ? 0.45 : 0)) * Math.min(1.4, this.engine.rpm / 1600) * (0.55 + rig.massT / 80)));
     if (this.fuel <= 0 || this.broken) ctl.gas = ctl.cruise = 0;
@@ -1549,7 +1551,8 @@ export class Drive {
     const { rig } = this;
     if (Math.abs(rig.v) > 0.25) return null;
     if (this.haul.body) return null;
-    if (rig.coupled) return this.hand ? 'soltar' : null;
+    // soltar no meio do caminho não tem botão: a entrega e o telefone é que soltam
+    if (rig.coupled) return null;
     const u = rig.tl[0];
     const px = u.x + Math.sin(u.yaw) * u.len;
     const pz = u.z + Math.cos(u.yaw) * u.len;

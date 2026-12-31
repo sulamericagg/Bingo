@@ -1042,10 +1042,37 @@ export class Green {
   private medida(i: number): number[] {
     let m = this.medidas[i];
     if (!m) {
+      // planta só do que faz sombra: cerca, horta e quintal do lote ficam de fora
       const g = this.road.plan!.look!.pecas![i].malha(2);
-      g.computeBoundingBox();
-      const b = g.boundingBox!;
-      m = this.medidas[i] = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, (b.max.x - b.min.x) / 2, (b.max.z - b.min.z) / 2, b.max.y];
+      const P = g.attributes.position;
+      const q = g.index;
+      const n = q ? q.count : P.count;
+      const b = [1e9, -1e9, 1e9, -1e9, 0];
+      const V = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      const cel = new Map<number, number>();
+      for (let t = 0; t < n; t += 3) {
+        for (let k = 0; k < 3; k++) { const a = q ? q.getX(t + k) : t + k; V[k * 3] = P.getX(a); V[k * 3 + 1] = P.getY(a); V[k * 3 + 2] = P.getZ(a); }
+        if ((V[1] + V[4] + V[7]) / 3 < 2.1) continue;
+        // área vista de cima, somada em quadrados de 1 m: telhado conta, poste e fio não
+        const area = Math.abs((V[3] - V[0]) * (V[8] - V[2]) - (V[6] - V[0]) * (V[5] - V[2])) / 2;
+        const N = Math.max(1, Math.min(24, Math.ceil(Math.sqrt(area))));
+        for (let u = 0; u < N; u++) for (let w = 0; w < N - u; w++) {
+          const e = (u + 0.33) / N;
+          const f = (w + 0.33) / N;
+          const x = V[0] + (V[3] - V[0]) * e + (V[6] - V[0]) * f;
+          const z = V[2] + (V[5] - V[2]) * e + (V[8] - V[2]) * f;
+          const c = (Math.floor(x) + 512) * 1024 + Math.floor(z) + 512;
+          cel.set(c, (cel.get(c) ?? 0) + (area * 2) / (N * (N + 1)));
+        }
+        b[4] = Math.max(b[4], area > 0.4 ? Math.max(V[1], V[4], V[7]) : 0);
+      }
+      for (const [c, a] of cel) {
+        if (a < 0.45) continue;
+        const x = Math.floor(c / 1024) - 512;
+        const z = (c % 1024) - 512;
+        b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x + 1); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], z + 1);
+      }
+      m = this.medidas[i] = b[1] < b[0] ? [0, 0, 0, 0, 0] : [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[1] - b[0]) / 2, (b[3] - b[2]) / 2, b[4]];
     }
     return m;
   }
@@ -1096,6 +1123,7 @@ export class Green {
     for (const c of this.casas.values()) {
       if (Math.hypot(c.x - cx, c.z - cz) > R * 1.5) continue;
       const [mx, mz, w, l, h] = c.m;
+      if (!h) continue;
       const cc = Math.cos(c.yaw);
       const ss = Math.sin(c.yaw);
       const x = c.x + (cc * mx + ss * mz) * c.t;
