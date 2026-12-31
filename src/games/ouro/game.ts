@@ -26,7 +26,7 @@ import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { mira } from './mira';
 import { painelRadio, radio } from './radio';
-import { Telefone } from './telefone';
+import { Telefone, type Ceu } from './telefone';
 import { comMarchas, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName, cargoPic } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
@@ -608,7 +608,34 @@ export class Ouro implements MiniGameHandle {
         return l;
       },
       mapa: (x, w, h) => d().map(x, w, h),
+      rosto: (n) => host().cast.me(n),
+      fala: (s) => speak(s),
+      tempo: () => {
+        const q = d(), c = q.clima, s = q.rig.s, seg = c.seg(q.hour);
+        // a previsão é a do próprio clima da viagem: o que o telefone promete é o que cai
+        const ve = (k: number) => {
+          const h = (q.hour + k) % 24, r = k ? c.chuva(s, seg + k * 260) : q.rain, st = k ? c.storm(s, seg + k * 260) : q.storm, n = k ? c.nevoa(s, h) : q.nevoa;
+          const ceu: Ceu = st > 0.3 ? 'raio' : r > 0.12 ? 'chuva' : n > 0.4 ? 'nevoa' : r > 0.02 ? 'nuvem' : h < 5.8 || h > 18.8 ? 'lua' : 'sol';
+          return { h: Math.floor(h), graus: Math.round(20 + 6 * Math.sin(((h - 9) / 24) * Math.PI * 2) - 4 * r - 2 * n), ceu, r, st, n };
+        };
+        const a = ve(0);
+        return { lugar: q.rodovia?.br ?? t('ouro.t.estrada', 'Na estrada'), graus: a.graus, ceu: a.ceu, chuva: a.r, vento: Math.round(8 + 14 * a.r + 38 * a.st), nevoa: a.n, horas: [1, 2, 3, 4, 5].map(ve) };
+      },
+      responde: (p, txt) => {
+        const x = txt.toLowerCase(), q = d(), c = q.clima, j = this.job;
+        const posto = q.road.stops.filter((e) => e.kind === 'station' && e.s > q.rig.s).sort((a, b) => a.s - b.s)[0];
+        const carga = `${Math.ceil(100 - q.goods)}%`;
+        if (/posto|diesel|abastec|combust/.test(x)) return posto ? t('ouro.t.rPosto', 'Tem posto daqui a {n}.', { n: km(posto.s - q.rig.s) }) : t('ouro.t.rSemPosto', 'Não tem mais posto até o destino. Vai com calma.');
+        if (/chuv|tempo|clima/.test(x)) return c.chuva(q.rig.s, c.seg(q.hour) + 260) > 0.12 ? t('ouro.t.rChuva', 'Vem chuva na próxima hora. Pista molhada, cuidado.') : t('ouro.t.rSeco', 'Sem chuva na próxima hora.');
+        if (p === 'socorro') return q.rig.dmg > 60 ? t('ouro.t.rGrave', 'Pelo que o painel mostra, está feio. Pare no acostamento e chame o guincho.') : t('ouro.t.rLeve', 'O caminhão ainda roda: está em {n}. Passe na oficina do próximo posto.', { n: `${Math.ceil(100 - q.rig.dmg)}%` });
+        if (/carga|bem|inteir/.test(x)) return q.goods > 1 ? t('ouro.t.rCargaMal', 'Aqui aparece a carga em {n}. Cuida para não piorar.', { n: carga }) : t('ouro.t.rCargaBem', 'Carga inteira por aqui. Bom trabalho.');
+        if (/paga|valor|frete|dinheiro/.test(x) && j) return t('ouro.t.rPaga', 'O frete está em {n}, chegando com a carga inteira.', { n: reais(j.pay) });
+        if (/atras|demor/.test(x)) return t('ouro.t.rAtraso', 'Tudo bem, faltam {n} km. Melhor chegar tarde do que bater.', { n: this.leftKm() });
+        if (/falta|cheg|longe|onde|km/.test(x) && j) return t('ouro.t.rFalta', 'Faltam {n} km até {c}. Estamos esperando.', { n: this.leftKm(), c: TOWNS[j.to] });
+        return t('ouro.t.rOk', 'Recebido. Quando parar, me conta melhor.');
+      },
     }));
+    this.hud?.novas(0);
     tel.aviso = (n) => this.hud?.novas(n);
     return tel;
   }
@@ -909,7 +936,7 @@ export class Ouro implements MiniGameHandle {
     this.hintK = '';
     if (loose) return this.hint(99);
     if (again) return void notify(t('ouro.resumed', 'Viagem retomada: faltam {n} km até {c}.', { n: this.leftKm(), c: TOWNS[this.job!.to] }), { icon: 'rocket' });
-    this.telefone().msg(this.sv!.firm?.name || t('ouro.t.empresa', 'Empresa'), t('ouro.t.saida', 'Carga de {c} liberada para {n}. Paga {v}. Boa viagem.', { c: cargoName(this.job!.cargo), n: TOWNS[this.job!.to], v: reais(this.job!.pay) }));
+    this.telefone().msg('empresa', t('ouro.t.saida', 'Carga de {c} liberada para {n}. Paga {v}. Boa viagem.', { c: cargoName(this.job!.cargo), n: TOWNS[this.job!.to], v: reais(this.job!.pay) }));
     speak(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }));
     notify(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }), { icon: 'rocket' });
   }
@@ -1489,7 +1516,7 @@ export class Ouro implements MiniGameHandle {
       this.told = this.sec;
       const lose = bill(this.job, this.whole, 0).total - bill(this.job, d.goods, 0).total;
       this.whole = d.goods;
-      if (lose > 0) this.telefone().msg(t('ouro.t.cliente', 'Cliente'), t('ouro.t.quebra', 'Fiquei sabendo que a carga bateu. Vou descontar {n} do frete.', { n: reais(lose) }));
+      if (lose > 0) this.telefone().msg('cliente', t('ouro.t.quebra', 'Fiquei sabendo que a carga bateu. Vou descontar {n} do frete.', { n: reais(lose) }));
       if (lose > 0) notify(t('ouro.hurtLoad', 'Carga danificada: −{n} no frete', { n: reais(lose) }), { icon: 'warning' });
     }
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);

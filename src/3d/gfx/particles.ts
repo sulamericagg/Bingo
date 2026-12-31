@@ -131,6 +131,9 @@ function atlas(): THREE.CanvasTexture {
         const n2 = fbm2(x / S * 11 + seed, y / S * 11, 2, 0, seed + 9);
         let a = Math.max(0, 1 - r * (1.0 + (0.5 - n) * hard));
         a = a * a * (3 - 2 * a) * (0.55 + n * 0.75);
+        // zera antes da beirada do ladrilho: onde o ruído esticava a bolha, a fumaça saía com um corte reto
+        const b = Math.max(0, Math.min(1, (0.94 - r) / 0.34));
+        a *= b * b * (3 - 2 * b);
         const sh = 0.72 + n2 * 0.38 - dy * 0.45;
         const o = (y * S + x) * 4;
         img.data[o] = img.data[o + 1] = img.data[o + 2] = Math.min(255, 255 * sh);

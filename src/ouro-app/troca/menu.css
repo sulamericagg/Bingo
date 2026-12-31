@@ -68,3 +68,5 @@
 .oa-cores button{width:44px;height:36px;padding:3px;border-radius:9px;border:2px solid transparent}
 .oa-cores i{display:block;height:100%;border-radius:5px}
 .oa-logos .sel,.oa-cores .sel{border-color:#ffd777}
+
+.oa-rad{right:calc(var(--edge-r) + 52px)}

@@ -310,6 +310,3 @@
 .ot-arc{top:calc(var(--edge-t,8px) + 104px)}
 .ot-auto{top:calc(var(--edge-t,8px) + 84px)}
 .ot-tel>em{background:#e0301f!important;color:#fff!important}.ot-tel>em:empty{display:none}
-/* telefone aberto: o painel de velocidade e o aviso saem de baixo dele */
-.ot-hud{--tl:0px}:has(>.tl) .ot-hud{--tl:-66px}
-.ot-dash,.ot-alert{margin-left:var(--tl);transition:margin-left .25s}

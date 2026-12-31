@@ -11,7 +11,7 @@ const b64 = (b: Blob): Promise<string> =>
     r.onerror = () => no(r.error);
     r.readAsDataURL(b);
   });
-async function send(b: Blob): Promise<void> {
+export async function manda(b: Blob): Promise<void> {
   if (isNative) {
     // o WebView não sabe baixar nem enviar arquivo: passa pelo cache do aplicativo
     const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
@@ -29,7 +29,7 @@ async function send(b: Blob): Promise<void> {
 }
 export function snap(cv: HTMLCanvasElement, wrap: HTMLElement): void {
   // desistir do envio também cai aqui: não é erro
-  cv.toBlob((b) => b && void send(b).catch(() => {}), 'image/jpeg', 0.92);
+  cv.toBlob((b) => b && void manda(b).catch(() => {}), 'image/jpeg', 0.92);
   const fl = document.createElement('div');
   fl.className = 'ot-flash';
   wrap.appendChild(fl);

@@ -114,6 +114,7 @@ document.addEventListener('visibilitychange', () => radio.pausa(document.hidden)
 
 const CSS = `.or-l{display:flex;flex-direction:column;gap:7px;margin:8px 0;max-height:42vh;overflow:auto}
 .or-r{display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:10px;background:#efe4cb}
+.or-m{color:#33261a}.or-m .or-v{color:inherit}.or-r{color:#33261a}
 .or-r.on{background:#ffd978}
 .or-r>div{flex:1;min-width:0}.or-r b,.or-r small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .or-r b{font:700 16px/1.2 var(--font,'Fredoka',sans-serif)}.or-r small{font:500 12px/1.3 var(--font,'Fredoka',sans-serif);color:#6d5638}
@@ -122,7 +123,8 @@ const CSS = `.or-l{display:flex;flex-direction:column;gap:7px;margin:8px 0;max-h
 .or-n{display:flex;gap:7px}.or-n input{flex:1;min-width:0;height:36px;box-sizing:border-box;border:1.5px solid #bfa97f;border-radius:9px;padding:0 10px;background:#fff;color:#33261a;font:500 16px/1 var(--font,'Fredoka',sans-serif)}
 .or-v{margin:4px 0;text-align:center;font:500 14px/1.35 var(--font,'Fredoka',sans-serif)}`;
 /** painel da rádio dentro de um quadro do jogo */
-export function painelRadio(ov: HTMLElement, fecha: () => void): void {
+/** `monta`: no menu, onde se cria e se põe música; na viagem só toca, troca e desliga */
+export function painelRadio(ov: HTMLElement, fecha: () => void, monta = false): void {
   const escolhe = (nome: string) => {
     const i = document.createElement('input');
     i.type = 'file';
@@ -151,10 +153,10 @@ export function painelRadio(ov: HTMLElement, fecha: () => void): void {
     } catch {
       /* banco recriado na próxima */
     }
-    ov.innerHTML = `<style>${CSS}</style><div class="ot-clip"><h2>${esc(t('ouro.r.titulo', 'Minhas rádios'))}</h2>
-${l.length ? '' : `<p class="or-v">${esc(t('ouro.r.vazio', 'Crie uma rádio com o nome que quiser e coloque as músicas do seu aparelho. Só você ouve.'))}</p>`}
-<div class="or-l">${l.map((r, i) => `<div class="or-r ${radio.nome === r.nome ? 'on' : ''}"><div><b>${esc(r.nome)}</b><small>${esc(radio.nome === r.nome && radio.faixa ? radio.faixa : t('ouro.r.n', '{n} músicas', { n: r.n }))}</small></div>${r.n ? `<button data-t="${i}">${esc(radio.nome === r.nome ? t('ouro.r.prox', 'Próxima') : t('ouro.r.toca', 'Tocar'))}</button>` : ''}<button data-m="${i}">${esc(t('ouro.r.add', 'Pôr músicas'))}</button><button class="x" data-x="${i}">${esc(t('ouro.r.tira', 'Apagar'))}</button></div>`).join('')}</div>
-<div class="or-n"><input maxlength="24" placeholder="${esc(t('ouro.r.nome', 'Nome da rádio'))}"><button data-n>${esc(t('ouro.r.cria', 'Criar'))}</button></div>
+    ov.innerHTML = `<style>${CSS}</style><div class="${monta ? 'or-m' : 'ot-clip'}">${monta ? '' : `<h2>${esc(t('ouro.r.titulo', 'Minhas rádios'))}</h2>`}
+${l.length ? '' : `<p class="or-v">${esc(monta ? t('ouro.r.vazio', 'Crie uma rádio com o nome que quiser e coloque as músicas do seu aparelho. Só você ouve.') : t('ouro.r.antes', 'Nenhuma rádio ainda. Crie a sua no menu principal, no botão da nota musical, antes de sair.'))}</p>`}
+<div class="or-l">${l.map((r, i) => `<div class="or-r ${radio.nome === r.nome ? 'on' : ''}"><div><b>${esc(r.nome)}</b><small>${esc(radio.nome === r.nome && radio.faixa ? radio.faixa : t('ouro.r.n', '{n} músicas', { n: r.n }))}</small></div>${r.n ? `<button data-t="${i}">${esc(radio.nome === r.nome ? t('ouro.r.prox', 'Próxima') : t('ouro.r.toca', 'Tocar'))}</button>` : ''}${monta ? `<button data-m="${i}">${esc(t('ouro.r.add', 'Pôr músicas'))}</button><button class="x" data-x="${i}">${esc(t('ouro.r.tira', 'Apagar'))}</button>` : ''}</div>`).join('')}</div>
+${monta ? `<div class="or-n"><input maxlength="24" placeholder="${esc(t('ouro.r.nome', 'Nome da rádio'))}"><button data-n>${esc(t('ouro.r.cria', 'Criar'))}</button></div>` : ''}
 <div class="ot-btns">${radio.on ? `<button class="ot-take ghost" data-off>${esc(t('ouro.r.off', 'Desligar'))}</button>` : ''}<button class="ot-take" data-f>${esc(t('ouro.r.volta', 'Voltar'))}</button></div></div>`;
     const cada = (k: string, f: (nome: string, b: HTMLButtonElement) => void) => ov.querySelectorAll<HTMLButtonElement>(`[data-${k}]`).forEach((b) => (b.onclick = () => f(l[+b.dataset[k]!].nome, b)));
     cada('t', (nome) => void (radio.nome === nome ? radio.proxima() : radio.liga(nome)).then((ok) => {
@@ -170,7 +172,11 @@ ${l.length ? '' : `<p class="or-v">${esc(t('ouro.r.vazio', 'Crie uma rádio com 
       await usa('radios', 'readwrite', (s) => s.delete(nome));
       void mostra();
     });
-    const campo = ov.querySelector('input')!;
+    const campo = ov.querySelector('input');
+    const off = ov.querySelector<HTMLElement>('[data-off]');
+    if (off) off.onclick = () => (radio.desliga(), void mostra());
+    ov.querySelector<HTMLElement>('[data-f]')!.onclick = fecha;
+    if (!campo) return;
     const cria = async () => {
       const nome = campo.value.trim();
       if (!nome) return campo.focus();
@@ -179,9 +185,6 @@ ${l.length ? '' : `<p class="or-v">${esc(t('ouro.r.vazio', 'Crie uma rádio com 
     };
     ov.querySelector<HTMLElement>('[data-n]')!.onclick = () => void cria();
     campo.onkeydown = (e) => (e.stopPropagation(), e.key === 'Enter' && void cria());
-    const off = ov.querySelector<HTMLElement>('[data-off]');
-    if (off) off.onclick = () => (radio.desliga(), void mostra());
-    ov.querySelector<HTMLElement>('[data-f]')!.onclick = fecha;
   };
   ov.addEventListener('pointerdown', (e) => e.stopPropagation());
   void mostra();

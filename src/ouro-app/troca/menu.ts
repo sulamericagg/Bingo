@@ -9,6 +9,8 @@ import { tap } from '../../core/haptics';
 import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
+import { painelRadio, radio } from '../../games/ouro/radio';
+import { G } from '../../games/ouro/glyphs';
 import { remoto } from '../../games/ouro/remoto';
 import { saiServidor } from '../praca';
 import { apelido, busca, daApelido, temRede } from '../servidor';
@@ -60,7 +62,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
   el.className = 'sm-root oa-menu';
   el.innerHTML = `<div class="oa-foto"><img alt="" src="${arte}" draggable="false"></div><div class="oa-sombra"></div>
     <div class="oa-lado"><h1 class="oa-marca"><img src="${logo}" alt="Ouro Truck" draggable="false"></h1><div class="oa-corpo"></div></div>
-    <button class="oa-ib oa-engr" data-touch-ignore>${svg('engrenagem')}</button>`;
+    <button class="oa-ib oa-engr" data-touch-ignore>${svg('engrenagem')}</button><button class="oa-ib oa-engr oa-rad" data-touch-ignore aria-label="${esc(t('ouro.r.titulo', 'Minhas rádios'))}">${G.music}</button>`;
   parent.appendChild(el);
   const corpo = el.querySelector<HTMLElement>('.oa-corpo')!;
   const engr = el.querySelector<HTMLButtonElement>('.oa-engr')!;
@@ -70,6 +72,16 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     j.fim = () => aberta === j && (aberta = null);
   };
   engr.addEventListener('click', () => (toque(), abrir(ajustes(el))));
+  // as músicas entram aqui, com calma, antes de sair; na viagem o rádio só toca
+  el.querySelector('.oa-rad')!.addEventListener('click', () => {
+    toque();
+    const j = janela(el, t('ouro.r.titulo', 'Minhas rádios'), '', 'oa-ajustes');
+    j.el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    abrir(j);
+    const fim = j.fim;
+    j.fim = () => (radio.desliga(), fim?.());
+    painelRadio(j.el.querySelector<HTMLElement>('.oa-cont')!, () => j.fechar(), true);
+  });
 
   /** editar a empresa: nome, símbolo e cor */
   const editar = (i: number, padrao: string, o: SmSlotsOpts) => {
