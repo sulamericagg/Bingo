@@ -1,5 +1,57 @@
-# Lote 4 do dono (31/12/2026): mensagem inteira, palavra por palavra
+# Lote 4 do dono (31/12/2026)
+Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto funcionando.
 
-Tudo aqui é pedido. Riscar só o que foi visto funcionando.
-
-Tá, ainda tem uma rapinha aí de crédito. Painel novo, o que é? Câmera do helicóptero, acho que é rápido tu fazer isso aí, né? Ou câmera do helicóptero. Faz alguma coisa. Tem mais uma rapinha aí. Sem testar, só me dá o APK. Qualquer coisa, se tiver lagado, travado, eu te digo. Porque tu testa, gasta mais um pouquinho de token. Então tenta meter tudo que tu conseguir agora, nem que esteja incompleto, só pra mim ver o que vai acontecer nesse APK, só isso.
+## URGENTE
+- [ ] 1.0.8 fecha TODA vez depois da animação; batida trava o jogo; andando dá "piscão" de carregamento; meta 60 FPS
+- [ ] Piloto automático: o próprio botão vira o número, + e − ao lado/em cima dele, longe do acelerador
+- [ ] Prancheta sobe para o lado do pause/foto; freio-motor vai ABAIXO do freio (freio sobe um tiquinho); usar mais o lado direito vazio
+- [ ] Espelho (1ª pessoa) mostra o lado do PASSAGEIRO, não o do motorista; ícone de espelho de verdade
+- [ ] Frear forte não dá dano na carga; prejuízo da carga tem teto: sempre sobra ao menos 30% do frete (deu −41 mil)
+- [ ] Batedores: ficaram parados no posto, depois atravessaram o caminhão por dentro; ultrapassagem inteligente (espaço até o próximo veículo, seta, buzina)
+- [ ] Música só começa quando a logo aparece, com fade; para no carregamento. Rádio desativada até ter como subir áudios
+## Câmera e tela
+- [ ] Menu de configurações rola; mais câmera (altura, distância, campo de visão); cabeça sai pela janela; pessoa encravada no banco
+- [ ] Testar todos os ângulos de câmera; câmera de descer: checar colisão antes e trocar para câmera de dentro (copiloto), sem piscar; proteção oval em volta de quem desce
+- [ ] Tela inicial: caminhão caro e bonito, asfalto borrado, roda girando; roleta mais legal; presente diário e notificação
+- [ ] Fome e sede na MESMA barra: metade laranja, metade azul; definir o que a sede causa (cansaço)
+## Batida e dano
+- [ ] Vidro quebrado flutuando; estilhaço, lasca de lataria na cor do carro, risco e marca de pneu no chão; raspão
+- [ ] Trinca de fora a fora no para-brisa; ponto com furinho só para pássaro (evento raro: bate, cai no chão)
+- [ ] Escada do Uno cai em vez de sumir; faróis e grade acompanham a lataria amassada; vidro da porta e espelho acompanham a porta
+- [ ] Dedo gigante depois da pancada; roda torta balançando; desentortar a pé com macaco
+## Trânsito e luz
+- [ ] Carros estacionados: película escura com normal map do interior, com luzes; caminhões do posto cabem na vaga
+- [ ] Luz de ré branca; giroflex ilumina; facho de farol com fade no chão; poste com luz até o chão; faixas refletivas
+- [ ] Farol: baixo → milha+painel → alto → volta para milha → desliga; milha com luz alaranjada; os outros não dão luz alta sempre
+- [ ] Fluxo por hora do dia; restaurante por região, cheio no almoço, fecha fora de hora
+- [ ] Clima e hora sempre aleatórios e mudando; névoa aparece e não entra na cabine; som de fora abafado na cabine
+- [ ] Obra: cratera e escavadeiras nossas, gente de verdade, atropelar tem consequência, pare e siga com espaço (caminhão travou na contramão); placas nem fantasma nem pedra
+- [ ] Sombra bugada no chão ainda aparece; textura de pedra brigando com o asfalto
+## Gente e movimento (vídeo dos 12 comandos)
+- [ ] Trocar todos os bonecos de palito pelos NPCs realistas; gado bem modelado e com animação
+- [ ] Calcanhar-ponta, pé grudado, contra-rotação do ombro, pano atrasado, inclinar na curva, antecipação, aterrissagem, mão que encosta, transição macia, ragdoll ativo
+- [ ] Descer/subir: fechar a porta de frente, entrar sem girar; subir pelo carona se bloqueado; braço não gira 360
+- [ ] Descer em qualquer acostamento parado; atropelado cai em ragdoll e rola para o lado livre; trocar pneu (vídeos)
+- [ ] Correr fixo estilo botão de bonequinho; câmera de ombro com retícula; 1ª pessoa com mão; colisão do pé; andar no barro; sujar e limpar cabine; banheiro
+- [ ] Bolinha de interação em tudo; banquinho só com a caixa aberta (abre, pega, fecha); frigobar, refri, mercadinho
+- [ ] Lanterna à noite, medo no escuro (lobisomem, ET); mão no rosto com luz forte
+- [ ] Dublagem: cada NPC tem UMA voz fixa (homem 1, mulher 1); painel no site para subir áudio por tipo de fala; jogo baixa sozinho
+## Comida, posto, sono
+- [ ] Cozinha: arroz, feijão na pressão, ovo, bife, batata, azeite; colherada baixa a panela; estoque em kg; pote, bolsa térmica, estraga; dividir com amigos; peso da pessoa
+- [ ] Sobra para os cachorros do posto (fixos por posto, coleira nos nossos), gato; desconto no posto
+- [ ] Bomba manual com valor escolhido, limite/dívida, km que dá; borracharia com gente e interação
+- [ ] Dormir: cortina, coberta, ar ligado, TV com vídeos do telefone, despertador; sono dá piscão; pousada
+- [ ] Ar-condicionado com graus; vidro embaça e limpa; clicar no painel com a mão; PX puxado com a mão
+- [ ] Rádio e skins por pasta do jogador, tudo dentro do jogo
+## Carga
+- [ ] Carga sobe sem cinta; a cinta aparece depois; escavadeira gira a esteira e segue a rampa; conferir gado subindo
+- [ ] Corda afrouxa a cada ~40 km: verde/amarelo/vermelho, aperta a pé; no vermelho balança e cai mercadoria
+- [ ] Bitrem/tritrem por licença e nível; cegonha (vídeo); placa em frente à caixa; peças do teto se atravessam
+## Mapa, empresa, online
+- [ ] Mapa do Brasil; GPS estilo Waze (radar, polícia), logos sem achatar
+- [ ] Online: botão Entrar e Sair claros, origem visível, cidades de saída aleatórias, fretes duplicados
+- [ ] Escritório: funcionários, entregas, vantagem de melhorar, um estilo por país
+- [ ] Mercado de caminhão usado entre jogadores com histórico, tabela de valor, proposta; sem duplicar
+- [ ] Filtro de nomes e desenhos: para os outros aparece "censurado"
+- [ ] Telefone: chat, câmera, selfie, tripé, rede social própria de caminhão, apps de posto, moderação no site
+- [ ] Bombeiro e resgate passando com sirene; avião que cai ao longe com fogo; estradinha e porteira
