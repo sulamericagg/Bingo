@@ -25,6 +25,7 @@ import { cala, toca } from './som/gravado';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { mira } from './mira';
+import { painelRadio, radio } from './radio';
 import { comMarchas, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName, cargoPic } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
@@ -476,7 +477,7 @@ export class Ouro implements MiniGameHandle {
         const d = this.drive!;
         d.hazard = !d.hazard;
       },
-      radio: () => this.music(!this.radio),
+      radio: () => this.radios(),
       air: () => {
         const g = this.drive!.truck.glass;
         g.defrost = g.defrost ? 0 : 2;
@@ -578,10 +579,26 @@ export class Ouro implements MiniGameHandle {
     d.look.yaw = d.look.pitch = 0;
     d.pose(1, true);
   }
-  private music(on: boolean): void {
-    this.radio = on;
-    if (this.drive) this.drive.radio = on;
-    music.play(on ? 'ouro' : null, 0.5);
+  /** as emissoras do jogador; o jogo espera com o painel aberto */
+  private radios(): void {
+    if (this.stage !== 'dirigir' || this.paused || !this.hud) return;
+    this.paused = true;
+    motor.stop();
+    cala();
+    this.honk(false);
+    this.hud.held.gas = this.hud.held.brake = false;
+    const ov = this.overlay('');
+    let aberto = true;
+    const fecha = () => {
+      if (!aberto) return;
+      aberto = false;
+      solta();
+      ov.remove();
+      this.paused = false;
+      this.last = performance.now();
+    };
+    const solta = pushBack(fecha);
+    painelRadio(ov, fecha);
   }
   /** foto da cena sem os botões */
   private photo(): void {
@@ -1427,6 +1444,8 @@ export class Ouro implements MiniGameHandle {
     }
     if (d.mates) d.mates.paused = this.paused;
     document.documentElement.dataset.passo = `${this.stage} ${d.view} carga ${d.load.toFixed(1)} ${d.efeitos?.nota ?? ''}`;
+    this.radio = d.radio = radio.on;
+    radio.som(d.view === 'cabine' ? 0.6 : 0.3);
     d.step(dt);
     this.tell(dt);
     // batida na carga: avisa quanto o frete perdeu
@@ -1592,6 +1611,7 @@ export class Ouro implements MiniGameHandle {
     document.getElementById('nt-root')?.remove();
     cancelAnimationFrame(this.raf);
     this.honk(false);
+    radio.desliga();
     this.radio = false;
     this.office?.dispose();
     this.office = null;
