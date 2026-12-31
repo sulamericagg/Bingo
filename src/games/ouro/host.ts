@@ -24,6 +24,8 @@ export interface Body {
 export interface Cast {
   /** eu */
   me(size: number): HTMLElement;
+  /** monta a foto de perfil sob medida dentro de `el`; sem isto, a foto é a do personagem */
+  editaFoto?(el: HTMLElement): void;
   /** outro jogador */
   player(skin: string, size: number): HTMLElement;
   /** quantos personagens prontos existem (0 … people-1) */

@@ -2,6 +2,7 @@
  * grade de escolha, nome e a pessoa grande. O número escolhido continua em bw-ouro-eu, como sempre. */
 import { DRIVERS, driverOf, escada } from '../3d/people/cast';
 import { daSkin, rosto, skinDe } from '../3d/people/rostos';
+import { editor, fotoDe, minhaFoto, sufixo } from './foto';
 import { host, useHost } from '../games/ouro/host';
 
 const base = host().cast;
@@ -17,8 +18,9 @@ useHost({
     ...base,
     people: DRIVERS.length,
     mine: eu,
-    me: (z) => rosto(Math.max(0, eu()), z),
-    player: (s, z) => rosto(daSkin(s) >= 0 ? daSkin(s) : hash(s), z),
+    me: (z) => minhaFoto(Math.max(0, eu()), z),
+    editaFoto: (el) => editor(el, Math.max(0, eu())),
+    player: (s, z) => fotoDe(s, z) ?? rosto(daSkin(s) >= 0 ? daSkin(s) : hash(s), z),
     driver: (n, z) => rosto(n, z),
     staff: (r, z) => rosto(CASA[r].find((n) => n !== eu())!, z),
     name: (n) => driverOf(n)?.name ?? '',
@@ -26,5 +28,5 @@ useHost({
     palco: async (el, leve, pronto) => (await import('../3d/people/palco')).abrePalco(el, leve, pronto),
   },
 });
-/** a foto que os outros veem na rede: 'm0' a 'm49' */
-export const minhaSkin = (): string => skinDe(Math.max(0, eu()));
+/** a foto que os outros veem na rede: 'm0' a 'm49', com as escolhas da foto depois do traço */
+export const minhaSkin = (): string => skinDe(Math.max(0, eu())) + sufixo();

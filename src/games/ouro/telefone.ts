@@ -53,6 +53,7 @@ export interface Liga {
   hora(): number;
   motorista(): string;
   rosto(px: number): HTMLElement | null;
+  editaFoto?: (el: HTMLElement) => void;
   /** cada contato tem nome e foto de verdade do elenco (a empresa e o grupo, o símbolo dela) */
   pessoa(q: Quem): { nome: string; foto(px: number): HTMLElement };
   empresa(): [string, string][];
@@ -69,7 +70,7 @@ export interface Liga {
   responde(q: Quem, txt: string): string;
   fala(txt: string): void;
 }
-type Tela = 'bloqueio' | 'casa' | 'camera' | 'galeria' | 'foto' | 'edita' | 'gram' | 'perfil' | 'bio' | 'pessoas' | 'alguem' | 'banco' | 'extrato' | 'pix' | 'valor' | 'recibo' | 'story' | 'prosa' | 'ligacoes' | 'teclado' | 'naoexiste' | 'conversa' | 'ligacao' | 'mapa' | 'tempo' | 'empresa' | 'ajustes' | 'papel';
+type Tela = 'bloqueio' | 'casa' | 'camera' | 'galeria' | 'foto' | 'edita' | 'gram' | 'perfil' | 'bio' | 'avatar' | 'pessoas' | 'alguem' | 'banco' | 'extrato' | 'pix' | 'valor' | 'recibo' | 'story' | 'prosa' | 'ligacoes' | 'teclado' | 'naoexiste' | 'conversa' | 'ligacao' | 'mapa' | 'tempo' | 'empresa' | 'ajustes' | 'papel';
 type Anda = 'abre' | 'fecha' | 'frente' | 'tras' | 'nada';
 
 let banco: Promise<IDBDatabase> | null = null;
@@ -543,6 +544,7 @@ export class Telefone {
       gram: () => this.gram(anda, posts),
       perfil: () => this.perfil(anda, posts),
       bio: () => this.bio(anda),
+      avatar: () => (this.pinta(`${this.topo(t('ouro.t.suaFoto', 'Sua foto'), 'bio')}<div class="tl-c" data-ef></div>`, anda), this.l.editaFoto!(this.t.querySelector<HTMLElement>('[data-ef]')!)),
       pessoas: () => this.pessoas(anda),
       alguem: () => this.alguem(anda),
       banco: () => this.banco(anda),
@@ -1056,7 +1058,8 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
   }
   private bio(anda: Anda): void {
     const r = this.r;
-    this.pinta(`${this.topo(t('ouro.t.editar', 'Editar perfil'), 'perfil')}<div class="tl-c tl-bi"><h4>${esc(t('ouro.t.voceE', 'Você é'))}</h4><div class="tl-es">${CATS.map((c, i) => `<button data-ca="${i}" class="${r.cat === i ? 'on' : ''}">${esc(c)}</button>`).join('')}</div><h4>${esc(t('ouro.t.suaBio', 'Sua bio (até 4 frases)'))}</h4><div class="tl-es um">${BIOS.map((c, i) => `<button data-bi="${i}" class="${r.bio.includes(i) ? 'on' : ''}"><i>${BIOI[i]}</i>${esc(c)}</button>`).join('')}</div></div>`, anda);
+    this.pinta(`${this.topo(t('ouro.t.editar', 'Editar perfil'), 'perfil')}<div class="tl-c tl-bi">${this.l.editaFoto ? `<button class="tl-z tl-eu" data-av2>${this.rosto()}<div><b>${esc(t('ouro.t.trocaFoto', 'Mudar a foto'))}</b><p>${esc(t('ouro.t.trocaFoto2', 'Fundo, boné, óculos, cabelo, roupa'))}</p></div></button>` : ''}<h4>${esc(t('ouro.t.voceE', 'Você é'))}</h4><div class="tl-es">${CATS.map((c, i) => `<button data-ca="${i}" class="${r.cat === i ? 'on' : ''}">${esc(c)}</button>`).join('')}</div><h4>${esc(t('ouro.t.suaBio', 'Sua bio (até 4 frases)'))}</h4><div class="tl-es um">${BIOS.map((c, i) => `<button data-bi="${i}" class="${r.bio.includes(i) ? 'on' : ''}"><i>${BIOI[i]}</i>${esc(c)}</button>`).join('')}</div></div>`, anda);
+    this.toque('[data-av2]', () => void this.vai('avatar', 'frente'));
     this.toque('[data-ca]', (b) => {
       r.cat = +b.dataset.ca!;
       this.t.querySelectorAll('[data-ca]').forEach((q) => q.classList.toggle('on', q === b));

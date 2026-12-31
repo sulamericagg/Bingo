@@ -623,6 +623,7 @@ export class Ouro implements MiniGameHandle {
       },
       mapa: (x, w, h) => d().map(x, w, h),
       rosto: (n) => host().cast.me(n),
+      editaFoto: host().cast.editaFoto,
       sinal: () => {
         const q = this.drive;
         if (!q || this.stage !== 'dirigir') return 4;
