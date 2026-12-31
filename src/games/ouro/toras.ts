@@ -130,6 +130,7 @@ function cintas(b: Mb): void {
     for (const dz of [-1.25, 0, 1.25]) {
       const z = zc + dz;
       const arco: [number, number][] = [[1.24, -0.05], [1.17, 1.5], [0.97, 2.06], [0.45, 2.33], [-0.45, 2.33], [-0.97, 2.06], [-1.17, 1.5], [-1.24, -0.05]];
+      if (!b.far) for (const i of [7, 1]) arco.splice(i, 0, ...[1, 2, 3, 4].map((q): [number, number] => [arco[i - 1][0] + ((arco[i][0] - arco[i - 1][0]) * q) / 5, arco[i - 1][1] + ((arco[i][1] - arco[i - 1][1]) * q) / 5]));
       b.use([0.78, 0, 0.12, 0.1], 0xd9601c);
       for (let i = 1; i < arco.length; i++) {
         const [xa, ya] = arco[i - 1];
@@ -152,6 +153,9 @@ export function buildToras(): THREE.Group {
   });
   g.userData.pilha = () => levels((l) => toras(l, 0), 60);
   g.userData.pilhaZ = FEIXES[0];
-  g.add(part(cintas, 30, 0.12));
+  const a = part(cintas, 30, 0.12);
+  a.userData.amarra = true;
+  a.scale.x = -1; // catraca do lado do acostamento
+  g.add(a);
   return g;
 }

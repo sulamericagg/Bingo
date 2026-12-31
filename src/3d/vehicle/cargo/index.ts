@@ -8,12 +8,13 @@ import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
 import { lod, setLod } from '../../model/level';
-import { part } from '../../model/mb';
+import { levels, Mb, part } from '../../model/mb';
 import { container, crate, glassRack, pipes } from './common';
 import { fuse, show, type Fused } from './fuse';
 import { herd } from './herd';
 import { kiln } from './kiln';
 import { excavatorLoad, haulerLoad } from './machines';
+import { amarras } from './tie';
 import { tractorLoad } from './trator';
 import { yacht } from './yacht';
 
@@ -37,6 +38,7 @@ export interface Carga {
 }
 
 const made = new Map<string, Fused>();
+const tiras = new Map<string, ((b: Mb) => void)[][]>();
 const def = (c: Omit<Carga, 'build'>, make: () => THREE.Object3D, extra?: (lvl: number) => THREE.Object3D, far = 26): Carga => ({
   ...c,
   build(tier) {
@@ -44,8 +46,33 @@ const def = (c: Omit<Carga, 'build'>, make: () => THREE.Object3D, extra?: (lvl: 
     setLod(tier <= 1 ? 1 : 0);
     const k = c.id + lod();
     let f = made.get(k);
-    if (!f) made.set(k, (f = fuse(make)));
+    if (!f) {
+      amarras.guarda = [[], [], []];
+      f = fuse(make);
+      const l = amarras.guarda;
+      amarras.guarda = null;
+      made.set(k, f);
+      tiras.set(k, l);
+    }
     const g = show(f, far, extra);
+    const l = tiras.get(k)!;
+    // calço, berço e bandeirola: entram depois que a máquina parou no lugar
+    if (f.calco) {
+      const q = show(f.calco, far);
+      q.userData.calco = true;
+      g.add(q);
+    }
+    if (l.some((q) => q.length)) {
+      const a = levels((n) => {
+        const b = new Mb(n, 0.1);
+        for (const fn of l[n].length ? l[n] : l[1]) fn(b);
+        return b.build();
+      }, far);
+      a.userData.amarra = true;
+      // catraca do lado do acostamento: quem reaperta fica longe dos carros
+      a.scale.x = -1;
+      g.add(a);
+    }
     setLod(was);
     g.name = 'carga:' + c.id;
     return g;

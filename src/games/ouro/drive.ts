@@ -39,6 +39,7 @@ import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
 import { buildBody, rides, tintHeap, tonsFor, tripLook } from './body';
 import { BED_INFO } from '../../3d/vehicle/kit/bedspec';
+import { Amarra } from './amarra';
 import { Spill } from './spill';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
@@ -79,6 +80,8 @@ const _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
 /** vão de lado entre o caminhão solto e a carreta */
 const SIDE = 4.4;
+/** a carga cai para fora da curva */
+const rigLado = (ay: number): 1 | -1 => (ay > 0 ? -1 : 1);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type View = 'cabine' | 'fora' | 'longe' | 'patio' | 'carga' | 'descarga';
@@ -191,6 +194,7 @@ export class Drive {
     return this.haul.grain || this.haul.tank ? Math.min(0.25, this.goods * 0.006) : 0;
   }
   private spill = new Spill(this.scene);
+  readonly amarra = new Amarra();
   /** ainda escorrendo: quantas vezes, de que lado, em que ponto da carreta */
   private leak = [0, 0, 1, 0];
   /** entortou a roda i (ordem do kit) com força k (0..1) */
@@ -457,6 +461,8 @@ export class Drive {
       this.pilot.reset(rig.s);
     }
     this.loadTo = this.load;
+    this.amarra.onCai = () => (this.derrama(), this.onCai?.());
+    this.amarra.nova(this.boat, this.haul.reta === 'bau', job.km);
     this.puff(9);
     await tick(0.6);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, true, 1);
@@ -638,6 +644,7 @@ export class Drive {
       this.derruba(h);
     });
     this.flaps(dt);
+    if (rig.coupled && this.load === 1 && !this.loader) this.amarra.passo(dt, rig.v, rig.ay, rig.ax, (this.haul.body ? this.feel.chassis.y : this.feel.carts[0]?.y) ?? 0);
     ctl.brake = foot;
     if (this.escort) {
       // no pátio de chegada ele espera longe: o galpão precisa da saída livre
@@ -869,6 +876,12 @@ export class Drive {
     const fundo = m(Math.max(0, a.s + 5.9 - (c + BAY.slotL), c - BAY.slotL - (b.s - 1.9)), 0.3, 6);
     return 0.45 * lado + 0.3 * reto + 0.25 * fundo;
   }
+  /** a cinta bamba deixou cair mercadoria */
+  private derrama(): void {
+    this.goods = Math.min(100, this.goods + 3.5);
+    if (this.haul.reta === 'grade') this.leak = [2, 0, rigLado(this.rig.ay), 1 + Math.random() * 7];
+  }
+  onCai: (() => void) | null = null;
   /** para-barro: vento da velocidade e os trancos do chão em cada eixo de trás */
   private flapY = [0, 0, 0, 0];
   private flaps(dt: number): void {

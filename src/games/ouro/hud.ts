@@ -10,7 +10,7 @@ import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
 import { G, type Glyph } from './glyphs';
 import { type Alert, dist } from './phone';
 
-export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada' | 'posto';
+export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada' | 'posto' | 'amarra';
 export interface HudOn {
   pause(): void;
   cam(): void;
@@ -335,6 +335,11 @@ export class Hud implements TouchClaimer {
     this.keys.clear();
     this.on.horn(false);
   };
+  /** cor das cintas no botão da carga */
+  cintas(c: '' | 'amarelo' | 'vermelho'): void {
+    const b = this.el.querySelector<HTMLElement>('.ot-crg')!;
+    if (b.dataset.cinta !== c) b.dataset.cinta = c;
+  }
   /** etiqueta do lugar (descarregar, abastecer, socorro): uma só, fina, na borda da direita, acima dos pedais */
   action(a: { icon: H3Icon; label: string } | null): void {
     const k = a ? a.icon + a.label : '';

@@ -27,6 +27,8 @@ export interface Trip {
   loose?: boolean;
   /** estrago da carga e multas de radar desta viagem */
   goods?: number;
+  /** folga das cintas, 0 a 1 */
+  folga?: number;
   fines?: number;
   /** quilômetros que faltavam (menu) */
   left?: number;
@@ -49,7 +51,7 @@ function put(road: Road, u: Unit, [s, lat, yaw]: Spot): void {
 export function noteTrip(d: Drive, job: Job, sec: number, fines: number): Trip {
   const { rig, road } = d;
   const at = spot(road, rig.tr, rig.s);
-  return { job, s: cut(rig.s), dmg: rig.dmg, sec: cut(sec), hour: cut(d.hour), rain: cut(d.rain), at, cart: spot(road, rig.tl[0], at[0] - rig.tl[0].len), loose: !rig.coupled, goods: d.goods, fines, left: cut(Math.max(0, road.L - rig.s) / 1000, 10) };
+  return { job, s: cut(rig.s), dmg: rig.dmg, sec: cut(sec), hour: cut(d.hour), rain: cut(d.rain), at, cart: spot(road, rig.tl[0], at[0] - rig.tl[0].len), loose: !rig.coupled, goods: d.goods, folga: cut(d.amarra.folga, 100), fines, left: cut(Math.max(0, road.L - rig.s) / 1000, 10) };
 }
 const sound = (p?: Spot): p is Spot => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
 /** abre a estrada e põe tudo no lugar. A carga já está em cima: quem saiu no meio do carregamento não espera de novo */
@@ -72,4 +74,5 @@ export async function openTrip(d: Drive, w: Trip, tick: (k: number) => Promise<v
     d.rig.s = w.at![0];
   }
   d.wake(w.dmg, w.goods ?? 0);
+  d.amarra.folga = Math.max(0, Math.min(1, Number(w.folga) || 0));
 }

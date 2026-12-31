@@ -17,6 +17,7 @@ import { S } from '../model/mats';
 import { driver } from '../model/cabin';
 import { part, rpoly } from '../model/mb';
 import { heapMesh, K, lamp, mound, type Ram, seat, steering, tailLamp, wheelMesh } from '../model/parts';
+import { prende } from './cargo/frouxa';
 import { Digger, Scooper, type Soil } from './digger';
 
 export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'doca' | 'garra' | 'liquido';
@@ -551,6 +552,9 @@ export class Loader {
       drop.position.y = 0.55 * (1 - down);
     }
     if (!cargo) return;
+    // cinta, corrente e calço: nunca antes de a carga estar no lugar. Entram uma a uma, da frente para trás, e saem primeiro na descarga
+    const posta = this.o.out ? 1 - this.done : this.done;
+    prende(cargo, posta >= 1 ? 1 : ease(posta, this.o.out ? 0.96 : 0.9, 0.995));
     const H = this.home;
     const k = this.o.out && way !== 'ponte' ? 1 - this.done : this.done;
     const lx = tr.load.position;
@@ -596,8 +600,6 @@ export class Loader {
     }
     if (way === 'portico') {
       const c = this.crane!;
-      // cinta só depois que a carga pousou
-      if (cargo.children.some((q) => q.userData.fila !== undefined)) for (const q of cargo.children) if (q.userData.fila === undefined) q.visible = k > 0.9;
       const x = mix(-7.6, 0, ease(k, 0.34, 0.66));
       const g = ground(-7.6, lx.z);
       const h = this.o.h ?? 2.6;
@@ -647,7 +649,6 @@ export class Loader {
     const i = Math.floor(t);
     const k = D >= 0.8 ? 1 : t - i;
     const doca = way === 'doca';
-    for (const c of cargo!.children) if (c.userData.fila === undefined) c.visible = D >= 0.96;
     cargo!.position.copy(this.home);
     fs.forEach((c, j) => {
       const vez = n - 1 - j; // a da frente entra primeiro
@@ -717,7 +718,7 @@ export class Loader {
     const n = soltas.length;
     const D = this.o.out ? 1 - this.done : this.done;
     const pronta = D >= 0.96;
-    for (const c of cargo!.children) if (!c.userData.solta) c.visible = pronta;
+    for (const c of cargo!.children) if (!c.userData.solta && !c.userData.amarra) c.visible = pronta;
     const t = clamp(D / 0.95, 0, 0.9999) * n;
     const i = Math.floor(t);
     const k = D >= 0.95 ? 1 : t - i;
@@ -790,6 +791,7 @@ export class Loader {
         c.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
       }
       for (const c of cargo.children) c.visible = true;
+      prende(cargo, 1);
     }
     this.root.removeFromParent();
     this.root.traverse((q) => (q as THREE.Mesh).geometry?.dispose());

@@ -64,11 +64,19 @@ function join(items: Item[], uv: boolean): THREE.BufferGeometry {
 }
 
 /** as malhas de um nível (0 perto, 1 médio, 2 longe): sólido, vidro e adesivo */
-function gather(root: THREE.Object3D, lvl: number): [THREE.Material, THREE.BufferGeometry][] {
+function gather(root: THREE.Object3D, lvl: number, calco: boolean): [THREE.Material, THREE.BufferGeometry][] {
   const mats = [solidMat(), glassMat(), decalMat()];
   const bag: Item[][] = [[], [], []];
+  let dentro = false;
   const walk = (o: THREE.Object3D, l: number): void => {
     if (!o.visible) return;
+    if (o.userData.calco && !dentro) {
+      if (!calco) return;
+      dentro = true;
+      walk(o, l);
+      dentro = false;
+      return;
+    }
     if (o.userData.pesado) l = Math.max(1, l);
     const L = o as THREE.LOD;
     if (L.isLOD) {
@@ -78,7 +86,7 @@ function gather(root: THREE.Object3D, lvl: number): [THREE.Material, THREE.Buffe
     }
     const m = o as THREE.InstancedMesh;
     const at = m.isMesh ? mats.indexOf(m.material as THREE.Material) : -1;
-    if (at >= 0) {
+    if (at >= 0 && dentro === calco) {
       if (m.isInstancedMesh)
         for (let i = 0; i < m.count; i++) {
           m.getMatrixAt(i, M);
@@ -95,12 +103,16 @@ function gather(root: THREE.Object3D, lvl: number): [THREE.Material, THREE.Buffe
   return bag.flatMap((b, i) => (b.length ? [[mats[i], join(b, i === 2)] as [THREE.Material, THREE.BufferGeometry]] : []));
 }
 
-export type Fused = [THREE.Material, THREE.BufferGeometry][][];
+export type Fused = [THREE.Material, THREE.BufferGeometry][][] & { calco?: Fused };
 export function fuse(make: () => THREE.Object3D): Fused {
   const r = make();
   r.traverse((o) => ((o as THREE.LOD).isLOD ? (o as THREE.LOD).levels.forEach((q) => (q.object.visible = true)) : 0));
   r.updateMatrixWorld(true);
-  const out = (lod() ? [1, 2] : [0, 1, 2]).map((l) => gather(r, l));
+  const ls = lod() ? [1, 2] : [0, 1, 2];
+  const out: Fused = ls.map((l) => gather(r, l, false));
+  let tem = false;
+  r.traverse((o) => void (tem ||= !!o.userData.calco));
+  if (tem) out.calco = ls.map((l) => gather(r, l, true));
   // o molde só serviu de forma: solta o que foi montado à parte
   r.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
   return out;
