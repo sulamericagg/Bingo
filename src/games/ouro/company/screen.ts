@@ -3,6 +3,7 @@
  *    const o = new Office(host, { slot, truck, renderer, tier, ... });  o.open();  o.frame(dt, W, H);  o.close();
  * ============================================================ */
 import './company.css';
+import './frota.css';
 import type * as THREE from 'three';
 import { sfx } from '../../../3d/common/sfx';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
@@ -23,6 +24,8 @@ import { defineParts, dropParts, truckPic } from './parts3d';
 import { clock, companyLevel, levelPart, settle, track, type Receipt } from './staff';
 import { mine } from './trucks';
 import { conteudo } from '../conteudo';
+import { falta, nivelDe, subiu } from './nivel';
+import { nivelTela, nivelNovo } from './nivelui';
 import { CREW_WAIT, type Lot, type Mate } from './market';
 import { Online } from './online';
 import { Room } from './room';
@@ -88,7 +91,7 @@ export class Office {
       <span class="oe-gap"></span><button class="oe-whl" data-k="wheel" aria-label="${esc(t('ouro.wheelP', 'Roleta de prêmios'))}">${WHEEL}<em hidden></em></button>
       <nav>${tabs.map(([k, n]) => `<button data-k="tab" data-v="${k}">${esc(n)}</button>`).join('')}</nav>
       <span class="oe-gap"></span><button class="oe-money" data-k="wheel" aria-label="${esc(t('ouro.money', 'Dinheiro'))}">${COIN}<b></b></button></div>
-      <div class="oe-side"><h2></h2><div class="oe-lvl"><b></b><i><u></u></i></div><div class="oe-goal"></div></div>
+      <div class="oe-side"><h2></h2><button class="oe-lvl" data-k="nivel"><b></b><i><u></u></i><small></small></button><div class="oe-goal"></div></div>
       <div class="oe-pages"></div>
       <div class="oe-foot"><p></p></div>
       <button class="oe-ad" data-k="ad" hidden>${I.video}<span>${esc(t('ouro.ad', 'Ver vídeo'))}</span><b>+${fmt(AD)}${COIN}</b></button>
@@ -108,6 +111,7 @@ export class Office {
     if (k === 'back') this.on.back();
     else if (k === 'tab') this.go(v as Tab);
     else if (k === 'wheel') openWheel(this.desk);
+    else if (k === 'nivel') nivelTela(this.desk);
     else if (k === 'claim') {
       const n = claimGoal(this.on.slot);
       if (!n) return;
@@ -191,6 +195,11 @@ export class Office {
     q('.oe-side h2').textContent = this.on.firm;
     q('.oe-lvl b').textContent = t('ouro.level', 'Nível {n}', { n: companyLevel(s.co.xp) });
     q('.oe-lvl u').style.width = `${Math.round(levelPart(s.co.xp) * 100)}%`;
+    q('.oe-lvl small').textContent = t('ouro.nv.falta', 'Faltam R$ {n}', { n: fmt(falta(s, nivelDe(s) + 1)) });
+    if (!this.modals.length) {
+      const n = subiu(s);
+      if (n) nivelNovo(this.desk, n.nv, n.l), this.pages[this.tab]?.show();
+    }
     q('.oe-whl em').hidden = !wheelReady(s);
     q('.oe-ad').hidden = !home().ad?.ready();
     const c = s.co;

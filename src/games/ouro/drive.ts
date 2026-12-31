@@ -37,6 +37,8 @@ import { Sharp } from './sharp';
 
 import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
+import { buildTrem, FOLGA } from './trem';
+import { TREM_T } from './freight';
 import { buildBody, rides, tintHeap, tonsFor, tripLook } from './body';
 import { BED_INFO } from '../../3d/vehicle/kit/bedspec';
 import { Spill } from './spill';
@@ -281,12 +283,23 @@ export class Drive {
   }
 
   /** carreta certa para a carga, com a carga em cima (some até carregar) */
-  private mount(cargo: Job['cargo']): void {
+  private mount(cargo: Job['cargo'], rigs: 1 | 2 | 3 = 1): void {
     setLod(this.tier <= 1 ? 1 : 0);
     if (this.rigged?.haul.body) this.rigged.cart.load.removeFromParent();
-    const body = rides(this.truck.look, cargo);
+    const body = rigs > 1 ? null : rides(this.truck.look, cargo);
+    for (const q of this.atras) q.cart.root.removeFromParent();
+    const trem = rigs > 1 ? buildTrem(cargo, rigs as 2 | 3) : [];
+    this.atras = trem.slice(1).map((q) => {
+      const corpo = new THREE.Group();
+      const fica = new Set<THREE.Object3D>(q.cart.wheels);
+      for (const o of [...q.cart.root.children]) if (!fica.has(o) && o !== q.cart.axle) corpo.add(o);
+      q.cart.root.add(corpo);
+      q.cart.legs.position.y = 0.42;
+      this.scene.add(q.cart.root);
+      return { ...q, corpo };
+    });
     this.rigged?.boat?.removeFromParent();
-    const c = (this.rigged = body ? buildBody(this.truck.look, cargo, body, this.truck.stance) : buildCart(cargo, this.tier, this.rigged));
+    const c = (this.rigged = body ? buildBody(this.truck.look, cargo, body, this.truck.stance) : (trem[0] ?? buildCart(cargo, this.tier, this.rigged)));
     this.haul = c.haul;
     this.boat = c.boat;
     this.cartRear = c.rear;
@@ -307,6 +320,8 @@ export class Drive {
     this.cartSkins = body ? null : dressCart(c.rake.stance, this.truck.look.skin, null, 0, skinOf(c.haul));
     this.dents[1] = new Dents(this.cartBody, (o) => o === cart.load);
   }
+  /** bitrem e tritrem: as carretas depois da primeira */
+  private atras: (Cart & { corpo: THREE.Group })[] = [];
   /** ar nas bolsas da carreta: 0 baixa (carregar, descarregar, solta nos pés) … 1 na altura da oficina */
   private air = 0;
   efeitos: Efeitos | null = null;
@@ -315,7 +330,8 @@ export class Drive {
     this.air += Math.max(-dt * 0.55, Math.min(dt * 0.55, to - this.air));
     const k = this.air * this.air * (3 - 2 * this.air);
     const [f, r] = cartSus(this.truck.look);
-    this.rigged!.rake.set(f * k, r * k);
+    if (this.atras.length) for (const q of [this.rigged!, ...this.atras]) q.rake.set(f * k, f * k);
+    else this.rigged!.rake.set(f * k, r * k);
   }
   private feet(): void {
     if (this.rig.coupled && this.ghostBox) {
@@ -370,8 +386,8 @@ export class Drive {
     const own = this.truck.look;
     const look = tripLook(own, job.cargo);
     // mount decide pela carroceria dele; quem não leva em cima sai de cavalo limpo
-    this.mount((this.cargo = job.cargo));
-    const tons = tonsFor(own, job.cargo);
+    this.mount((this.cargo = job.cargo), job.rigs);
+    const tons = job.rigs ? TREM_T[job.rigs] : tonsFor(own, job.cargo);
     if (look !== own) this.truck.apply(look);
     if (this.haul.body === 'cacamba') tintHeap(this.truck.root, job.cargo);
     this.max = job.max ?? 0;
@@ -389,7 +405,8 @@ export class Drive {
     this.land.tail = TAIL + 480;
     via?.mundo(this.land, this.scene, this.tier, { fx: this.atmos.env.particles ?? null, hora: () => this.hour, chuva: () => this.rain, trafego: () => this.traffic ?? null, eu: () => ({ s: this.rig.s, lat: this.rig.lat, v: this.rig.v }) });
     via?.solidos(places.solids);
-    const rig = (this.rig = new Rig(road, 1, this.haul.len));
+    const rig = (this.rig = new Rig(road, job.rigs ?? 1, this.haul.len));
+    rig.tl.forEach((u, i) => i && (u.len += FOLGA));
     rig.engine = this.engine = new Driveline();
     const solo = at === null && slot < 0;
     const body = this.haul.body;
@@ -402,9 +419,10 @@ export class Drive {
     if (solo && !body) {
       // carreta na vaga; o caminhão espera solto ao lado do nariz dela
       rig.placeAt(START, slotLat(0));
-      const u = { ...rig.tl[0] };
+      const U = rig.tl.map((q) => ({ ...q }));
+      const u = U[0];
       rig.placeAt(START + 5, slotLat(0) + SIDE);
-      Object.assign(rig.tl[0], u);
+      U.forEach((q, i) => Object.assign(rig.tl[i], q));
       const m = this.haul.len / 2 - 2.3;
       this.ghostBox = places.solids.add(u.x + Math.sin(u.yaw) * m, u.z + Math.cos(u.yaw) * m, u.yaw, Math.max(1.3, this.haul.w / 2), this.haul.len / 2 - 0.3, START - 5);
     }
@@ -448,7 +466,7 @@ export class Drive {
     this.molhado = this.rain * 0.7;
     this.veu?.dispose();
     this.veu = new Veu(this.scene, this.atmos.env.particles ?? null);
-    if (this.haul.grain) dye(this.cart, job.cargo);
+    if (this.haul.grain) for (const q of [this.cart, ...this.atras.map((a) => a.cart)]) dye(q, job.cargo);
     this.setLoad(solo ? 0 : 1);
     if (this.haul.wide) {
       this.where();
@@ -505,7 +523,7 @@ export class Drive {
   }
   /** números da suspensão deste caminhão com esta carreta (vehicle/ride.ts) */
   private ride(): RideSpec {
-    return rideOf(this.truck.look, this.truck.kit().def, [{ wheels: this.cart.wheels, kind: kindOf(this.haul), len: this.haul.len }]);
+    return rideOf(this.truck.look, this.truck.kit().def, [{ wheels: this.cart.wheels, kind: kindOf(this.haul), len: this.haul.len }, ...this.atras.map((q) => ({ wheels: q.cart.wheels, kind: kindOf(q.haul), len: q.haul.len + FOLGA }))]);
   }
   /** visual do caminhão e adesivos do caminhão e da carreta */
   wear(look: TruckLook): void {
@@ -530,6 +548,7 @@ export class Drive {
       if (this.boat && !this.loader) this.boat.visible = f > 0.5;
     }
     if (this.haul.grain) this.cart.setLoad(f * (1 - this.shed));
+    for (const q of this.atras) q.cart.setLoad(f);
   }
   close(): void {
     this.loader?.dispose();
@@ -797,7 +816,7 @@ export class Drive {
     else if (rig.coupled) {
       const u = rig.tl[0];
       const art = wrap(rig.tr.yaw - u.yaw);
-      back.look(this.cart.root, this.haul.grain ? -1.9 : this.haul.tank ? -2.3 : -2.1, 2.3, Math.max(-0.16, Math.min(0.16, -Math.sin(art) / u.len)), 1.3);
+      back.look(this.atras.at(-1)?.cart.root ?? this.cart.root, this.haul.grain ? -1.9 : this.haul.tank ? -2.3 : -2.1, 2.3, Math.max(-0.16, Math.min(0.16, -Math.sin(art) / u.len)), 1.3);
     } else back.look(this.truck.root, -1.5, 2.1, Math.tan(rig.delta) / 4.3, 1.25);
   }
   /** cavalo solto não vai embora: passou da área da carreta, a barreira segura (só este jogador vê) */
@@ -1048,7 +1067,7 @@ export class Drive {
     b[1].lat = PR.lat;
     b[1].v = rig.coupled ? rig.v : 0;
     b[1].fore = u.len;
-    b[1].aft = this.haul.body ? 0.4 - this.cartRear : 2.2;
+    b[1].aft = (this.haul.body ? 0.4 - this.cartRear : 2.2) + rig.tl.reduce((n, q, i) => n + (i ? q.len : 0), 0);
   }
   private descida!: Descida;
   private duros: Body[] = [];
@@ -1090,9 +1109,9 @@ export class Drive {
 
   /** placa e cerca: cai quem o cavalo ou a carreta pega */
   private derruba(h: number): void {
-    const { rig } = this, u = rig.tl[0];
+    const { rig } = this;
     const l = [{ x: rig.tr.x, z: rig.tr.z, yaw: rig.tr.yaw, re: 1.2, frente: 6.1 }];
-    if (rig.coupled && !this.haul.body) l.push({ x: u.x, z: u.z, yaw: u.yaw, re: 2.2, frente: u.len });
+    if (rig.coupled && !this.haul.body) for (const q of rig.tl) l.push({ x: q.x, z: q.z, yaw: q.yaw, re: 2.2, frente: q.len });
     const k = this.land.tomba.passo(h, rig.s, rig.v, l);
     if (!k) return;
     const f = Math.min(1, Math.abs(rig.v) / 14);
@@ -1153,7 +1172,7 @@ export class Drive {
   /** desenho: caminhão, câmera, luzes, painel */
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
-    feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels, axle: this.cart.axle }]);
+    feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels, axle: this.cart.axle }, ...this.atras.map((q) => ({ root: q.cart.root, body: q.corpo, wheels: q.cart.wheels, axle: q.cart.axle }))]);
     // depois de o caminhão andar neste quadro: a fumaça bate no vidro no lugar certo
     this.wreck.step(dt, rig.v);
     const hose = truck.kit().hoses;
@@ -1422,7 +1441,7 @@ export class Drive {
     const e = Math.max(-0.16, Math.min(this.roof > 0.5 ? 0.26 : 1.45, Math.atan2(h0, d0) + look.pitch));
     // baixa e por trás, a câmera passa da ponta da carreta em vez de entrar nela
     const atras = rig.coupled && !this.haul.body ? Math.max(0, Math.cos(a - feel.at(0, 3)) - 0.8) * 5 : 0;
-    const d = Math.max(Math.cos(e) * D, (this.haul.len + 10) * Math.min(1, atras * 1.6) * Math.max(0, Math.min(1, (0.3 - e) / 0.16)));
+    const d = Math.max(Math.cos(e) * D, (rig.tl.reduce((n, q) => n + q.len, 0) + 10) * Math.min(1, atras * 1.6) * Math.max(0, Math.min(1, (0.3 - e) / 0.16)));
     const tx = x + Math.sin(yaw) * 3.4;
     const tz = z + Math.cos(yaw) * 3.4;
     const ty = y + 2.5 - Math.max(0, 1 - look.zoom) * 0.8;
@@ -1556,10 +1575,11 @@ export class Drive {
     }
     const L = beat && (this.hazard || this.blink < 0) ? 1 : 0;
     const R = beat && (this.hazard || this.blink > 0) ? 1 : 0;
-    const c = this.cart.root;
+    const fim = this.atras.at(-1);
+    const c = fim?.cart.root ?? this.cart.root;
     const t = this.truck.root;
-    const rear = this.cartRear;
-    const tall = this.cartLamp + this.rigged!.rake.at(rear);
+    const rear = fim?.rear ?? this.cartRear;
+    const tall = this.cartLamp + (fim ? 0 : this.rigged!.rake.at(rear));
     for (const s of [1, -1]) {
       const b = s > 0 ? L : R;
       if (rig.coupled) {

@@ -8,7 +8,9 @@ import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
 import { aboard } from '../body';
-import { CARGO, fora, paperOf, TOWNS, ufOf, type Job } from '../freight';
+import { CARGO, fora, paperOf, TOWNS, TREM_S, trens, ufOf, type Job } from '../freight';
+import { CV_TRI, falta, NV_TREM, trava } from './nivel';
+import { nivelTela } from './nivelui';
 import { cargoName, cargoPic } from './cargo3d';
 import { Feed } from './feed';
 import { Auc, CREW_MAX, CREW_SLOTS, GOLD, LIVE, lotAt, lotOf, RIVALS, SLOTS, turnOf, type Lot } from './market';
@@ -68,7 +70,8 @@ export class Freights implements Page {
       } else if (k === 'fora') {
         const j = this.fora;
         if (j) d.leave(j);
-      } else if (k === 'bid') this.bid(v, b);
+      } else if (k === 'trem') this.trem(v, b);
+      else if (k === 'bid') this.bid(v, b);
       else if (k === 'say') {
         const j = this.jobOf(v);
         if (j) speak(`${cargoName(j.leva ?? j.cargo)}. ${TOWNS[j.from]}, ${t('ouro.toTown', 'para {n}', { n: TOWNS[j.to] })}`);
@@ -79,8 +82,37 @@ export class Freights implements Page {
   private get fora(): Job | null {
     return fora(Math.floor(this.feed.now() / 86400), this.town);
   }
+  /** bitrem e tritrem desta cidade, menos os que já foram */
+  private get trens(): Job[] {
+    return trens(Math.floor(this.feed.now() / TREM_S), this.town).filter((j) => !this.d.s.co.trens?.includes(j.id));
+  }
+  private trem(key: string, b: HTMLElement): void {
+    const j = this.jobOf(key);
+    if (!j) return this.won();
+    const w = trava(this.d.s, j);
+    if (!w) return this.d.leave(j);
+    if (w === 'nivel') return nivelTela(this.d);
+    nope(b);
+    sfx.bump();
+    const x = w === 'toco' ? t('ouro.tr.toco', 'Caminhão inteiro não puxa carreta. Troque por um cavalo!') : t('ouro.tr.motor', 'Tritrem pede motor de {n} cv ou mais.', { n: CV_TRI });
+    this.d.say(x, 'bad');
+    speak(x);
+  }
+  private tremHtml(): string {
+    const { s } = this.d;
+    const L = this.trens;
+    if (!L.length) return '';
+    return `<div class="oe-trem">${L.map((j) => {
+      const n = j.rigs!;
+      const f = falta(s, NV_TREM[n]);
+      const nome = n === 2 ? t('ouro.tr.bi', 'Bitrem') : t('ouro.tr.tri', 'Tritrem');
+      return `<div class="oe-row trem${f ? ' preso' : ''}"><em>${esc(nome)}</em>${this.info(j, `t${j.id}`)}<b class="oe-pay">${this.pay(j)}${COIN}</b><button class="oe-take${f ? ' alt' : ''}" data-k="trem" data-v="t${j.id}">${f ? `${I.lock}<small>${esc(t('ouro.level', 'Nível {n}', { n: NV_TREM[n] }))}</small>` : esc(t('ouro.pick', 'Pegar'))}</button></div>`;
+    }).join('')}</div>`;
+  }
+  private vez = 0;
   private jobOf(key: string): Job | undefined {
     if (key === 'fora') return this.fora ?? undefined;
+    if (key[0] === 't') return this.trens.find((q) => `t${q.id}` === key);
     return this.d.s.co.won.find((q) => String(q.id) === key) ?? this.aucs.find((a) => a?.key === key)?.job ?? lotOf(this.town, key, this.feed.now(), this.feed.tookAt)?.job;
   }
   /** a tela abriu, ou o jogador chegou em outra cidade */
@@ -130,7 +162,7 @@ export class Freights implements Page {
   private won(): void {
     const { won } = this.d.s.co;
     const was = this.wonEl.offsetHeight;
-    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${this.pay(j)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('') + this.longe();
+    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${this.pay(j)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('') + this.longe() + this.tremHtml();
     // a lista cresceu em cima: rola junto para o que está debaixo do dedo não sair do lugar
     if (this.list.scrollTop > 0) this.list.scrollTop += this.wonEl.offsetHeight - was;
   }
@@ -161,6 +193,11 @@ export class Freights implements Page {
   }
   private step(first = false): void {
     const now = this.feed.now();
+    const vez = Math.floor(now / TREM_S);
+    if (vez !== this.vez) {
+      this.vez = vez;
+      if (!first) this.won();
+    }
     const ms = performance.now();
     this.rows.forEach((r, slot) => {
       let l = lotAt(this.town, slot, now, this.feed.tookAt);
@@ -309,7 +346,7 @@ export class Freights implements Page {
   /** o que dá para passar a um motorista agora */
   board(): { job: Job; lot?: Lot }[] {
     const now = this.feed.now();
-    return [...this.d.s.co.won.map((job) => ({ job })), ...Array.from({ length: SLOTS }, (_, i) => lotAt(this.town, i, now, this.feed.tookAt)).flatMap((l) => (l && !this.feed.crew.has(l.key) ? [{ job: l.job, lot: l }] : []))];
+    return [...this.d.s.co.won.map((job) => ({ job })), ...this.trens.filter((j) => !falta(this.d.s, NV_TREM[j.rigs!])).map((job) => ({ job })), ...Array.from({ length: SLOTS }, (_, i) => lotAt(this.town, i, now, this.feed.tookAt)).flatMap((l) => (l && !this.feed.crew.has(l.key) ? [{ job: l.job, lot: l }] : []))];
   }
   /** a carga especial de agora */
   get gold(): Job | undefined {

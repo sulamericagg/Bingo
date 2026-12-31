@@ -97,8 +97,10 @@ export function defineParts(truck: Hauler): void {
     o?.traverse((q) => (q as THREE.Mesh).geometry && (q.userData.own = true));
     return o;
   });
-  defineThumbs('ouro-frota', 1, (id) => {
-    const l = newTruck(modelOf(id)).look;
+  defineThumbs('ouro-frota', 1, (key) => {
+    // 'cometa' ou 'cometa|#b3201c' (cor de um usado ou de um da frota)
+    const [id, cor] = key.split('|');
+    const l = { ...newTruck(modelOf(id)).look, ...(cor ? { body: cor } : null) };
     const k = kitOf(l);
     tint(l);
     pm!.rim.set(l.rimColor);
@@ -111,7 +113,7 @@ const paintAll = (o: THREE.Object3D, m: THREE.Material): THREE.Object3D => {
 };
 export const partPic = (cat: CatId, v: string, size: number): string => itemThumb('ouro-peca', `${cat}:${v}`, size);
 export const toolPic = (k: 'balde' | 'chave', size: number): string => itemThumb('ouro-peca', `lava:${k}`, size);
-export const truckPic = (id: string, size: number): string => itemThumb('ouro-frota', id, size);
+export const truckPic = (id: string, size: number, cor = ''): string => itemThumb('ouro-frota', cor ? `${id}|${cor}` : id, size);
 export function dropParts(): void {
   demo?.dispose();
   demo = null;

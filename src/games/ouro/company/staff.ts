@@ -8,7 +8,9 @@ import { driveMin, paperOf, rng, type Job } from '../freight';
 import type { Slot } from '../save';
 import { localK, moodK, type Premises } from './premises';
 import { fixAllCost, overall, tire, wearOf } from '../wear';
-import { modelOf, MODELS, type Owned } from './trucks';
+import { MINIMO, modelOf, MODELS, type Owned } from './trucks';
+import { podeTrem, puxa, sabe } from './nivel';
+import { ficou } from './usados';
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -115,6 +117,13 @@ export interface Company {
   goal0: number;
   /** último dia em que a roleta grátis girou */
   spin?: number;
+  /** último nível já anunciado (nivel.ts) */
+  nv?: number;
+  /** fretes de bitrem e tritrem já levados */
+  trens?: number[];
+  /** usados: anúncios vistoriados e comprados (usados.ts) */
+  vist?: string[];
+  usad?: string[];
 }
 export const newCompany = (now: number): Company => ({ xp: 0, office: 0, sec: 0, staff: [], pool: 1, at: now, done: [], won: [], auctions: 0, gold: 0, staffTrips: 0, staffKm: 0, road: 0, goal: 0, goal0: 0 });
 export const WON_MAX = 5;
@@ -134,6 +143,8 @@ export const auxOf = (co: Company, r: Role): Aux | undefined => co.aux?.find((a)
 export const helpOf = (co: Company): number => auxOf(co, 'assistente')?.lvl ?? co.sec;
 /** contador: corta esta parte de toda despesa de viagem */
 export const cutOf = (co: Company): number => 0.04 * (auxOf(co, 'contador')?.lvl ?? 0);
+/** nível alto compra diesel no atacado: 4% a menos no 4, 8% no 10 */
+export const atacado = (co: Company): number => { const l = companyLevel(co.xp); return l >= 10 ? 0.92 : l >= 4 ? 0.96 : 1; };
 export const auxPay = (co: Company): number => (co.aux ?? []).reduce((n, a) => n + a.sal, 0);
 /** save antigo: a secretária sem rosto vira assistente */
 export function settleAux(co: Company): void {
@@ -228,6 +239,15 @@ export function holder(s: Slot, o: Owned): 'eu' | Driver | null {
   return s.fleet[s.cur] === o ? 'eu' : (s.co.staff.find((d) => d.run?.truck === o.id) ?? null);
 }
 export const freeTrucks = (s: Slot): Owned[] => s.fleet.filter((o) => !holder(s, o) && condOf(o) >= STOPPED);
+/** quem tem o caminhão como seu */
+export const donoDe = (s: Slot, o: Owned): Driver | undefined => s.co.staff.find((d) => d.id === o.drv);
+export const doDe = (s: Slot, d: Driver): Owned | undefined => s.fleet.find((o) => o.drv === d.id);
+/** entrega o caminhão ao motorista (nulo = de ninguém). Cada um tem um só */
+export function entrega(s: Slot, o: Owned, d: Driver | null): void {
+  for (const q of s.fleet) if (d && q.drv === d.id) delete q.drv;
+  if (d) o.drv = d.id;
+  else delete o.drv;
+}
 export const freeDrivers = (co: Company): Driver[] => co.staff.filter((d) => !d.run);
 /** por que não dá para mandar ninguém agora ('' = dá) */
 export type Why = '' | 'equipe' | 'ocupados' | 'caminhao' | 'quebrado';
@@ -238,7 +258,7 @@ export function whyNot(s: Slot): Why {
   return s.fleet.some((o) => !holder(s, o)) ? 'quebrado' : 'caminhao';
 }
 /** caminhão a mais para a frota (o primeiro Carcará foi de graça; os outros, não) */
-export const spareCost = (m: string): number => Math.max(25_000, modelOf(m).price);
+export const spareCost = (m: string): number => Math.max(MINIMO, modelOf(m).price);
 /** porte do caminhão: peça de caminhão grande custa mais */
 export const bulk = (o: Owned): number => 0.1 + modelOf(o.m).price / 3_600_000;
 export const repairCost = (o: Owned): number => (o.wear ? fixAllCost(o.wear, bulk(o)) : 0);
@@ -258,7 +278,7 @@ function costs(co: Company, d: Driver, o: Owned, j: Job, k: number, oops: Oops):
   const base = Math.round(j.pay * haul(o) * k);
   const cut = 1 - cutOf(co);
   const gross = Math.round(base * moodK(co) * localK(co, j.from, j.to));
-  const fuel = Math.round(base * (0.62 - 0.012 * (d.lvl - 1) - 0.02 * helpOf(co)) * cut);
+  const fuel = Math.round(base * (0.62 - 0.012 * (d.lvl - 1) - 0.02 * helpOf(co)) * cut * atacado(co));
   const wage = Math.round(((d.sal * runMin(j)) / 60 + auxPay(co)) * cut);
   const loss = Math.round(base * LOSS[oops] * cut);
   return { gross, fuel, wage, loss, net: gross - fuel - wage - loss, oops };
@@ -280,6 +300,8 @@ function begin(co: Company, d: Driver, o: Owned, j: Job, t0: number, left: numbe
 export function send(s: Slot, d: Driver, o: Owned, j: Job): boolean {
   const { co } = s;
   if (d.run || !co.staff.includes(d) || !freeTrucks(s).includes(o)) return false;
+  if (j.rigs && (!podeTrem(s, j.rigs) || !puxa(o, j) || !sabe(d, j) || co.trens?.includes(j.id))) return false;
+  if (j.rigs) co.trens = [...(co.trens ?? []).slice(-19), j.id];
   const i = co.won.findIndex((q) => q.id === j.id);
   if (i >= 0) co.won.splice(i, 1);
   begin(co, d, o, j, co.at, helpOf(co), 1);
@@ -329,7 +351,10 @@ export function settle(s: Slot): Receipt[] {
       co.staffTrips++;
       co.staffKm += paper;
       if (!o) break;
-      tire(wearOf(o), Math.min(22, 3 + runMin(j) / 12) * (1.3 - d.care * 0.5) + (oops === 'avaria' ? 14 : 0));
+      o.km = (o.km ?? 0) + paper;
+      o.made = (o.made ?? 0) + net;
+      ficou(o);
+      tire(wearOf(o), (j.rigs ? 1.25 : 1) * Math.min(22, 3 + runMin(j) / 12) * (1.3 - d.care * 0.5) + (oops === 'avaria' ? 14 : 0));
       if (left > 0 && condOf(o) >= STOPPED) begin(co, d, o, j, t1, left - 1, 0.6);
     }
   out.sort((a, b) => a.at - b.at);
