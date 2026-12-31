@@ -11,7 +11,6 @@ import { speak } from '../../voo/voice';
 import { blocking, owed, payFine, splitFines, type FineWhy } from '../care';
 import { TOWNS } from '../freight';
 import { host } from '../host';
-import { fixAll } from '../wear';
 import { cargoPic } from './cargo3d';
 import { House } from './house';
 import { bookPic, housePic, itemPic, stylePic } from './office3d';
@@ -22,6 +21,7 @@ import { auxOf, candidates, collect, condOf, due, fire, fireAux, freeDrivers, fr
 import { modelOf, type Owned } from './trucks';
 import { COIN, esc, fmt, h, I, nope, short, taps, type Desk, type Page } from './ui';
 import { openLoja } from './usadosui';
+import { linhaFrota, openFicha } from './frota';
 
 const SAFE = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="4" width="32" height="30" rx="4" fill="#5d7487" stroke="#22323f" stroke-width="1.6"/><rect x="8" y="8" width="24" height="22" rx="2.5" fill="#8ba4b6"/><circle cx="19" cy="19" r="6.5" fill="#d9e4ec" stroke="#22323f" stroke-width="1.5"/><path d="M19 13.5v11M13.5 19h11" stroke="#22323f" stroke-width="1.6"/><rect x="28" y="14" width="2.6" height="10" rx="1.2" fill="#ffc93f"/><path d="M9 34v3M31 34v3" stroke="#22323f" stroke-width="3"/></svg>';
 const TICKET = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 4h22v32l-3.700-2.500L23.700 36 20 33.500 16.300 36l-3.600-2.500L9 36z" fill="#fff6e0" stroke="#8e1f18" stroke-width="1.600"/><path d="M13 11h14M13 16h14M13 21h8" stroke="#8a7a60" stroke-width="2"/><circle cx="26" cy="25" r="5.500" fill="#e0362b"/><path d="M26 22v3.500M26 28v.1" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
@@ -79,7 +79,7 @@ export class Crew implements Page {
       else if (k === 'send' && w) this.send(w, b);
       else if (k === 'who' && w) this.driver(w);
       else if (k === 'aux') this.helper(v as Role);
-      else if (k === 'rig') this.rig(d.s.fleet.find((q) => q.id === Number(v))!, b);
+      else if (k === 'rig') this.rig(d.s.fleet.find((q) => q.id === Number(v)));
       else if (k === 'more') this.shop();
       else if (k === 'fines') this.fines();
     });
@@ -276,16 +276,18 @@ export class Crew implements Page {
     if (why) return this.no(b, whyText(this.d, why));
     openSend(this.d, { who: w });
   }
-  private rig(o: Owned, b: HTMLElement): void {
-    const s = this.d.s;
-    const n = repairCost(o);
-    const w = holder(s, o);
-    if (w && w !== 'eu') return this.no(b, t('ouro.y.with', 'Está na estrada com {n}.', { n: w.name }));
-    if (!n) return void speak(modelOf(o.m).name);
-    if (!this.spend(n, b)) return;
-    fixAll(o);
-    sfx.thunk();
-    this.done();
+  /** ficha do caminhão */
+  private rig(o: Owned | undefined): void {
+    if (!o) return;
+    openFicha(this.d, o, {
+      troca: () => {
+        const { truck } = this.gl;
+        truck.apply(this.d.s.look);
+        truck.paint.grime(o.dirt ?? 0);
+        if (this.house?.on) this.house.enter(this.d.s.co, this.here, this.d.firm);
+      },
+      mudou: () => this.done(),
+    });
   }
   private fines(): void {
     const { s } = this.d;
@@ -373,13 +375,6 @@ export class Crew implements Page {
     if (!r || !p) return `<div class="oe-row drv" data-id="${w.id}">${info}<div class="oe-run"><small class="${why ? 'bad' : 'ok'}">${esc(why ? t('ouro.y.wait', 'Sem caminhão livre') : t('ouro.y.free', 'Livre'))}</small></div><button class="oe-take${why ? ' off' : ''}" data-k="send" data-v="${w.id}">${esc(t('ouro.s.go', 'Mandar'))}</button></div>`;
     return `<div class="oe-row drv" data-id="${w.id}">${info}<div class="oe-run"><small>${cargoPic(r.job.cargo, 18)}${esc(TOWNS[r.job.from])}<u>${I.arrow}</u>${esc(TOWNS[r.job.to])}</small><i class="oe-pg"><u style="width:${p.part * 100}%"></u></i><small class="t">${I.clock}<s>${span(p.left / 60000)}</s>${r.left ? `<em>+${r.left}×</em>` : ''}</small></div>${o ? `<span class="oe-rig">${truckPic(o.m, 48)}</span>` : ''}<b class="oe-pay">${fmt(r.gross - r.fuel - r.wage)}${COIN}</b></div>`;
   }
-  private truck(o: Owned): string {
-    const w = holder(this.d.s, o);
-    const bad = condOf(o) < STOPPED;
-    const n = repairCost(o);
-    const txt = w === 'eu' ? t('ouro.y.you', 'com você') : w ? w.name : bad ? t('ouro.y.fix', 'quebrado') : t('ouro.y.freeT', 'livre');
-    return `<button class="oe-tkc${w ? '' : bad ? ' bad' : ' free'}" data-k="rig" data-v="${o.id}" aria-label="${esc(modelOf(o.m).name)}">${truckPic(o.m, 60)}<span>${esc(txt)}</span><i><u style="width:${condOf(o)}%" class="${condOf(o) < 45 ? 'low' : ''}"></u></i>${!w || w === 'eu' ? (n > 200 || bad ? `<em>${I.wrench}${short(n)}</em>` : '') : ''}</button>`;
-  }
   private paint(): void {
     const { s } = this.d;
     const c = s.co;
@@ -429,7 +424,7 @@ export class Crew implements Page {
   private fleet(): string {
     const { s } = this.d;
     return `<h4>${I.car}${esc(t('ouro.fleet', 'Caminhões'))} ${s.fleet.length}<span>${esc(free(freeTrucks(s).length))}</span></h4>
-      <div class="oe-fleet wrap">${s.fleet.map((o) => this.truck(o)).join('')}<button class="oe-tkc add" data-k="more">${I.plus}<span>${esc(t('ouro.buy', 'Comprar'))}</span></button></div>`;
+      ${s.fleet.map((o) => linhaFrota(this.d, o)).join('')}<button class="oe-row add" data-k="more">${I.plus}<b>${esc(t('ouro.ft.compra', 'Comprar usado ou novo'))}</b></button>`;
   }
   private places(): string {
     const { s } = this.d;
@@ -452,13 +447,13 @@ export class Crew implements Page {
   private mark(): string {
     const { s } = this.d;
     const c = s.co;
-    return `${this.part}|${(c.aux ?? []).map((a) => a.role + a.lvl).join()}|${s.fines.map((f) => f.due + f.part).join()}|${c.done.length}|${s.cur}|${s.fleet.map((o) => `${o.id}:${Math.round(condOf(o))}`).join()}|${c.staff.map((w) => `${w.id}:${w.lvl}:${w.run?.t1 ?? 0}`).join()}`;
+    return `${this.part}|${(c.aux ?? []).map((a) => a.role + a.lvl).join()}|${s.fines.map((f) => f.due + f.part).join()}|${c.done.length}|${s.cur}|${s.fleet.map((o) => `${o.id}:${Math.round(condOf(o))}:${o.drv ?? 0}`).join()}|${c.staff.map((w) => `${w.id}:${w.lvl}:${w.run?.t1 ?? 0}`).join()}`;
   }
   tick(dt: number): void {
     this.t += dt;
     if (!this.live || this.t < 1) return;
     this.t = 0;
-    if (this.mark() !== this.sig) return this.paint();
+    if (this.mark() !== this.sig || (this.part === 'frota' && this.d.s.co.staff.some((w) => w.run))) return this.paint();
     for (const w of this.d.s.co.staff) {
       const e = w.run && this.list.querySelector<HTMLElement>(`.drv[data-id="${w.id}"]`);
       if (!e || !w.run) continue;
@@ -528,6 +523,7 @@ export class Crew implements Page {
         return;
       }
       if (!fire(s.co, w)) return nope(b);
+      for (const q of s.fleet) if (q.drv === w.id) delete q.drv;
       m.close();
       this.done();
     });

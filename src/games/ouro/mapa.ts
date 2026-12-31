@@ -3,7 +3,8 @@
 import type { Job } from './freight';
 
 export interface Mapa {
-  cidades: { nome: string; uf: string }[];
+  /** x, y = longitude e latitude */
+  cidades: { nome: string; uf: string; x?: number; y?: number }[];
   /** região da cidade: entre regiões diferentes ainda não há estrada aberta */
   regiao?(i: number): number;
   /** trechos de apresentação: o frete que leva à outra região sai de um deles */
