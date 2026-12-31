@@ -77,6 +77,7 @@ const I = {
   gente: svg('<circle cx="12" cy="8.500" r="4"/><path d="M4.500 20.500c.8-4.300 3.800-6 7.500-6s6.700 1.700 7.500 6"/>'),
   coracao: svg('<path d="M12 20S3.500 15 3.500 9A4.600 4.600 0 0 1 12 6.700 4.600 4.600 0 0 1 20.500 9C20.500 15 12 20 12 20z"/>'),
   leva: svg('<path d="M12 15V4M8 7.500L12 3.500l4 4M5 13v7h14v-7"/>'),
+  fecha: svg('<path d="M5.500 5.500l13 13M18.500 5.500l-13 13"/>'),
   lixo: svg('<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>'),
   sinal: '<svg viewBox="0 0 16 12" fill="currentColor"><rect y="8" width="3" height="4" rx="1"/><rect x="4.300" y="5.500" width="3" height="6.500" rx="1"/><rect x="8.600" y="3" width="3" height="9" rx="1"/><rect x="12.900" width="3" height="12" rx="1"/></svg>',
   pilha: '<svg viewBox="0 0 24 12"><rect x=".7" y=".7" width="20" height="10.600" rx="3.300" fill="none" stroke="currentColor" opacity=".5"/><rect x="2.300" y="2.300" width="14" height="7.400" rx="2" fill="currentColor"/><path d="M22.200 4v4c1-.4 1.500-1.200 1.500-2s-.5-1.600-1.500-2z" fill="currentColor" opacity=".5"/></svg>',
@@ -204,8 +205,8 @@ export class Telefone {
     el.innerHTML = `<style>${CSS}</style><div class="tl-q"><div class="tl-i"></div></div>`;
     // o dedo no telefone não gira a câmera nem o volante; a letra digitada não dirige
     for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown', 'keyup']) el.addEventListener(e, (q) => q.stopPropagation(), { passive: true });
-    // desenhado em 182×350 e encolhido para caber no alto, à esquerda do automático e acima dos pedais
-    el.style.setProperty('--k', String(Math.min(1.25, (this.wrap.clientHeight * 0.79) / 350)));
+    // desenhado em 204×392 e encolhido para caber no alto, à esquerda do automático e acima dos pedais
+    el.style.setProperty('--k', String(Math.min(1.1, (this.wrap.clientHeight * 0.79) / 392)));
     this.wrap.appendChild(el);
     void this.vai(this.novas ? 'bloqueio' : 'casa');
     if (this.papel.startsWith('f')) void this.carregaPapel();
@@ -505,7 +506,7 @@ export class Telefone {
   }
   private quanto(ms: number): string {
     const h = Math.floor((Date.now() - ms) / 3600000);
-    return h < 1 ? t('ouro.t.agora', 'Agora há pouco') : h < 24 ? t('ouro.t.haH', 'Há {n} h', { n: h }) : t('ouro.t.haD', 'Há {n} d', { n: Math.floor(h / 24) });
+    return h < 1 ? t('ouro.t.agora', 'Agora') : h < 24 ? t('ouro.t.haH', 'Há {n} h', { n: h }) : t('ouro.t.haD', 'Há {n} d', { n: Math.floor(h / 24) });
   }
   private gram(anda: Anda, posts: Foto[]): void {
     const nome = esc(this.l.motorista()), novo = posts.some((q) => Date.now() - q.post!.quando < DIA);
@@ -556,13 +557,22 @@ export class Telefone {
     const l = posts.filter((q) => Date.now() - q.post!.quando < DIA).reverse();
     const f = l[i];
     if (!f) return void this.vai('gram', 'fecha');
-    this.pinta(`<button class="tl-sy" style="background-image:url(${this.url(f.img)})"><i></i><p style="top:35px"><b>${esc(this.l.motorista())}</b> ${this.quanto(f.post!.quando)}</p><p style="bottom:28px">${esc(f.post!.frase)}</p></button>`, anda);
-    const segue = () => {
+    const p = f.post!;
+    this.pinta(
+      `<div class="tl-sy" style="background-image:url(${this.url(f.img)})"><button class="tl-sl" data-st="-1" aria-label="${esc(t('ouro.t.volta', 'Voltar'))}"></button><button class="tl-sl" data-st="1" aria-label="${esc(t('ouro.t.segue', 'Próximo'))}"></button><div class="tl-sg">${l.map((_, k) => `<i class="${k < i ? 'f' : k === i ? 'v' : ''}"></i>`).join('')}</div><div class="tl-sh">${this.rosto()}<b>${esc(this.l.motorista())}</b><span>${this.quanto(p.quando)}</span><button data-fe aria-label="${esc(t('ouro.t.fechar', 'Fechar'))}">${I.fecha}</button></div>${p.frase ? `<p>${esc(p.frase)}</p>` : ''}</div>
+<div class="tl-sb"><span>${esc(f.lugar)}</span><button data-c class="${p.curti ? 'on' : ''}" aria-label="${esc(t('ouro.t.curtir', 'Curtir'))}">${I.coracao}</button><button data-e aria-label="${esc(t('ouro.t.enviar', 'Enviar para fora do jogo'))}">${I.leva}</button></div>`,
+      anda,
+    );
+    const vai = (n: number) => {
       this.timers.forEach(clearTimeout);
-      this.story('nada', posts, i + 1);
+      this.timers = [];
+      this.story('nada', posts, Math.max(0, i + n));
     };
-    this.toque('.tl-sy', segue);
-    this.depois(4000, segue);
+    this.toque('[data-st]', (b) => vai(+b.dataset.st!));
+    this.toque('[data-fe]', () => void this.vai('gram', 'fecha'));
+    this.toque('[data-c]', (b) => ((p.curti = b.classList.toggle('on')), void usa('readwrite', (s) => s.put(f))));
+    this.toque('[data-e]', () => void manda(f.img).catch(() => {}));
+    this.depois(4000, () => vai(1));
   }
   // ----- tempo, empresa, ajustes
   private tempo(anda: Anda): void {

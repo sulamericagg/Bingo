@@ -69,3 +69,6 @@ Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto func
 - [x] Primeira troca para a cabine travava (1029 ms → 10 ms no computador): cabine preparada com a cortina fechada. Falta o dono confirmar no A32
 - [ ] Mãos depois da batida (1.0.10): braço fora da lista de peças que amassam; dono confirmar
 - [ ] Mãos comendo e pegando coisas (posto/maos.ts): dedo não fecha no objeto e entra nele
+
+## Referência de materiais (31/12, imagem do dono)
+Meta visual, seis famílias: asfalto e estrada (molhado com reflexo), metal e carroceria (risco, ferrugem na emenda), pneu (sulco, talão, barro seco), interior (tecido e plástico com grão), sujeira e lama (respingo de baixo para cima), chuva (gota no vidro e pista espelhada). A imagem é um anúncio: não traz as texturas. Fazer com material livre (CC0) ou próprio, sem marca de caminhão ou pneu, leve para o A32.
