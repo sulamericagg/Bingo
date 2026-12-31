@@ -1460,7 +1460,7 @@ export class Ouro implements MiniGameHandle {
     if (this.wait <= 0) {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
-      mira(d.heli, d.hour);
+      mira(d.heli, d.hour, d.heli ? d.rodovia : null, d.rain);
       hud.vida(d.rig.dmg);
       this.ceu();
       const vaga = this.vaga;

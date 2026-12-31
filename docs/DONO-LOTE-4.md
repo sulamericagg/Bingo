@@ -55,3 +55,13 @@ Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto func
 - [ ] Filtro de nomes e desenhos: para os outros aparece "censurado"
 - [ ] Telefone: chat, câmera, selfie, tripé, rede social própria de caminhão, apps de posto, moderação no site
 - [ ] Bombeiro e resgate passando com sirene; avião que cai ao longe com fogo; estradinha e porteira
+## Telefone (segunda parte da mensagem)
+- [ ] Começa com telefone básico; modelo melhor = foto melhor, troca de tela mais rápida, mais aplicativos, estimativas e dicas da empresa; capinha e loja de capinha
+- [ ] Aparência estilo Android e outra mais limpa (marcas próprias), arrastar app para outra tela
+- [ ] App por franquia de posto (2 ou 3 por estado, mesma cara, muda cor e logo): escanear QR, baixar, cadastro fictício, senha; promoções, dia da oferta, sobre; no caixa pergunta "tem aplicativo?"
+- [ ] Perfil profissional e reclamações da empresa no telefone
+- [ ] Foto marca o lugar (BR e km) e fica salva no ponto do mapa
+- [ ] Truquegram: seguidores em comum com as bolinhas, rascunhos (foto do app) x galeria (foto da câmera), postar do jogo ou do celular, foto de perfil; painel com ban temporário e controle de seguidores
+- [ ] Editor de vídeo e replay com câmera por pontos, narração, música do próprio aparelho; exporta para o aparelho, nada hospedado
+- [ ] Chat: abrir o pop-up faz o motorista digitar no telefone
+- [ ] Vozes: homem 1 e mulher 1 com as mesmas falas, cortar certinho

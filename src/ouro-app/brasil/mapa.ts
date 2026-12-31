@@ -159,6 +159,7 @@ export const mapa: Mapa = {
       avisos: (q) => (vida?.avisos(q) ?? []).map((a) => ({ ...a, falta: resg?.falta(a.s) })).filter((a) => a.falta !== 0),
       helicoptero: () => resg?.helicoptero ?? false,
       filma: (cam, yaw, pitch) => resg?.filma(cam, yaw, pitch) ?? null,
+      trecho: (q) => ({ br: rota.rodovia(q), km: Math.round(rota.km(q) / 1000) }),
       comunica() {
         const s = vida?.pede(quem?.() ?? { s: -1e9, lat: 0, v: 0 });
         return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };

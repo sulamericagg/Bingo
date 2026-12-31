@@ -52,6 +52,8 @@ export interface Trajeto {
   /** põe a câmera nele; devolve a abertura da lente, ou nulo quando acabou */
   filma?(cam: THREE.PerspectiveCamera, yaw: number, pitch: number): number | null;
   /** há alguém quebrado aqui para comunicar pelo rádio? rodovia e quilômetro */
+  /** rodovia e km de um ponto da estrada */
+  trecho?(s: number): { br: string; km: number };
   comunica?(): { br: string; km: number } | null;
   /** comunicou: o guincho vem */
   chama?(): void;

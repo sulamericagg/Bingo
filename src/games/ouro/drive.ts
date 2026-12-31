@@ -723,6 +723,9 @@ export class Drive {
     }
   }
   /** alguém quebrado por perto para comunicar no rádio */
+  get rodovia(): { br: string; km: number } | null {
+    return this.via?.trecho?.(this.rig.s) ?? null;
+  }
   get pedido(): { br: string; km: number } | null {
     return this.via?.comunica?.() ?? null;
   }
@@ -1534,8 +1537,9 @@ export class Drive {
       if (rig.coupled) {
         lamps.put(c, s * 1.02, tall, rear, stop ? 0.62 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
         lamps.put(c, s * 0.82, tall, rear, 0.55, 0xff9a1c, b, true, cam);
-        if (rig.gear < 0) lamps.put(c, s * 0.66, tall, rear, 0.4, 0xffffff, 0.9, true, cam);
+        if (rig.gear < 0) lamps.put(c, s * 0.66, tall, rear, 0.62, 0xffffff, 1, true, cam);
       } else {
+        if (rig.gear < 0) lamps.put(t, s * 0.55, 0.9, -1.75, 0.6, 0xffffff, 1, true, cam);
         lamps.put(t, s * 0.95, 0.9, -1.75, stop ? 0.6 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
         lamps.put(t, s * 0.75, 0.9, -1.75, 0.5, 0xff9a1c, b, true, cam);
       }
@@ -1544,6 +1548,33 @@ export class Drive {
       lamps.put(t, s * 1.2, 0.9, 5.62, 0.55, 0xff9a1c, b, false, cam);
     }
     lamps.end();
+    this.luzRe(rig.gear < 0 && this.dark > 0.15, rig.coupled ? c : t, rig.coupled ? rear : -1.75);
+  }
+  private re: THREE.Mesh | null = null;
+  /** luz branca de ré clareando o chão atrás; some aos poucos nas bordas */
+  private luzRe(on: boolean, pai: THREE.Object3D, z: number): void {
+    if (!on) {
+      if (this.re) this.re.visible = false;
+      return;
+    }
+    if (!this.re) {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 64;
+      const g = cv.getContext('2d')!;
+      const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, 'rgba(255,255,255,.85)');
+      r.addColorStop(0.45, 'rgba(255,255,255,.3)');
+      r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r;
+      g.fillRect(0, 0, 64, 64);
+      const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xe8efff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      this.re = new THREE.Mesh(new THREE.PlaneGeometry(7, 9).rotateX(-Math.PI / 2), m);
+      this.re.renderOrder = 3;
+    }
+    if (this.re.parent !== pai) pai.add(this.re);
+    this.re.visible = true;
+    this.re.position.set(0, 0.07, z - 3.4);
+    (this.re.material as THREE.MeshBasicMaterial).opacity = Math.min(0.55, this.dark * 0.6);
   }
   /** z da lanterna traseira da carreta */
   private cartRear = -1.72;
@@ -1617,6 +1648,12 @@ export class Drive {
     this.back.dispose();
     this.sharp?.dispose();
     this.efeitos?.dispose();
+    if (this.re) {
+      const m = this.re.material as THREE.MeshBasicMaterial;
+      m.map?.dispose();
+      m.dispose();
+      this.re.geometry.dispose();
+    }
     this.atmos.dispose();
     this.cartSkins?.dispose();
     this.truck.dispose();
