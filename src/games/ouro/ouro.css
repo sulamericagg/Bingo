@@ -277,9 +277,21 @@
 .ot-auto{right:calc(var(--edge-r,10px) + 96px);top:calc(var(--edge-t,8px) + 171px);height:34px;gap:8px;background:none!important}
 .ot-auto button{width:34px;height:34px;border-radius:50%;background:var(--ot-bg);font-size:20px;line-height:32px}
 .ot-auto button::before,.ot-auto .ot-plus::before{inset:-6px -4px}
-/* freio-motor embaixo do freio, que sobe um pouco */
-.ot-peds .ot-brk{margin-bottom:42px}
-.ot-peds .ot-ret{position:absolute;bottom:0;right:calc(38px*var(--s,1) + 20px + 31px*var(--s,1) - 17px)}
+/* coluna da direita: marcha, freio de mão e, embaixo dele, o freio-motor */
+.ot-rgt{gap:50px}
+.ot-arc{top:calc(var(--edge-t,8px) + 146px)}
+.ot-arc .ot-ret{position:absolute;right:0;top:43px;transform:none}
+.ot-auto{top:calc(var(--edge-t,8px) + 157px)}
+/* energia, água e motor: um bloco só, terminando na mesma linha */
+.ot-eu{width:132px;gap:8px;align-items:center}
+.ot-corpo{flex:1;min-width:0}
+.ot-corpo .op-corpo{width:100%;box-sizing:border-box;padding:7px 6px}
+.ot-corpo .op-m{width:100%;gap:4px}
+.ot-corpo .op-m svg{flex:none;width:13px;height:13px}
+.ot-corpo .op-duo{flex:1;min-width:0;width:auto!important}
+.ot-vida{width:132px;box-sizing:border-box;gap:5px;padding:4px 8px}
+.ot-vida svg{flex:none}
+.ot-vida i{flex:1;min-width:0;width:auto}
 .op-duo{position:relative;width:74px!important}
 .op-duo u{position:absolute;top:0;height:100%;border-radius:0}
 .op-duo u:first-child{left:0;background:#ff9d3c}

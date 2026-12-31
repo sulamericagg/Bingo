@@ -132,9 +132,9 @@ export class Hud implements TouchClaimer {
       </div>
       <div class="ot-gate" data-in="dirigir" hidden></div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
-      <div class="ot-arc" data-in="dirigir">${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'), '<b></b>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-arc" data-in="dirigir">${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'), '<b></b>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}${bt('ot-ret', 'ret', t('ouro.freioMotor', 'Freio-motor'), '<em></em>')}</div>
       <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
-      <div class="ot-peds" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.freioMotor', 'Freio-motor'), '<em></em>')}${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
+      <div class="ot-peds" data-in="dirigir">${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
         <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.leftArrow', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}

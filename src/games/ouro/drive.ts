@@ -1281,8 +1281,11 @@ export class Drive {
       if (q.kind === 'town') for (const d of [-0.6, 0, 0.6]) lines.push({ river: false, w: 7 * near, p: [at(q.s + d * h, -130), at(q.s + d * h, 130)] });
       else lines.push({ river: false, w: 7 * near, p: [at(q.s - h * 0.7, 0), at(q.s - h * 0.4, q.side * 22), at(q.s + h * 0.4, q.side * 22), at(q.s + h * 0.7, 0)] });
     }
-    const marcas = (this.via?.avisos?.(rig.s) ?? []).filter((q) => seen(q.s)).map((q) => at(q.s, 0));
-    return { lines, marcas, name: `OT-${101 + ((this.goal.length * 37 + Math.round(road.L)) % 380)}` };
+    const pinos: NonNullable<Around['pinos']> = (this.via?.avisos?.(rig.s) ?? []).filter((q) => seen(q.s)).map((q) => ({ kind: q.kind, at: at(q.s, 0) }));
+    for (const q of road.stops) if (q.kind === 'station' && seen(q.s)) pinos.push({ kind: 'posto', at: at(q.s, q.side * 22) });
+    const radar = this.radars.next(rig.s + 5);
+    if (radar && seen(rig.s + 5 + radar[0])) pinos.push({ kind: 'radar', at: at(rig.s + 5 + radar[0], 0) });
+    return { lines, pinos, name: this.rodovia?.br || `OT-${101 + ((this.goal.length * 37 + Math.round(road.L)) % 380)}` };
   }
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {

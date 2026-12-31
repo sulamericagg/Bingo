@@ -21,7 +21,7 @@ export class Screen {
   readonly x: CanvasRenderingContext2D;
   private tex: THREE.CanvasTexture;
   private t = 9;
-  constructor(w: number, h: number, readonly W = 512, readonly H = Math.round((512 * h) / w), private hz = 10) {
+  constructor(w: number, h: number, readonly W = 512, readonly H = Math.round((W * h) / w), private hz = 10) {
     this.c = document.createElement('canvas');
     this.c.width = W;
     this.c.height = this.H;

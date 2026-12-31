@@ -19,7 +19,7 @@ export const dist = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(1)
 const FONT = "'Fredoka',system-ui,sans-serif";
 
 /** câmera em poste (radar) ou bomba (posto), num quadrado de lado 1 com centro no zero */
-function icon(x: CanvasRenderingContext2D, k: Alert['kind'], cx: number, cy: number, r: number, col: string): void {
+export function icon(x: CanvasRenderingContext2D, k: Alert['kind'], cx: number, cy: number, r: number, col: string): void {
   x.save();
   x.translate(cx, cy);
   x.scale(r, r);
