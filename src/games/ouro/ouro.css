@@ -299,3 +299,17 @@
 .op-duo::after{content:'';position:absolute;left:50%;top:0;width:1px;height:100%;background:rgba(0,0,0,.6)}
 .op-m .fraco{animation:opFraco .8s infinite alternate}
 @keyframes opFraco{to{opacity:.3}}
+/* automático ligado: uma peça só em pé, + em cima, o número no meio e − embaixo */
+.ot-auto{right:calc(var(--edge-r,10px) + 52px);top:calc(var(--edge-t,8px) + 126px);width:34px;height:96px;flex-direction:column-reverse;justify-content:space-between;gap:0;border-radius:17px;background:var(--ot-bg)!important;pointer-events:none}
+.ot-auto button{width:34px;height:32px;border-radius:17px;background:none;line-height:30px}
+.ot-auto .ot-minus::before{inset:-1px -9px -10px}
+.ot-auto .ot-plus::before{inset:-10px -9px -1px}
+.ot-cruise.on,.ot-incab .ot-cruise.on{background:none!important}
+/* a coluna da direita sobe: sobra vão entre ela e os pedais */
+.ot-rgt{gap:10px}
+.ot-arc{top:calc(var(--edge-t,8px) + 104px)}
+.ot-auto{top:calc(var(--edge-t,8px) + 84px)}
+.ot-tel>em{background:#e0301f!important;color:#fff!important}.ot-tel>em:empty{display:none}
+/* telefone aberto: o painel de velocidade e o aviso saem de baixo dele */
+.ot-hud{--tl:0px}:has(>.tl) .ot-hud{--tl:-66px}
+.ot-dash,.ot-alert{margin-left:var(--tl);transition:margin-left .25s}

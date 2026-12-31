@@ -11,6 +11,8 @@ export interface Gente {
   calca: number;
   pele?: number;
   cabelo?: number;
+  /** cabelo comprido preso atrás */
+  mulher?: boolean;
   chapeu?: 'palha' | 'bone' | 'capacete' | 'lenco';
   corChapeu?: number;
   /** colete de sinalização */
@@ -99,6 +101,7 @@ export function pessoa(b: Mb, g: Gente): void {
   if (!b.far) b.ball(0.02 * k, h[0], h[1] - 0.01, h[2] + 0.105 * k, 5);
   b.use(PANO, g.cabelo ?? 0x1d1714).ball(0.108 * k, h[0], h[1] + 0.028 * k, h[2] - 0.022 * k, b.far ? 6 : 9, 0.9, 1.06, 0.98);
   const y = h[1] + 0.055 * k;
+  if (g.mulher) b.use(PANO, g.cabelo ?? 0x2b1f18).ball(0.05 * k, h[0], h[1] + 0.01, h[2] - 0.125 * k, 8, 1, 1, 0.9).ball(0.042 * k, h[0], h[1] - 0.09 * k, h[2] - 0.15 * k, 8, 0.8, 2.1, 0.8);
   if (g.chapeu === 'palha') b.use([0.95, 0, 0, 0], g.corChapeu ?? 0xb79a63).lathe([[0.235, 0.0], [0.225, 0.02], [0.105, 0.018], [0.098, 0.12], [0.06, 0.135], [0, 0.12]], 'y', h[0], y, h[2], b.far ? 8 : 16);
   if (g.chapeu === 'bone') b.use(PANO, g.corChapeu ?? 0x3d5168).ball(0.115 * k, h[0], y + 0.01, h[2] - 0.01, 8, 0.95, 0.75, 1).box(0.15 * k, 0.015, 0.12, h[0], y + 0.01, h[2] + 0.13 * k, 0.005);
   if (g.chapeu === 'capacete') b.use([0.4, 0, 0, 0], g.corChapeu ?? 0xc9a23a).ball(0.13 * k, h[0], y + 0.01, h[2], 10, 0.95, 0.85, 1.08).lathe([[0.165, 0], [0.12, 0.02]], 'y', h[0], y - 0.01, h[2] + 0.01, 12);

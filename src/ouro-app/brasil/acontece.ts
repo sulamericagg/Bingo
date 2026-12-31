@@ -40,6 +40,8 @@ const SOME = 600;
 const ANTES = 110;
 const O = [0, 0, 0, 0, 0];
 const TAU = Math.PI * 2;
+/** cada pessoa fala sempre com a mesma voz, do começo ao fim */
+const voz = (ela: boolean) => ({ vai: ela ? 'voz-m1-vai' : 'voz-h1-vai', para: ela ? 'voz-m1-para' : 'voz-h1-para' });
 export type Tipo = 'colheita' | 'boiada' | 'obra' | 'blitz' | 'quebrado' | 'feira' | 'romaria' | 'mate' | 'queimada' | 'revoada' | 'garimpo' | 'buggy' | 'balsa' | 'parada' | 'sinistro';
 /** quem está dirigindo */
 export interface Eu {
@@ -551,8 +553,9 @@ export class Acontece {
     this.carro(a, 1, s + 36, 3, Math.PI);
     yield;
     for (const [d, v] of [[-330, 0], [-190, 40]] as const) this.finca(a, aviso('obra', v), s + d, -7.9, Math.PI);
-    const b1 = this.manda(a, new Bandeira(peao({}), true), s - 56, -4.95, Math.PI);
-    const b2 = this.manda(a, new Bandeira(peao({}), true), s + 56, 4.95, 0);
+    const ela = Math.random() < 0.5;
+    const b1 = this.manda(a, new Bandeira(peao({ mulher: ela }), true, voz(ela)), s - 56, -4.95, Math.PI);
+    const b2 = this.manda(a, new Bandeira(peao({ mulher: !ela }), true, voz(!ela)), s + 56, 4.95, 0);
     const T = this.jogo.trafego;
     const eles = { s: s + 58, way: -1 as const };
     const nos = { s: s - 58, way: 1 as const };
@@ -866,8 +869,9 @@ export class Acontece {
     const aviso1 = placa({ cor: 'amarela', linhas: [{ t: fala('otapp.acidente', 'Acidente') }, { t: fala('otapp.afrente', 'à frente') }] }, 0.8);
     this.finca(a, aviso1, s - 330, -9.2, Math.PI);
     this.finca(a, aviso('obra', 40), s - 190, -7.9, Math.PI);
-    const b1 = this.manda(a, new Bandeira(farda(), true, { vai: 'voz-vai', para: 'voz-para' }), s - 63, -4.95, Math.PI);
-    const b2 = this.manda(a, new Bandeira(farda(), true), s + 73, 4.95, 0);
+    const ela = Math.random() < 0.5;
+    const b1 = this.manda(a, new Bandeira(farda({ mulher: ela }), true, voz(ela)), s - 63, -4.95, Math.PI);
+    const b2 = this.manda(a, new Bandeira(farda({ mulher: !ela }), true, voz(!ela)), s + 73, 4.95, 0);
     // na boca da batida, o policial que não deixa parar para olhar
     const b3 = this.manda(a, new Bandeira(farda(), false, { vai: 'voz-acid', para: 'voz-acid' }), s - 20, L < 0 ? 5.4 : -5.4, L < 0 ? 0 : Math.PI);
     yield;

@@ -36,6 +36,8 @@ export interface HudOn {
   key(): void;
   win(): void;
   nav(): void;
+  /** o telefone do motorista, na mão */
+  tel(): void;
   /** telefone: som, só tela, desligado */
   phone(): void;
   /** peça da cabine debaixo do dedo (só de dentro) e a mão que vai até ela */
@@ -121,7 +123,7 @@ export class Hud implements TouchClaimer {
     this.el.innerHTML = `
       <div class="ot-col">
         <div data-in="dirigir patio" class="ot-row">${bt('ot-pause', 'pause', t('gb.paused', 'Pausa'))}${bt('ot-photo', 'photo', t('ouro.photo', 'Foto'))}<span data-in="dirigir">${bt('ot-crg', 'cargo', t('ouro.cargo', 'Carga'))}</span></div>
-        <div data-in="dirigir" class="ot-row">${bt('ot-cam', 'view', t('gb.haul.cam', 'Trocar câmera'))}${bt('ot-horn', 'horn', t('ouro.horn', 'Buzina'))}</div>
+        <div data-in="dirigir" class="ot-row">${bt('ot-cam', 'view', t('gb.haul.cam', 'Trocar câmera'))}${bt('ot-tel', 'tel', t('ouro.telefone', 'Telefone'), '<em></em>')}${bt('ot-horn', 'horn', t('ouro.horn', 'Buzina'))}</div>
         <div data-in="dirigir" class="ot-row ot-eu"><button class="ot-drv" data-touch-ignore aria-label="${t('ouro.driver', 'Motorista')}"></button><div class="ot-corpo"></div></div>
         <div data-in="dirigir" class="ot-vida">${G.ret}<i><u></u></i><b></b><em></em></div>
       </div>
@@ -153,6 +155,7 @@ export class Hud implements TouchClaimer {
     const tap = (s: string, f: () => void) => this.btns.push(bindButton(q(s), { onPress: () => (sfx.click(), f()) }));
     tap('.ot-pause', () => on.pause());
     tap('.ot-photo', () => on.photo());
+    tap('.ot-tel', () => on.tel());
     tap('.ot-cam', () => on.cam());
     tap('.ot-drv', () => this.card('driver'));
     tap('.ot-crg', () => this.card('cargo'));
@@ -417,6 +420,9 @@ export class Hud implements TouchClaimer {
       (this.el.querySelector('.ot-fuel s') as HTMLElement).style.width = `${Math.round(k * 100)}%`;
       if ((this.dashT -= dt) <= 0) this.close();
     }
+  }
+  novas(n: number): void {
+    this.txt('.ot-tel em', n ? String(n) : '');
   }
   curso(k: number): void {
     this.wheel.curso = k;

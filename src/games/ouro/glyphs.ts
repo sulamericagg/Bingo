@@ -4,6 +4,7 @@ const f = (d: string) => `<path d="${d}" fill="currentColor" stroke="none"/>`;
 const dot = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
 export const G = {
   pause: w(f('M7 5h3.600v14H7zM13.400 5H17v14h-3.600z')),
+  tel: w('<rect x="6.500" y="2.500" width="11" height="19" rx="2.500"/><path d="M10.500 18.500h3M10.500 5.300h3"/>'),
   photo: w('<path d="M3 8.500h4L8.800 6h6.400L17 8.500h4V19H3z"/><circle cx="12" cy="13.400" r="3.300"/>'),
   view: w('<rect x="2.500" y="7" width="12.500" height="10" rx="2.200"/><path d="M15 11l6-3v8l-6-3z"/>'),
   driver: w('<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20c.6-4.300 3.400-6.200 7.500-6.200s6.900 1.900 7.500 6.200z"/>'),

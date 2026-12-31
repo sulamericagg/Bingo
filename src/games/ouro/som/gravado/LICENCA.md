@@ -7,3 +7,6 @@ O pacote declara "The sounds in public/sounds are CC0 1.0": gravações de OpenG
 
 ## Falas (voz-*.mp3)
 Voz sintetizada com o modelo Piper `pt_BR-faber-medium` (gravações em português do Brasil, conjunto de dados CC0; ajustado a partir do modelo inglês de Hi-Fi TTS, CC BY 4.0). Uma voz só para todas as frases. O ficheiro do modelo não vai no jogo.
+
+## Falas do dono (voz-h1-*, voz-m1-*)
+Gravadas pelo dono do jogo na ElevenLabs (homem 1 e mulher 1), cortadas por frase. Uso comercial conforme o plano da conta dele.
