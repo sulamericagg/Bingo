@@ -808,6 +808,11 @@ export class Ouro implements MiniGameHandle {
     }
     if (swaps(this.sv!.look, j.cargo)) notify(t('ouro.nofit', 'Essa carga não cabe na sua carroceria: você vai com a carreta da empresa.'), { icon: 'warning' });
     await d.open(j, at || null, (k) => sh.set(k), net ? Math.max(0, net.peers.findIndex((p) => p.id === net.net.me.id)) : -1);
+    // mãos e cabine prontas com a cortina ainda fechada
+    await this.bracos().catch(() => {});
+    if (this.drive !== d) return;
+    await d.aquece(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1);
+    if (this.drive !== d) return;
     if (this.dead || !this.drive) return;
     this.tune();
     if (net) {
@@ -842,7 +847,7 @@ export class Ouro implements MiniGameHandle {
     this.set('dirigir');
     this.temporal = false;
     this.corpo ??= new Medidores(this.wrap, corpoDe(this.sv!), undefined, this.wrap.querySelector<HTMLElement>('.ot-corpo'));
-    void this.bracos();
+    if (!d.bracos) void this.bracos();
     d.ctl.brake = 0;
     d.ctl.sel = 1;
     d.hand = d.hazard = false;

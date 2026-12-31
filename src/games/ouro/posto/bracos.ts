@@ -11,6 +11,7 @@ export class Bracos {
   private constructor(private d: Drive, readonly a: CabArms) {
     d.truck.cockpit.parent.add(a.root);
     a.root.visible = false;
+    a.root.userData.intacta = true;
   }
   static async make(d: Drive, face: number, tier: Tier): Promise<Bracos> {
     const [G, look] = await Promise.all([gente(), eu(face)]);

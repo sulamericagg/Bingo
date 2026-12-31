@@ -65,3 +65,7 @@ Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto func
 - [ ] Editor de vídeo e replay com câmera por pontos, narração, música do próprio aparelho; exporta para o aparelho, nada hospedado
 - [ ] Chat: abrir o pop-up faz o motorista digitar no telefone
 - [ ] Vozes: homem 1 e mulher 1 com as mesmas falas, cortar certinho
+## Depois da 1.0.9
+- [x] Primeira troca para a cabine travava (1029 ms → 10 ms no computador): cabine preparada com a cortina fechada. Falta o dono confirmar no A32
+- [ ] Mãos depois da batida (1.0.10): braço fora da lista de peças que amassam; dono confirmar
+- [ ] Mãos comendo e pegando coisas (posto/maos.ts): dedo não fecha no objeto e entra nele

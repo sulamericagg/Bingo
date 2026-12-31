@@ -52,7 +52,8 @@ export class Dents {
       else this.list.push({ m, p: null, n: null, ix: null, tinta: null, liso: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
     };
     const walk = (o: THREE.Object3D) => {
-      if (this.skip(o)) return;
+      // gente não é lataria: braço e mão do motorista ficam inteiros
+      if (this.skip(o) || (o as THREE.SkinnedMesh).isSkinnedMesh || o.userData.intacta) return;
       const m = o as THREE.Mesh;
       if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) poe(m);
       o.children.forEach(walk);

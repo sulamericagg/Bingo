@@ -544,8 +544,8 @@ export class Cockpit {
     }
     if (this.arms) this.arms.group.visible = on;
     for (const m of this.mirs ?? []) {
+      // a textura do espelho fica guardada: criar de novo a cada troca de câmera travava
       m.mesh.visible = on;
-      if (!on) this.offMirror(m);
     }
     this.on = on;
   }

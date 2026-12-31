@@ -472,6 +472,31 @@ export class Drive {
     }
     await tick(1);
   }
+  /**
+   *  Cabine pronta antes da primeira troca de câmera: compila, mede o volante, cria os espelhos e sobe as texturas com a
+   *  cortina fechada. O quadro da cabine nunca aparece: no mesmo instante a vista de antes é desenhada por cima.
+   */
+  async aquece(W: number, H: number): Promise<void> {
+    const dentro = <T>(f: () => T): T => {
+      const was = this.view;
+      this.view = 'cabine';
+      try {
+        this.pose(1 / 60, true);
+        return f();
+      } finally {
+        this.view = was;
+        this.pose(1 / 60, true);
+      }
+    };
+    try {
+      await dentro(() => this.renderer.compileAsync(this.scene, this.camera));
+      await new Promise((r) => setTimeout(r, 30));
+      dentro(() => this.render(W, H, 1 / 60));
+      this.render(W, H, 1 / 60);
+    } catch (e) {
+      console.warn('[ouro] cabine', e);
+    }
+  }
   /** força do efeito de tela (remoto.ts): 1 = o de sempre */
   efeito(k: number): void {
     const p = this.atmos.env.post;
