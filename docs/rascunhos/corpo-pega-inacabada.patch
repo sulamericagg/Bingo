@@ -1,0 +1,408 @@
+diff --git a/src/3d/people/dedos.ts b/src/3d/people/dedos.ts
+index 1c9ff3c..9f620c6 100644
+--- a/src/3d/people/dedos.ts
++++ b/src/3d/people/dedos.ts
+@@ -223,6 +223,24 @@ export interface PegaO {
+   /** para onde o polegar gosta de apontar (ao longo do cabo) */
+   polegar?: THREE.Vector3;
+ }
++/** mão fechada num cabo fino: ponto e direção do cabo a partir do punho, no repouso, e a dobra de cada junta */
++export interface Pinca {
++  g: THREE.Vector3;
++  d: THREE.Vector3;
++  juntas: number[][];
++  dedao: [number, number, number, number];
++  dir: THREE.Vector3;
++  palm: THREE.Vector3;
++}
++/** punho para o cabo passar em `c` apontando para `F`, com a palma o mais perto de `palma` */
++export function naPinca(p: Pinca, c: THREE.Vector3, F: THREE.Vector3, palma: THREE.Vector3): { at: V3; dir: V3; palm: V3; juntas: number[][]; dedao: Pinca['dedao'] } {
++  const base = (d: THREE.Vector3, h: THREE.Vector3): THREE.Quaternion => {
++    const x = d.clone().normalize(), z = x.clone().cross(h).normalize();
++    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
++  };
++  const q = base(F, palma).multiply(base(p.d, p.palm).invert()), v = (a: THREE.Vector3): V3 => a.clone().applyQuaternion(q).toArray();
++  return { at: p.g.clone().applyQuaternion(q).negate().add(c).toArray(), dir: v(p.dir), palm: v(p.palm), juntas: p.juntas, dedao: p.dedao };
++}
+ export class Dedos {
+   private m: Record<'L' | 'R', Mao>;
+   /** contas da última pega, para medir custo */
+@@ -447,6 +465,62 @@ export class Dedos {
+     // anda no máximo um tanto por quadro, a não ser que esteja furando
+     M.pol = pick;
+   }
++  /** pega de talher (três dedos): o cabo deita da dobra do polegar até a polpa do indicador, apoiado de lado no dedo médio; anelar e
++   *  mínimo recolhidos. Procurado uma vez na mão desta pessoa: o cabo encosta nos três e não entra em nenhum */
++  pinca(s: 'L' | 'R', rim: number): Pinca {
++    const M = this.m[s], { h, dedo } = M, I = new THREE.Quaternion(), O = new THREE.Vector3();
++    const juntas = [[0, 0, 0], [0.62, 0.86, 0.3], [0.86, 1.08, 0.42], [1.12, 1.34, 0.6], [1.2, 1.4, 0.6]];
++    const pts: { i: number; k: number; r: number; p: THREE.Vector3 }[] = [];
++    for (let i = 1; i < 5; i++) {
++      const o = new THREE.Vector3(), q = new THREE.Quaternion();
++      dedo[i].forEach((F, k) => {
++        o.add(F.de.clone().applyQuaternion(q));
++        q.multiply(_r.setFromAxisAngle(F.ax, juntas[i][k]));
++        for (const v of F.pts) pts.push({ i, k, r: F.r, p: v.clone().applyQuaternion(q).add(o) });
++      });
++    }
++    const lado = dedo[1][0].de.clone().sub(dedo[4][0].de).normalize(), meio = (i: number, k: number) => {
++      const l = pts.filter((p) => p.i === i && p.k === k);
++      return l[l.length >> 1];
++    };
++    const ip = meio(1, 2), mp = meio(2, 2), ib = meio(1, 0);
++    // cabo: do ponto W (dobra do polegar) ao ponto G (entre as polpas)
++    const x = [...ip.p.clone().addScaledVector(h.palm, 0.006).addScaledVector(lado, 0.006), ...ib.p.clone().addScaledVector(lado, 0.017).addScaledVector(h.palm, 0.004)] as number[];
++    const G = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3();
++    const longe = (p: THREE.Vector3): number => {
++      _d.copy(p).sub(G);
++      const u = _d.dot(D);
++      return Math.sqrt(Math.max(0, _d.lengthSq() - u * u));
++    };
++    const custo = (): number => {
++      G.set(x[0], x[1], x[2]);
++      W.set(x[3], x[4], x[5]);
++      D.copy(G).sub(W).normalize();
++      let e = 0;
++      for (const [q, w] of [[ip, 3], [mp, 3], [ib, 1]] as const) e += w * Math.abs(longe(q.p) - q.r - rim);
++      for (const q of pts) e += 6 * Math.max(0, q.r + rim - 0.0007 - longe(q.p));
++      for (const v of M.palma) e += 3 * Math.max(0, rim - longe(v));
++      // o ponto da pega fica na altura das polpas; o cabo passa do lado do polegar
++      e += 0.6 * Math.abs(_d.copy(G).sub(ip.p).dot(D)) + 2 * Math.max(0, 0.003 - _d.copy(G).sub(mp.p).dot(lado)) + 2 * Math.max(0, 0.004 - _d.copy(W).sub(ib.p).dot(lado));
++      return e;
++    };
++    let best = custo();
++    for (let st = 0.012; st > 0.0002; st *= 0.7) for (let n = 0; n < 4; n++) for (let k = 0; k < 6; k++) for (const g of [st, -st]) {
++      x[k] += g;
++      const e = custo();
++      if (e < best) best = e;
++      else x[k] -= g;
++    }
++    custo();
++    const guarda = { a: M.a, pol: M.pol, novo: M.novo };
++    M.a = juntas.map((j) => j.slice());
++    M.pol = PS.slice();
++    M.novo = true;
++    this.polegar(M, O, I, cabo(G.toArray(), D.toArray(), rim), { hold: 1, fan: 0, polegar: D }, I);
++    const dedao = M.pol.slice() as [number, number, number, number];
++    Object.assign(M, guarda);
++    return { g: G, d: D, juntas, dedao, dir: h.dir, palm: h.palm };
++  }
+   /** solta: a próxima pega procura do zero */
+   solta(s: 'L' | 'R'): void {
+     this.m[s].novo = true;
+diff --git a/src/3d/people/pose.ts b/src/3d/people/pose.ts
+index cd1bc97..8b7ac53 100644
+--- a/src/3d/people/pose.ts
++++ b/src/3d/people/pose.ts
+@@ -30,6 +30,8 @@ export interface HandP {
+   forma?: Sdf;
+   /** dedão posto à mão em vez de procurado: giro em volta da palma e dobra das três juntas */
+   dedao?: [number, number, number, number];
++  /** dobra de cada junta (rad), pronta: pega de talher (Dedos.pinca). Entra conforme `hold` */
++  juntas?: number[][];
+ }
+ export interface FootP {
+   at: V3;
+@@ -425,7 +427,9 @@ export class Rig {
+           const c0 = H.curl[i];
+           let a = i === 0 ? c0 * [0.5, 0.75, 0.9][k] : c0 * [1.35, 1.65, 1.1][k];
+           if (W) a += (W.curl[i][k] - a) * H.hold;
++          if (H.juntas) a += ((i === 0 && H.dedao ? H.dedao[k + 1] : H.juntas[i][k]) - a) * H.hold;
+           const b = B[j.n].quaternion.setFromAxisAngle(j.ax, a);
++          if (H.juntas && H.dedao && i + k === 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(this.hand[s].palm, H.dedao[0] * H.hold));
+           if (W && i + k === 0) b.premultiply(new THREE.Quaternion().slerp(W.thumb, H.hold));
+           if (W && k === 0 && i > 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(this.hand[s].palm, W.fan * H.hold));
+           if (k === 0 && i > 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(j.fan, H.fan * (i - 2.4) * 0.09 * -g));
+diff --git a/src/games/ouro/posto/acampa.ts b/src/games/ouro/posto/acampa.ts
+index 7cad1b9..6ff04da 100644
+--- a/src/games/ouro/posto/acampa.ts
++++ b/src/games/ouro/posto/acampa.ts
+@@ -6,6 +6,7 @@
+ import * as THREE from 'three';
+ import { ASSENTO, banquinho, LISTRAS, MODELOS, pratoFeito, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
+ import type { HandP, Metrics, Pose, V3 } from '../../../3d/people';
++import { Dedos, naPinca, type Pinca } from '../../../3d/people/dedos';
+ import { sfx } from '../../../3d/common/sfx';
+ import { t } from '../../../i18n';
+ import type { Drive } from '../drive';
+@@ -48,11 +49,15 @@ export class Acampa {
+   private talher = garfo(acoInox());
+   /** 0 na tampa da caixa … 1 na mão */
+   private pk = 0;
++  private olhar = new THREE.Vector3();
+   private pDe = new THREE.Vector3();
+   private pEm = new THREE.Vector3();
+   private gP = new THREE.Vector3();
+   private gF = new THREE.Vector3(0, 0, 1);
+   private come = 0;
++  private pin: Pinca | null = null;
++  /** garfada em cima do garfo */
++  private bocado = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0105, 1).scale(1, 0.62, 1.25).translate(0, 0.006, -0.014), new THREE.MeshStandardMaterial({ color: 0xd8c39a, roughness: 0.8 }));
+   private base: THREE.Group;
+   private liso: THREE.Object3D | null;
+   private bancos: THREE.Group[] = [];
+@@ -97,6 +102,10 @@ export class Acampa {
+     this.fantasma.visible = false;
+     this.anel = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.33, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: VERDE, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+     this.anel.visible = false;
++    const p = this.bocado.geometry.attributes.position;
++    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.0016 * Math.sin(p.getX(i) * 900 + p.getZ(i) * 700));
++    this.bocado.geometry.computeVertexNormals();
++    this.talher.add(this.bocado);
+     for (const o of [this.prato, this.talher]) {
+       o.visible = false;
+       o.traverse((q) => (q.castShadow = q.receiveShadow = true));
+@@ -502,21 +511,29 @@ export class Acampa {
+     const o: Pose = { ...q, L: this.mix<HandP>(q.L, L, Math.min(1, vem)), spine: [q.spine[0] + 0.5 * b, q.spine[1], q.spine[2]] };
+     this.pEm.copy(P).applyAxisAngle(_y, yaw).add(pos);
+     if (this.sentado < 0 || this.come <= 0) return o;
+-    const e = ator.rig.point('eyeL'), c = this.come % 1, sobe = ss(0.18, 0.36, c) * (1 - ss(0.46, 0.62, c)), fim = ss(0.62, 0.75, c) * (1 - ss(0.93, 1, c));
+-    const T = new THREE.Vector3(P.x - 0.035, P.y + 0.026 + 0.05 * fim, P.z - 0.01 - 0.05 * fim).lerp(new THREE.Vector3(0, e.y - 0.068, e.z + 0.028), sobe);
+-    T.y += Math.sin(sobe * Math.PI) * 0.03;
+-    const F = new THREE.Vector3(0.68, -0.6, 0.12).normalize().lerp(new THREE.Vector3(0.62, 0.1, -0.72).normalize(), sobe).normalize();
+-    const G = T.clone().addScaledVector(F, -0.122), D = new THREE.Vector3(0.42, -0.05, 0.9);
+-    D.addScaledVector(F, -D.dot(F)).normalize();
+-    const pal = new THREE.Vector3().crossVectors(F, D);
++    // boca: presa à cabeça, que fica parada olhando o prato
++    const { rig } = ator, J = this.pe.junta, H = rig.point('head'), O = rig.point('eyeL').add(rig.point('eyeR')).multiplyScalar(0.5).sub(H);
++    const O0 = _w.set(...J('eyeL')).add(new THREE.Vector3(...J('eyeR'))).multiplyScalar(0.5).sub(new THREE.Vector3(...J('head')));
++    const boca = new THREE.Vector3(0, -0.068, 0.03).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(O0.normalize(), O.clone().normalize())).add(O).add(H);
++    const c = this.come % 1, sobe = ss(0.16, 0.38, c) * (1 - ss(0.46, 0.66, c)), junta = ss(0.66, 0.8, c) * (1 - ss(0.94, 1, c));
++    // junta a comida no prato e leva numa curva macia, por fora, até a boca
++    const T = new THREE.Vector3(P.x - 0.035 + 0.03 * junta, P.y + 0.026 + 0.012 * Math.sin(junta * Math.PI), P.z - 0.01 - 0.03 * junta).lerp(boca, sobe);
++    T.z += Math.sin(sobe * Math.PI) * 0.035;
++    const F = new THREE.Vector3(0.68, -0.6, 0.12).normalize().lerp(new THREE.Vector3(0.62, 0.02, -0.72).normalize(), sobe).normalize();
+     this.gP.copy(T).applyAxisAngle(_y, yaw).add(pos);
+     this.gF.copy(F).applyAxisAngle(_y, yaw);
+-    o.R = { at: G.toArray(), dir: D.toArray(), palm: pal.toArray(), elbow: [-0.8, -0.8, -0.2], curl: [0.4, 0.5, 0.7, 0.8, 0.8], fan: 0, hold: 1, bar: { c: G.toArray(), t: F.toArray(), rim: 0.0055 } };
+-    const mast = c > 0.46 ? Math.sin(c * 60) * 0.012 : 0;
+-    return { ...o, neck: [o.neck[0] + 0.1 + mast, o.neck[1], o.neck[2]] };
++    this.pin ??= new Dedos(this.pe.pessoa, rig.hand).pinca('R', 0.0034);
++    const R: HandP = { ...naPinca(this.pin, T.clone().addScaledVector(F, -0.112), F, new THREE.Vector3(0.72, -0.6, 0.1).lerp(new THREE.Vector3(0.5, -0.45, -0.75), sobe)), elbow: [-0.8, -0.8, -0.2], curl: [0.4, 0.5, 0.6, 0.7, 0.75], fan: 0, hold: 1 };
++    // pega o garfo sem pulo
++    const vai = ss(0, 0.12, this.come);
++    o.R = vai < 1 ? this.mix<HandP>({ ...q.R, juntas: R.juntas, dedao: R.dedao }, R, vai) : R;
++    return o;
+   }
+   private pratoPasso(dt: number): void {
+-    if (this.resto < 0) return void (this.talher.visible = false);
++    if (this.resto < 0) {
++      if (this.pe.ator.look === this.olhar) this.pe.ator.look = null;
++      return void (this.talher.visible = false);
++    }
+     this.prato.position.copy(this.pEm);
+     this.prato.rotation.y = this.pe.yaw;
+     const come = this.sentado >= 0 && !this.cena && this.resto > 0;
+@@ -529,7 +546,10 @@ export class Acampa {
+         this.engoliu?.(1 / 16);
+       }
+     }
+-    this.talher.visible = come;
++    this.talher.visible = come && this.come > 0.1;
++    const c = this.come % 1;
++    this.bocado.visible = c > 0.03 && c < 0.42;
++    this.pe.ator.look = come ? this.olhar.copy(this.pEm).setY(this.pEm.y + 0.06) : null;
+     if (!come) return;
+     const F = this.gF, X = _v.crossVectors(_y, F).normalize().clone();
+     this.talher.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, new THREE.Vector3().crossVectors(F, X), F));
+diff --git a/src/games/ouro/posto/comer.ts b/src/games/ouro/posto/comer.ts
+index 1f163db..e5db1c5 100644
+--- a/src/games/ouro/posto/comer.ts
++++ b/src/games/ouro/posto/comer.ts
+@@ -8,7 +8,7 @@
+ import * as THREE from 'three';
+ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+ import type { Tier } from '../../../core/quality';
+-import { caixa, presa, type Sdf } from '../../../3d/people/dedos';
++import { presa, type Sdf } from '../../../3d/people/dedos';
+ import type { Look } from '../../../3d/people/look';
+ import type { HandP, V3 } from '../../../3d/people/pose';
+ import { t } from '../../../i18n';
+@@ -32,21 +32,17 @@ export interface ComerO {
+ }
+ /** olho de quem está sentado e o caminho da câmera */
+ const OLHO = new THREE.Vector3(0.0, 0.425, 0.5);
++const OLHA = -0.42;
+ /** onde o garfo para na frente da boca, medido a partir do olho */
+ const BOCA = new THREE.Vector3(0.012, -0.088, -0.2);
+ const COPO_EM = new THREE.Vector3(-0.205, 0, -0.075);
+ /** ponto do cabo em que a mão fecha */
+-const PEGA = -0.122;
++const PEGA = -0.112;
+ /** prato: casca fina com o perfil da louça, para o dedão pousar na borda */
+ export const formaPrato: Sdf = (x, y, z) => {
+   const r = Math.hypot(x, z);
+   return Math.max(Math.abs(y - louca(Math.min(r, 0.137)) + 0.0014) - 0.002, r - 0.1375);
+ };
+-/** cabo do garfo, para os dedos pararem na superfície */
+-export const formaGarfo: Sdf = (x, y, z) => {
+-  const c = Math.max(-0.196, Math.min(-0.062, z)), k = -c;
+-  return caixa(x, y - caboY(c), z - c, 0.0036 + 0.0052 * Math.max(0, Math.min(1, (k - 0.1) / 0.08)), 0.0019, 0.0001, 0.0018);
+-};
+ const MADEIRA = /* glsl */ `uniform vec4 uAo[4];
+ void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout float a){
+   float ta = floor(p.z / 11.5 + 100.0); float fz = fract(p.z / 11.5 + 100.0); vec3 w = vec3(p.x * 0.045 + ta * 7.3, ta * 3.1, p.z * 0.62);
+@@ -147,8 +143,6 @@ export class Comer {
+   private bebendo = false;
+   private segura = 0;
+   private espera = 0;
+-  private olha = new THREE.Vector2(0, -0.42);
+-  private tremor = 0;
+   private tempo = 0;
+   private calor = 1;
+   private foiOvo = false;
+@@ -363,7 +357,6 @@ export class Comer {
+     const arde = c.calor > 0.42, inteira = c.cheio > 0.7;
+     this.garfadas++;
+     if (!arde && inteira) this.boas++;
+-    if (arde && !this.auto) this.tremor = 1;
+     this.carga = null;
+     this.mastiga = this.auto ? 0.5 : 1.5;
+     this.batida = 0;
+@@ -379,7 +372,7 @@ export class Comer {
+     x.aspect = this.camera.aspect = W / H;
+     x.fov = this.camera.fov = W > H ? 58 : 80;
+     x.position.copy(OLHO);
+-    x.rotation.set(-0.42, 0, 0);
++    x.rotation.set(OLHA, 0, 0);
+     x.updateProjectionMatrix();
+     x.updateMatrixWorld(true);
+     if (this.lat) {
+@@ -493,32 +486,20 @@ export class Comer {
+   }
+   private cabeca(dt: number): void {
+     const { camera: cam } = this;
+-    // o olho fica no prato: a cabeça só se mexe para beber
+-    const mast = this.mastiga > 0 ? 1 : 0;
++    // a cabeça fica parada: quem se mexe é a mão, tanto para comer quanto para beber e mastigar
+     this.mastiga = Math.max(0, this.mastiga - dt);
+-    this.tremor = Math.max(0, this.tremor - dt * 1.8);
+-    let py = -0.42, px = 0;
+-    if (this.morde) py = -0.38;
+-    if (this.bebe > 0.05) (py = -0.42 + this.bebe * 0.3), (px = 0.03);
+-    if (this.dedo) (py = -0.42 + this.naBoca * 0.07), (px = 0);
+-    const k = 1 - Math.exp(-dt * 3.6);
+-    this.olha.x += (px - this.olha.x) * k;
+-    this.olha.y += (py - this.olha.y) * k;
+-    let bob = 0;
+-    if (mast) {
+-      // a mandíbula balança a cabeça
++    if (this.mastiga > 0) {
++      const antes = Math.floor(this.batida);
+       this.batida += dt * 2.3;
+-      bob = Math.sin(this.batida * Math.PI * 2);
+-      if (Math.floor(this.batida) !== Math.floor(this.batida - dt * 2.3)) this.som('mastiga', 0.8);
++      if (Math.floor(this.batida) !== antes) this.som('mastiga', 0.8);
+     }
+-    const T = this.tempo;
+-    cam.position.copy(OLHO).add(_a.set(Math.sin(T * 0.7) * 0.0015, bob * 0.0019 + Math.sin(T * 1.5) * 0.0012, this.bebe * 0.02));
+-    cam.rotation.set(this.olha.y + bob * 0.0042 + Math.sin(T * 47) * 0.004 * this.tremor, this.olha.x + bob * 0.0016 + Math.sin(T * 39) * 0.006 * this.tremor, 0, 'YXZ');
++    cam.position.copy(OLHO);
++    cam.rotation.set(OLHA, 0, 0, 'YXZ');
+     if (this.chega) {
+       // de pé ao lado da carreta; a tampa desce e só então senta
+       const k = suave(f01((this.chega - 1.25) / 1.05));
+       cam.position.lerpVectors(_b.set(0.85, 0.78, 1.75), _c.copy(cam.position), k);
+-      cam.rotation.set(-0.24 + (this.olha.y + 0.24) * k, 0.37 + (this.olha.x - 0.37) * k, 0, 'YXZ');
++      cam.rotation.set(-0.24 + (OLHA + 0.24) * k, 0.37 * (1 - k), 0, 'YXZ');
+     }
+     cam.updateProjectionMatrix();
+     cam.updateMatrixWorld(true);
+@@ -533,14 +514,9 @@ export class Comer {
+     const inv = maos.root.quaternion.clone().invert();
+     const dir = (v: V3, q: THREE.Quaternion): V3 => new THREE.Vector3(...v).applyQuaternion(q).applyQuaternion(inv).toArray();
+     const no = (v: V3, o: THREE.Object3D): V3 => maos.dentro(o.localToWorld(new THREE.Vector3(...v))).toArray();
+-    // mão por cima do cabo, polegar para as pontas; o pulso acompanha o antebraço
+-    const cR = no([0, caboY(PEGA), PEGA], this.garfo), F = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rumo);
+-    const D = new THREE.Vector3(-0.42, -0.05, -0.9).addScaledVector(F, -F.dot(new THREE.Vector3(-0.42, -0.05, -0.9))).normalize();
+-    const pal = new THREE.Vector3().crossVectors(F, D);
+-    const R: HandP = {
+-      at: cR, dir: D.applyQuaternion(inv).toArray(), palm: pal.applyQuaternion(inv).toArray(), elbow: [-0.8, -0.8, -0.2], curl: [0.4, 0.5, 0.7, 0.8, 0.8], fan: 0, hold: 1,
+-      bar: { c: cR, t: F.applyQuaternion(inv).toArray(), rim: 0.0045 }, forma: presa(new THREE.Matrix4().copy(this.garfo.matrixWorld).invert().multiply(maos.chao), formaGarfo),
+-    };
++    // cabo entre as polpas do polegar, do indicador e do médio; perto da boca a palma vira para o rosto
++    const F = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rumo);
++    const R = maos.talher(this.garfo.localToWorld(new THREE.Vector3(0, caboY(PEGA), PEGA)), F, new THREE.Vector3(-0.72, -0.6, -0.1).lerp(_a.set(-0.5, -0.45, 0.75), suave(f01(this.naBoca))));
+     // copo: a mão chega, fecha, leva e inclina
+     const c = this.copo.root, b = this.bebe, leva = suave(f01((b - 0.35) / 0.65));
+     const lab = _a.set(-0.004, -0.105, -0.075).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+@@ -663,7 +639,7 @@ export class Comer {
+     }
+   }
+   private desenha(): void {
+-    pintaMesa(this.o.renderer, this.salao, this.scene, this.camera, f01(1.1 - Math.max(0, this.olha.y + 0.42) * 3.2));
++    pintaMesa(this.o.renderer, this.salao, this.scene, this.camera, 1);
+   }
+   fecha(): void {
+     if (this.morto) return;
+diff --git a/src/games/ouro/posto/lanche.ts b/src/games/ouro/posto/lanche.ts
+index ac69d05..de7400e 100644
+--- a/src/games/ouro/posto/lanche.ts
++++ b/src/games/ouro/posto/lanche.ts
+@@ -367,21 +367,17 @@ export class Lanche {
+     this.mastiga = Math.max(0, this.mastiga - dt);
+     let px = chapa ? 0.1 : 0.0, py = chapa ? -0.56 : -0.56;
+     if (this.fase === 'come' || this.fase === 'vai') (px = 0), (py = -0.45);
+-    if (this.mastiga > 0.2 && this.boca < 0.1 && !this.bebe) py = -0.36;
+-    if (this.fase === 'come' && this.bebe > 0.3) py = -0.27;
+     const k = 1 - Math.exp(-dt * 3.4);
+     this.olha.x += (px - this.olha.x) * k;
+     this.olha.y += (py - this.olha.y) * k;
+-    let bob = 0;
+     if (this.mastiga > 0) {
+       this.batida += dt * 2.3;
+-      bob = Math.sin(this.batida * Math.PI * 2);
+       if (Math.floor(this.batida) !== Math.floor(this.batida - dt * 2.3)) this.som('mastiga', 0.8);
+     }
+     // chega o rosto perto da chapa enquanto a torrada está nela
+     this.perto += ((chapa ? 1 : 0) - this.perto) * (1 - Math.exp(-dt * 2.6));
+-    c.position.copy(OLHO).addScaledVector(_b.set(-0.1, -0.05, -0.13), this.perto).add(_a.set(Math.sin(this.tempo * 0.7) * 0.0015, bob * 0.0018 + Math.sin(this.tempo * 1.5) * 0.0012, 0));
+-    c.rotation.set(this.olha.y + bob * 0.004, this.olha.x, 0, 'YXZ');
++    c.position.copy(OLHO).addScaledVector(_b.set(-0.1, -0.05, -0.13), this.perto);
++    c.rotation.set(this.olha.y, this.olha.x, 0, 'YXZ');
+     c.updateProjectionMatrix();
+     c.updateMatrixWorld(true);
+   }
+diff --git a/src/games/ouro/posto/maos.ts b/src/games/ouro/posto/maos.ts
+index cd54ec7..330e2a6 100644
+--- a/src/games/ouro/posto/maos.ts
++++ b/src/games/ouro/posto/maos.ts
+@@ -2,7 +2,7 @@
+  * câmera; quem usa diz onde está cada mão e o que ela segura. Espaço: olho em 0, +z para a frente, +x para a esquerda. */
+ import * as THREE from 'three';
+ import type { CabArms } from '../../../3d/people/cab';
+-import type { MaoR } from '../../../3d/people/dedos';
++import { naPinca, type MaoR, type Pinca } from '../../../3d/people/dedos';
+ import type { Look } from '../../../3d/people/look';
+ import type { HandP, Pose, V3 } from '../../../3d/people/pose';
+ import { unhas } from '../../../3d/people/unha';
+@@ -56,6 +56,13 @@ export class Maos {
+     if (frente) this.root.position.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion), frente);
+     this.root.updateMatrixWorld(true);
+   }
++  private pin: Pinca | null = null;
++  /** mão direita no talher, como quem come: cabo em `c`, ponta para `F`, palma perto de `palma` (tudo no mundo) */
++  talher(c: THREE.Vector3, F: THREE.Vector3, palma: THREE.Vector3): HandP {
++    this.pin ??= this.a.rig.dedos!.pinca('R', 0.0034);
++    const q = this.root.quaternion.clone().invert();
++    return { ...naPinca(this.pin, this.dentro(c), F.clone().applyQuaternion(q), palma.clone().applyQuaternion(q)), elbow: [-0.75, -0.9, -0.25], curl: [0.4, 0.5, 0.6, 0.7, 0.75], fan: 0, hold: 1 };
++  }
+   /** do chão da pessoa para o mundo (para `presa`, em dedos.ts) */
+   get chao(): THREE.Matrix4 {
+     return this.a.p.root.matrixWorld;
+diff --git a/src/games/ouro/posto/pe.ts b/src/games/ouro/posto/pe.ts
+index 83aa904..b25f291 100644
+--- a/src/games/ouro/posto/pe.ts
++++ b/src/games/ouro/posto/pe.ts
+@@ -204,6 +204,11 @@ export class Pe {
+     this.ator.play('parado');
+     this.ator.over = (q, m) => this.gesto(q, m);
+   }
++  get pessoa(): Person {
++    return this.p;
++  }
++  /** lugar de uma junta no repouso */
++  junta = (n: string): V3 => this.p.joint[n].at;
+   /** posição e pose na escada em função do tempo; de trás para a frente serve para subir */
+   private gesto(q: Pose, m: Metrics): Pose {
+     const { t, m: M, chaoL } = this;

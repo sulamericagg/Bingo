@@ -1,0 +1,168 @@
+f='/home/user/wt-l4-corpo/src/games/ouro/posto/pe.ts'
+s=open(f).read()
+a=s.index("  /** posição e pose na escada em função"); b=s.index("  /* ---------------- joystick e câmera")
+s=s[:a]+"""  /** quanto a porta está aberta neste instante: abre com ele sentado, fecha com ele já no chão, ao lado */
+  private abertura(t: number): number {
+    return t < 3 ? ss(0.3, 1.05, t) : 1 - ss(5.25, 6.05, t);
+  }
+  /** ponto da folha no referencial do caminhão */
+  private folha(x: number, y: number, z: number): V3 {
+    const v = this.m.vao, a = -1.18 * this.porta.k * this.porta.k * (3 - 2 * this.porta.k);
+    return [v.x + x * Math.cos(a) + z * Math.sin(a), y, v.z1 - x * Math.sin(a) + z * Math.cos(a)];
+  }
+  /** posição e pose na escada em função do tempo; de trás para a frente serve para subir */
+  private gesto(q: Pose, m: Metrics): Pose {
+    const { t, m: M, chaoL } = this;
+    const { piso, z } = M;
+    const [d1, d2] = M.degrau;
+    const eixo = this.d.truck.cockpit.socket()!.eye;
+    const FX = 0.15; // tornozelo atrás da ponta do pé
+    const pe = 0.115;
+    const fora = d2[0] + 0.3;
+    // no chão, sai de lado: a folha fecha sem passar por ele
+    const lx = fora + LADO[0], lz = z + LADO[1];
+    const R = rota([[0, 0.98, piso, z], [2.1, 0.98, piso, z], [2.75, d1[0] + FX, d1[1], z], [3.4, d1[0] + FX, d1[1], z], [4.05, fora, chaoL, z], [4.5, fora, chaoL, z], [4.85, lx, chaoL, lz], [9, lx, chaoL, lz]], t, 0.08);
+    const L = rota([[0, 1.0, piso, z], [2.55, 1.0, piso, z], [3.3, d2[0] + FX, d2[1], z], [3.85, d2[0] + FX, d2[1], z], [4.4, fora, chaoL, z], [4.8, fora, chaoL, z], [5.15, lx, chaoL, lz], [9, lx, chaoL, lz]], t, 0.08);
+    const eu = rota([[0, 0.92, piso, z], [2.1, 1.02, piso, z], [2.8, d1[0] + 0.24, d1[1], z], [3.35, d2[0] + 0.28, d2[1], z], [4.05, fora + 0.05, chaoL, z], [4.5, fora + 0.05, chaoL, z], [5.1, lx + 0.05, chaoL, lz], [9, lx + 0.05, chaoL, lz]], t);
+    // sai do banco: levanta, vira para dentro da cabine e chega na porta
+    const k = ss(0.95, 2.1, t);
+    const banco: V3 = [eixo[0], eixo[1] - this.olhoSentado, eixo[2] - 0.06];
+    this.raiz = [banco[0] + (eu[0] - banco[0]) * k, banco[1] + (eu[1] - banco[1]) * k, banco[2] + (eu[2] - banco[2]) * k];
+    // no fim vira para a frente do caminhão, um pé de cada vez
+    const vL = ss(6.15, 6.5, t), vR = ss(6.45, 6.8, t);
+    this.giro = (-Math.PI / 2) * (ss(0.95, 1.9, t) - ss(6.15, 6.85, t));
+    const co = Math.cos(this.giro), si = Math.sin(this.giro);
+    const dentro = (p: V3): V3 => {
+      const x = p[0] - this.raiz[0], w = p[2] - this.raiz[2];
+      return [x * co - w * si, p[1] - this.raiz[1], x * si + w * co];
+    };
+    const abaixa = ss(1.0, 1.6, t) * (1 - ss(2.3, 3.0, t));
+    const esc: Pose = { ...this.G.standAt(m, this.ator.t, 3), hips: [0, -0.05 - 0.16 * abaixa, -0.06], hipR: [0.12, 0, 0], spine: [0.1 + 0.3 * abaixa, 0, 0], neck: [-0.05, 0, 0] };
+    // de costas para fora: a esquerda do corpo aponta para a frente do caminhão
+    const f = (p: V3, g: 1 | -1, v: number, em: Pose['fL']): Pose['fL'] => {
+      const x = p[0] + (this.raiz[0] + em.at[0] - p[0]) * v, w = p[2] + g * pe + (this.raiz[2] + em.at[2] - p[2] - g * pe) * v;
+      return { at: dentro([x, p[1] + m.ankle + Math.sin(v * Math.PI) * 0.045, w]), yaw: -Math.PI / 2 + (Math.PI / 2 + em.yaw) * v - this.giro, tip: Math.sin(v * Math.PI) * 0.15, knee: [g * 0.22, 0, 1] };
+    };
+    esc.fL = f(L, 1, vL, q.fL);
+    esc.fR = f(R, -1, vR, q.fR);
+    const barra = (g: 1 | -1, p: V3, rim: number): HandP => {
+      const c = dentro(p);
+      return { at: c, dir: [-g * 0.3, 0.12, 0.95], palm: [-g * 0.95, 0, -0.3], elbow: [g * 0.8, -0.5, -0.4], curl: [0.4, 0.75, 0.8, 0.82, 0.84], fan: 0, hold: 1, bar: { c, t: [0, 1, 0], rim } };
+    };
+    const { mix, sitAt } = this.G;
+    // a mão vai pelo ar, meio aberta, e só fecha quando chega
+    const leva = (a: HandP, b: HandP, w: number): HandP => {
+      if (w <= 0) return a;
+      if (w >= 1) return b;
+      const solta = (h: HandP): HandP => {
+        const at: V3 = h.bar ? [0, 1, 2].map((i) => h.bar!.c[i] - h.dir[i] * (m.kn[0] + 0.01) - h.palm[i] * (m.kn[1] + 0.03)) as V3 : h.at;
+        return { ...h, at, bar: undefined, hold: 0, curl: h.bar ? [0.2, 0.3, 0.32, 0.34, 0.36] : h.curl };
+      };
+      return mix<HandP>(solta(a), solta(b), w);
+    };
+    // escorrega pelo pega-mão conforme o corpo desce
+    const y = Math.max(1.6, Math.min(2.42, this.raiz[1] + m.shoulder[1] - 0.06));
+    const pegaL = barra(1, [PX, y, M.vao.z1 + PF], 0.0145), pegaR = barra(-1, [PX, y, M.vao.z0 - PG], 0.0145);
+    esc.R = leva(pegaR, q.R, ss(4.35, 4.85, t));
+    const fundo = -(M.vao.z1 - M.vao.z0);
+    // puxa a folha pela beirada até quase fechar; o embalo faz o resto
+    const beira = barra(1, this.folha(0.17, Math.max(M.vao.y0 + 0.14, chaoL + 1.28), fundo - 0.012), 0.016);
+    esc.L = t < 4.7 ? leva(pegaL, q.L, ss(4.3, 4.7, t)) : t < 5.6 ? leva(q.L, beira, ss(4.8, 5.2, t)) : leva(beira, q.L, ss(5.62, 6.0, t));
+    const puxa = ss(5.2, 5.6, t) * (1 - ss(5.65, 6.1, t)), fim = ss(4.4, 5.0, t);
+    esc.hips = [esc.hips[0] * fim, esc.hips[1] + 0.035 * fim, esc.hips[2] + 0.06 * fim + 0.05 * puxa];
+    esc.hipR = [0.12 * (1 - fim) + 0.05 * puxa, 0, 0];
+    esc.spine = [0.1 * (1 - fim) + 0.3 * abaixa + 0.14 * puxa, 0.2 * ss(4.85, 5.25, t) * (1 - ss(5.25, 5.6, t)) - 0.22 * puxa, 0];
+    let o = esc;
+    if (k < 1) {
+      // sentado, a esquerda empurra a porta pelo puxador de dentro e larga quando ela já vai sozinha
+      const s = sitAt(m), dentroP = barra(1, this.folha(0.1, this.raiz[1] + m.shoulder[1] - 0.42, fundo * 0.62), 0.013);
+      s.L = t < 0.7 ? leva(s.L, dentroP, ss(0, 0.3, t)) : leva(dentroP, s.L, ss(0.7, 0.95, t));
+      s.spine = [s.spine[0], s.spine[1] + 0.25 * ss(0, 0.4, t) * (1 - ss(0.7, 1, t)), s.spine[2]];
+      const mL = leva(s.L, esc.L, ss(1.1, 2.0, t)), mR = leva(s.R, esc.R, ss(1.35, 2.1, t));
+      o = mix({ ...s, L: mL, R: mR }, { ...esc, L: mL, R: mR }, k);
+      o.L = mL;
+      o.R = mR;
+    }
+    const sai = ss(6.3, 6.9, t);
+    return sai > 0 ? mix(o, q, sai) : o;
+  }
+"""+s[b:]
+def r(x,y,n=1):
+    global s
+    assert s.count(x)==n,(s.count(x),x[:80]); s=s.replace(x,y)
+r("const TEMPO = 5.6;","const TEMPO = 6.95;\n/** quanto sai para o lado, no chão, para fechar a porta */\nconst LADO = [0.1, -0.36];")
+r("""  sobe(): void {
+    if (this.estado !== 'pe') return;
+    this.fimPe();""","""  /** vai andando até o pé da escada; chegando, sobe */
+  private indo = false;
+  sobe(): void {
+    if (this.estado !== 'pe' || this.indo) return;
+    this.indo = true;
+    this.toqueSai = null;
+    const T = this.d.truck.root, v = T.localToWorld(new THREE.Vector3(this.m.degrau[1][0] + 0.35 + LADO[0], 0, this.m.z + LADO[1]));
+    v.y = this.chao(v.x, v.z);
+    this.guia = { pts: [v], yaw: _e.setFromQuaternion(T.getWorldQuaternion(_q), 'YXZ').y };
+  }
+  private toqueSai: null = null;
+  private comecaSobe(): void {
+    this.indo = false;
+    this.fimPe();""")
+s=s.replace("    this.toqueSai = null;\n","").replace("  private toqueSai: null = null;\n","")
+r("""      const cheia = this.porta.passo(dt, this.t > 0.02 && this.t < 4.9 ? 1 : 0);
+""","""      this.t += (ida ? dt : -dt) * 1.12;
+      this.porta.poe(this.abertura(this.t));
+""")
+a=s.index("      const espera = (ida"); b=s.index("      if (!this.bateu &&"); s=s[:a]+s[b:]
+r("(ida && this.t > 4.95 && this.porta.k < 0.12) || (!ida && this.t < 0.1 && this.porta.k < 0.12)","(ida && this.t > 5.5 && this.porta.k < 0.03) || (!ida && this.t < 0.6 && this.porta.k < 0.03)")
+r("if (ida && this.t >= TEMPO && this.porta.k === 0) {\n        this.cy = ty + Math.PI;","if (ida && this.t >= TEMPO) {\n        this.cy = ty + Math.PI;\n        if (this.primeira) this.dist = 0.5;\n        this.cabeca(true);")
+r("if (!ida && this.t <= 0 && this.porta.passo(dt, 0)) {","if (!ida && this.t <= 0) {\n        this.cabeca(true);\n        this.porta.fecha();\n        this.d.view = this.primeira ? 'cabine' : 'fora';")
+r("    } else if (this.estado === 'pe') {\n      this.anda(dt);","    } else if (this.estado === 'pe') {\n      this.anda(dt);\n      if (this.indo && !this.guia) return this.comecaSobe();")
+r("      for (const a of this.alvos) {","      if (!this.indo) for (const a of this.alvos) {")
+r("  /** câmera: de fora da cabine enquanto desce","""  /** saiu da vista de dentro: desce e sobe vendo pelos olhos dele */
+  primeira = false;
+  private vistaY = 0;
+  private vistaP = 0;
+  private cabeca(tem: boolean): void {
+    this.p.bone.head.scale.setScalar(tem ? 1 : 0.001);
+  }
+  /** olhos do motorista no vão: olha a porta, o degrau, a folha fechando */
+  private dentroDele(c: THREE.PerspectiveCamera, dt: number): void {
+    const { t, p } = this, ty = this.yaw - this.giro;
+    const lado = 0.75 * ss(0, 0.35, t) * (1 - ss(0.75, 1.2, t)) + 0.5 * ss(4.6, 5.1, t) * (1 - ss(5.3, 5.9, t));
+    const baixo = 0.12 + 0.62 * ss(2.0, 2.6, t) * (1 - ss(4.2, 4.7, t)) + 0.1 * ss(4.7, 5.1, t) * (1 - ss(5.8, 6.3, t));
+    const y = ty + this.giro + lado, k = this.vistaY === 1e9 ? 1 : 1 - Math.exp(-dt * 9);
+    if (this.vistaY === 1e9) (this.vistaY = y), (this.vistaP = baixo);
+    this.vistaY += Math.atan2(Math.sin(y - this.vistaY), Math.cos(y - this.vistaY)) * k;
+    this.vistaP += (baixo - this.vistaP) * k;
+    this.cabeca(false);
+    const h = this.ator.rig.point('head'), o = this.junta('eyeL'), b = this.junta('head');
+    h.y += o[1] - b[1];
+    h.z += o[2] - b[2] + 0.02;
+    p.root.updateMatrixWorld(true);
+    c.position.copy(p.root.localToWorld(h));
+    c.rotation.set(-this.vistaP, this.vistaY + Math.PI, 0, 'YXZ');
+    this.camP.copy(c.position);
+    this.camA.copy(c.position).add(_a.set(Math.sin(this.vistaY), 0, Math.cos(this.vistaY)));
+    c.updateMatrixWorld(true);
+  }
+  /** câmera: de fora da cabine enquanto desce""")
+r("      if (this.estado === 'pe' && this.fps) {","      if (this.primeira && (this.estado === 'desce' || this.estado === 'sobe')) return this.dentroDele(c, dt);\n      if (this.estado === 'pe' && this.fps) {")
+r("    this.pronto = this.bateu = this.abriu = false;","    this.vistaY = 1e9;\n    this.pronto = this.bateu = this.abriu = false;")
+r("    this.t = TEMPO;\n","    this.t = TEMPO;\n    this.vistaY = 1e9;\n")
+r("    near: 0.12,","    near: 0.08,")
+open(f,'w').write(s)
+f='/home/user/wt-l4-corpo/src/games/ouro/posto/porta.ts'
+s=open(f).read()
+r("  /** devolve a casca inteira */","""  /** põe a folha neste ponto (0 fechada … 1 aberta): quem manda é a mão */
+  poe(k: number): void {
+    if (k <= 0) return this.fecha();
+    this.corta();
+    this.k = k;
+    this.eixo.rotation.y = -k * k * (3 - 2 * k) * 1.18;
+  }
+  /** devolve a casca inteira */""")
+open(f,'w').write(s)
+f='/home/user/wt-l4-corpo/src/games/ouro/posto/parada.ts'
+s=open(f).read()
+r("    d.view = 'fora';\n","    p.primeira = d.view === 'cabine';\n    d.view = 'fora';\n")
+open(f,'w').write(s)
