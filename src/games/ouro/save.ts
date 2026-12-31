@@ -1,6 +1,6 @@
 /* OURO TRUCK — save: três espaços no aparelho (bw-ouro). Aparência do caminhão é só dado (TruckLook). */
 import { LOOK_GOLD, type TruckLook } from '../../3d/vehicle/custom/look';
-import { newTruck, MODELS, type Owned } from './company/trucks';
+import { KM_CARCARA, newTruck, MODELS, type Owned } from './company/trucks';
 import { newCompany, type Company } from './company/staff';
 import type { Fine } from './care';
 import { TOWNS } from './freight';
@@ -57,6 +57,8 @@ function upgrade(s: Slot): void {
   s.fleet = s.fleet?.length ? s.fleet : [{ ...newTruck(MODELS[0]), look: s.look }];
   for (const f of s.fleet) f.look = { ...LOOK_GOLD, ...f.look };
   s.fleet.forEach((f, i) => (f.id ??= i + 1));
+  // painel: o primeiro caminhão já veio rodado; os outros foram comprados novos
+  for (const f of s.fleet) f.km ??= f.id === 1 && f.m === MODELS[0].id ? KM_CARCARA : 0;
   // cidade que sumiu do mapa numa versão nova: volta para a primeira
   if (!TOWNS[s.town]) s.town = 0;
   s.co.staff = s.co.staff.filter((d) => d && d.name);
@@ -140,5 +142,5 @@ export function store(f: File): void {
     /* sem espaço: o que estava gravado continua lá */
   }
 }
-export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), born: Date.now(), co: newCompany(Date.now()), fleet: [{ ...newTruck(MODELS[0]), dirt: 0.6 }], cur: 0, own: [], fines: [], v: 2 });
+export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), born: Date.now(), co: newCompany(Date.now()), fleet: [{ ...newTruck(MODELS[0]), dirt: 0.6, km: KM_CARCARA }], cur: 0, own: [], fines: [], v: 2 });
 export type SaveFile = File;

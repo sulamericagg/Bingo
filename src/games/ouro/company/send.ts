@@ -10,7 +10,8 @@ import { host } from '../host';
 import { cargoName, cargoPic } from './cargo3d';
 import type { Lot } from './market';
 import { truckPic } from './parts3d';
-import { condOf, freeDrivers, freeTrucks, holder, progress, quote, runMin, send, starsOf, STOPPED, whyNot, type Driver, type Why } from './staff';
+import { NV_MOT, puxa, sabe } from './nivel';
+import { condOf, doDe, freeDrivers, freeTrucks, holder, progress, quote, runMin, send, starsOf, STOPPED, whyNot, type Driver, type Why } from './staff';
 import { modelOf, type Owned } from './trucks';
 import { COIN, esc, fmt, I, nope, taps, type Desk } from './ui';
 
@@ -39,12 +40,14 @@ export const faces = (el: HTMLElement): void =>
     e.replaceChildren(e.dataset.face === 'sec' ? host().cast.staff('secretaria', z) : e.dataset.face === 'conta' ? host().cast.staff('contador', z) : host().cast.driver(Number(e.dataset.face), z));
   });
 
-export function openSend(d: Desk, o: { job?: Job; lot?: Lot; who?: Driver }): void {
+export function openSend(d: Desk, o: { job?: Job; lot?: Lot; who?: Driver; rig?: Owned }): void {
   const { s } = d;
   const jobs = o.job ? [{ job: o.job, lot: o.lot }] : d.board();
   let pick = jobs[0];
   let who: Driver | undefined = o.who && !o.who.run ? o.who : freeDrivers(s.co)[0];
-  let rig: Owned | undefined = freeTrucks(s)[0];
+  const livre = (q?: Owned) => (q && freeTrucks(s).includes(q) ? q : undefined);
+  // cada motorista sai no caminhão dele, se estiver parado
+  let rig: Owned | undefined = livre(o.rig) ?? livre(who && doDe(s, who)) ?? freeTrucks(s).find((q) => !q.drv) ?? freeTrucks(s)[0];
   let busy = false;
   const m = d.modal('', 'oe-sd');
   const state = (q: Owned): string => {
@@ -54,15 +57,17 @@ export function openSend(d: Desk, o: { job?: Job; lot?: Lot; who?: Driver }): vo
   const draw = () => {
     const why = whyNot(s);
     const free = freeTrucks(s);
-    const q = who && rig && pick ? quote(s.co, who, rig, pick.job) : null;
+    // bitrem e tritrem: carteira do motorista e caminhão que puxe
+    const no = !pick || !who || !rig ? '' : !sabe(who, pick.job) ? t('ouro.tr.mot', '{n} precisa do nível {k} para este frete.', { n: who.name, k: NV_MOT[pick.job.rigs!] }) : !puxa(rig, pick.job) ? t('ouro.tr.nao', 'Este caminhão não puxa este frete.') : '';
+    const q = who && rig && pick && !no ? quote(s.co, who, rig, pick.job) : null;
     const box = m.el.firstElementChild as HTMLElement;
     const keep = [...box.querySelectorAll<HTMLElement>('.oe-ln')].map((e) => e.scrollLeft);
     box.innerHTML = `<button class="oe-x" data-k="x" aria-label="${esc(t('ouro.close', 'Fechar'))}">${I.close}</button><h3>${esc(t('ouro.s.send1', 'Mandar motorista'))}</h3>
       <div class="oe-sg"><div class="oe-sl">
-      <div class="oe-ln">${jobs.map((j, i) => `<button class="oe-sj${j === pick ? ' on' : ''}" data-k="job" data-v="${i}"${o.job ? ' disabled' : ''}>${cargoPic(j.job.leva ?? j.job.cargo, 40)}<span><b>${esc(cargoName(j.job.leva ?? j.job.cargo))}</b><small>${esc(TOWNS[j.job.to])}</small><small>${fmt(paperOf(j.job))} km</small></span></button>`).join('')}</div>
+      <div class="oe-ln">${jobs.map((j, i) => `<button class="oe-sj${j === pick ? ' on' : ''}" data-k="job" data-v="${i}"${o.job ? ' disabled' : ''}>${cargoPic(j.job.leva ?? j.job.cargo, 40)}<span><b>${esc(j.job.rigs ? (j.job.rigs === 2 ? t('ouro.tr.bi', 'Bitrem') : t('ouro.tr.tri', 'Tritrem')) : cargoName(j.job.leva ?? j.job.cargo))}</b><small>${esc(TOWNS[j.job.to])}</small><small>${fmt(paperOf(j.job))} km</small></span></button>`).join('')}</div>
       <div class="oe-ln">${s.co.staff.map((w) => `<button class="oe-sw${w === who ? ' on' : ''}" data-k="who" data-v="${w.id}"${w.run ? ' disabled' : ''}>${face(w.face, 36)}<span><b>${esc(w.name)}</b>${w.run ? `<small>${I.clock}${span(progress(s.co, w.run).left / 60000)}</small>` : stars(starsOf(w.care))}</span></button>`).join('')}${s.co.staff.length ? '' : `<p>${esc(whyText(d, 'equipe'))}</p>`}</div>
       <div class="oe-ln">${s.fleet.map((q) => `<button class="oe-opt big${q === rig ? ' on' : ''}" data-k="rig" data-v="${q.id}"${free.includes(q) ? '' : ' disabled'}>${truckPic(q.m, 58)}<span>${esc(state(q) || modelOf(q.m).name)}</span></button>`).join('')}</div></div>
-      <div class="oe-sr">${q ? `<p>${I.clock}<b>${span(runMin(pick.job))}</b></p><p class="big">+${fmt(q.net)}${COIN}</p><small>${esc(t('ouro.s.x2', 'Leva o dobro do seu tempo, mesmo com o jogo fechado.'))}</small><button class="oe-go" data-k="go">${esc(t('ouro.s.go', 'Mandar'))}</button>` : `<small class="oe-yy">${esc(whyText(d, why) || t('ouro.y.job', 'Nenhum frete agora. Espere um pouco.'))}</small><button class="oe-go" data-k="firm">${esc(t('ouro.y.go', 'Resolver'))}</button>`}</div></div>`;
+      <div class="oe-sr">${q ? `<p>${I.clock}<b>${span(runMin(pick.job))}</b></p><p class="big">+${fmt(q.net)}${COIN}</p><small>${esc(t('ouro.s.x2', 'Leva o dobro do seu tempo, mesmo com o jogo fechado.'))}</small><button class="oe-go" data-k="go">${esc(t('ouro.s.go', 'Mandar'))}</button>` : `<small class="oe-yy">${esc(no || whyText(d, why) || t('ouro.y.job', 'Nenhum frete agora. Espere um pouco.'))}</small><button class="oe-go" data-k="firm">${esc(t('ouro.y.go', 'Resolver'))}</button>`}</div></div>`;
     faces(box);
     box.querySelectorAll<HTMLElement>('.oe-ln').forEach((e, i) => (e.scrollLeft = keep[i] ?? 0));
   };
@@ -76,7 +81,7 @@ export function openSend(d: Desk, o: { job?: Job; lot?: Lot; who?: Driver }): vo
     if (k === 'job') pick = jobs[Number(v)];
     else if (k === 'who') {
       who = s.co.staff.find((w) => w.id === Number(v));
-      if (who) speak(who.name);
+      if (who) (speak(who.name), (rig = livre(doDe(s, who)) ?? rig));
     } else if (k === 'rig') rig = s.fleet.find((q) => q.id === Number(v));
     else if (k === 'go') {
       if (busy || !who || !rig) return;

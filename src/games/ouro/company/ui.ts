@@ -26,6 +26,7 @@ export const I = {
   moon: L('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'),
   rain: L('<path d="M7 14a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1.5A3.3 3.3 0 0 1 17 14zM8 17l-1 3M12.5 17l-1 3M17 17l-1 3"/>'),
   dice: L('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="3"/>'),
+  lock: L('<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2"/>'),
   check: L('<path d="M5 12.5 10 17.5 19.5 7"/>'),
   plus: L('<path d="M12 5v14M5 12h14"/>'),
   up: L('<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>'),

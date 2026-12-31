@@ -69,6 +69,14 @@ export async function openTrip(d: Drive, w: Trip, tick: (k: number) => Promise<v
     d.rig.coupled = !w.loose;
     put(d.road, d.rig.tr, w.at!);
     put(d.road, d.rig.tl[0], w.cart!);
+    // bitrem e tritrem: as de trás alinham com a primeira
+    d.rig.tl.forEach((u, i) => {
+      if (!i) return;
+      const a = d.rig.tl[i - 1];
+      u.yaw = a.yaw;
+      u.x = a.x - Math.sin(u.yaw) * u.len;
+      u.z = a.z - Math.cos(u.yaw) * u.len;
+    });
     d.rig.s = w.at![0];
   }
   d.wake(w.dmg, w.goods ?? 0);

@@ -170,6 +170,8 @@ export interface Job {
   crew?: boolean;
   /** coletas no caminho, na ordem */
   via?: Stop[];
+  /** 2 = bitrem, 3 = tritrem: pede nível (company/nivel.ts) */
+  rigs?: 2 | 3;
 }
 export interface Leg {
   from: number;
@@ -237,6 +239,22 @@ export function fora(day: number, town: number): Job | null {
   const [from, to] = V[day % V.length];
   const C: Cargo[] = ['madeira', 'graos', 'fruta', 'racao', 'cafe', 'tijolo'];
   return makeJob(900_000_000 + (day % 1_000_000) * 40 + from, C[Math.floor(R() * C.length)], from, to, R, 1.25);
+}
+/** granel em bitrem e em tritrem saindo desta cidade; `vez` muda de 20 em 20 minutos. Carga e destino iguais para o mesmo momento */
+export const TREM_S = 1200;
+export const TREM_PAGA: Record<2 | 3, number> = { 2: 1.55, 3: 2 };
+/** toneladas de carga: 57 t e 74 t no total, como na lei */
+export const TREM_T: Record<2 | 3, number> = { 2: 38, 3: 50 };
+export function trens(vez: number, town: number): Job[] {
+  const G = KINDS.filter((c) => CARGO[c].bed === 'granel');
+  const L = far(town).filter((i) => paperKm(town, i) >= 90);
+  if (!L.length) return [];
+  return ([2, 3] as const).map((n) => {
+    const R = rng((vez % 1_000_000) * 997 + town * 7717 + n * 131 + 7);
+    for (let i = 0; i < 3; i++) R();
+    const j = makeJob(800_000_000 + (vez % 100_000) * 1000 + (town % 300) * 3 + n - 2, G[Math.floor(R() * G.length)], town, L[Math.floor(R() * L.length)], R, TREM_PAGA[n]);
+    return { ...j, rigs: n };
+  });
 }
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */

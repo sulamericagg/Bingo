@@ -9,6 +9,7 @@ const nada = (): unknown =>
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = { createElement: nada, createElementNS: nada, documentElement: nada(), head: nada(), body: nada(), querySelector: () => null };
 g.window ??= globalThis;
+g.addEventListener ??= () => undefined;
 g.location ??= { search: '' };
 g.localStorage ??= { getItem: () => null, setItem: () => undefined };
 g.ImageData ??= class {

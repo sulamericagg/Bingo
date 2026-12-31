@@ -42,7 +42,24 @@ export interface Owned {
   dirt?: number;
   /** desgaste peça por peça (wear.ts) */
   wear?: Wear;
+  /** motorista dono do volante (Driver.id); sem isto, qualquer um pega */
+  drv?: number;
+  /** quilômetros no painel, quanto já rendeu e quanto já gastou de conserto */
+  km?: number;
+  made?: number;
+  cost?: number;
+  /** quanto custou, se veio do mercado de usados */
+  pago?: number;
+  /** defeitos do usado (usados.ts); `v` = já descoberto */
+  def?: Defeito[];
 }
+export type DefK = 'motor' | 'cambio' | 'chassi' | 'ferrugem' | 'ar' | 'eletrica' | 'radiador' | 'km';
+export interface Defeito {
+  k: DefK;
+  v: boolean;
+}
+/** quilômetros do primeiro caminhão, que já veio usado */
+export const KM_CARCARA = 318_400;
 export const ENGINE = [0, 15_000, 45_000, 120_000];
 export const newTruck = (m: Model, id = 1): Owned => ({ id, m: m.id, look: { ...LOOK_GOLD, ...m.look }, eng: 0 });
 export const mine = (s: Slot): Owned => s.fleet[s.cur] ?? s.fleet[0];
@@ -52,6 +69,17 @@ export function addTruck(s: Slot, m: string): Owned {
   s.fleet.push(o);
   return o;
 }
+/** passa a dirigir outro caminhão da frota. Falso = está na estrada com um motorista */
+export function assume(s: Slot, o: Owned): boolean {
+  const i = s.fleet.indexOf(o);
+  if (i < 0 || s.co.staff.some((d) => d.run?.truck === o.id)) return false;
+  mine(s).look = s.look;
+  s.cur = i;
+  s.look = o.look;
+  return true;
+}
+/** o primeiro Carcará foi de graça; outro igual custa isto (senão era só vender e pegar de novo) */
+export const MINIMO = 25_000;
 /** caminhão livre daquele modelo; -1 = não tem, ou estão todos na estrada com motoristas */
 export function parked(s: Slot, m: string): number {
   if (mine(s).m === m) return s.cur;
@@ -171,7 +199,7 @@ export function worn(l: TruckLook, c: Cat): string {
   return v === 'nenhum' ? 'nada' : c.kind === 'part' ? v.split('-')[0] : v;
 }
 export function priceOf(c: Cat, id: string): number {
-  if (c.kind === 'truck') return modelOf(id).price;
+  if (c.kind === 'truck') return Math.max(MINIMO, modelOf(id).price);
   if (c.kind === 'engine') return ENGINE[Number(id)] ?? 0;
   if (c.kind === 'set') return PAINTS.find((p) => p.id === id)?.price ?? c.price;
   if (id === 'nada' || id === '') return 0;

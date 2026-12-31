@@ -18,9 +18,10 @@ import { bookPic, housePic, itemPic, stylePic } from './office3d';
 import { branchPrice, buyItem, comfort, hasStyle, IN, investedIn, LOCAL, levelOf, moodK, openBranch, premisesOf, itemPrice, roomPart, ROOMS, setStyle, STYLES, stylePrice, topOf, type ItemId, type Premises, type RoomId, type Side } from './premises';
 import { truckPic } from './parts3d';
 import { face, faces, openSend, span, stars, whyText } from './send';
-import { auxOf, candidates, collect, condOf, due, fire, fireAux, freeDrivers, freeTrucks, haul, hire, hireAux, holder, OFFICE, progress, repairCost, ROLE_PRICE, settleAux, slotsOf, spareCost, starsOf, STOPPED, track, trainAux, whyNot, type Driver, type Receipt, type Role } from './staff';
-import { addTruck, modelOf, MODELS, type Owned } from './trucks';
+import { auxOf, candidates, collect, condOf, due, fire, fireAux, freeDrivers, freeTrucks, hire, hireAux, holder, OFFICE, progress, repairCost, ROLE_PRICE, settleAux, slotsOf, starsOf, STOPPED, track, trainAux, whyNot, type Driver, type Receipt, type Role } from './staff';
+import { modelOf, type Owned } from './trucks';
 import { COIN, esc, fmt, h, I, nope, short, taps, type Desk, type Page } from './ui';
+import { openLoja } from './usadosui';
 
 const SAFE = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="4" width="32" height="30" rx="4" fill="#5d7487" stroke="#22323f" stroke-width="1.6"/><rect x="8" y="8" width="24" height="22" rx="2.5" fill="#8ba4b6"/><circle cx="19" cy="19" r="6.5" fill="#d9e4ec" stroke="#22323f" stroke-width="1.5"/><path d="M19 13.5v11M13.5 19h11" stroke="#22323f" stroke-width="1.6"/><rect x="28" y="14" width="2.6" height="10" rx="1.2" fill="#ffc93f"/><path d="M9 34v3M31 34v3" stroke="#22323f" stroke-width="3"/></svg>';
 const TICKET = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 4h22v32l-3.700-2.500L23.700 36 20 33.500 16.300 36l-3.600-2.500L9 36z" fill="#fff6e0" stroke="#8e1f18" stroke-width="1.600"/><path d="M13 11h14M13 16h14M13 21h8" stroke="#8a7a60" stroke-width="2"/><circle cx="26" cy="25" r="5.500" fill="#e0362b"/><path d="M26 22v3.500M26 28v.1" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
@@ -503,24 +504,9 @@ export class Crew implements Page {
       speak(hi);
     });
   }
-  /** mais um caminhão para os motoristas */
+  /** usados e novos */
   private shop(): void {
-    const { s } = this.d;
-    const m = this.d.modal(
-      `<button class="oe-x" data-k="x" aria-label="${esc(t('ouro.close', 'Fechar'))}">${I.close}</button><h3>${esc(t('ouro.moreT', 'Mais um caminhão'))}</h3><div class="oe-cds">${MODELS.map((q) => `<div class="oe-cd tk">${truckPic(q.id, 78)}<b>${esc(q.name)}</b><small>${esc(t('ouro.haul', 'Frete +{n}%', { n: Math.round((haul({ m: q.id } as Owned) - 1) * 100) }))}</small><button class="oe-buy${spareCost(q.id) > s.money ? ' poor' : ''}" data-k="ok" data-v="${q.id}">${short(spareCost(q.id))}${COIN}</button></div>`).join('')}</div>`,
-      'oe-hr',
-    );
-    taps(m.el, (k, v, b) => {
-      if (k === 'x') return m.close();
-      if (!this.spend(spareCost(v), b)) return;
-      addTruck(s, v);
-      sfx.thunk();
-      m.close();
-      const txt = t('ouro.moreOk', 'Mais um caminhão na frota!');
-      this.d.say(txt);
-      speak(txt);
-      this.done();
-    });
+    openLoja(this.d, () => this.done());
   }
   private driver(w: Driver): void {
     const { s } = this.d;

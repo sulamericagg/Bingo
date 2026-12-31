@@ -139,6 +139,7 @@ export class Check {
       return false;
     }
     s.money -= n;
+    this.o.cost = (this.o.cost ?? 0) + n;
     audio.cash();
     sfx.fix();
     success();
