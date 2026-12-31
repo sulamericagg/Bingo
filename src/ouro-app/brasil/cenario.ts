@@ -16,9 +16,17 @@ export function peca(fn: (b: Mb) => void, nivel: 0 | 1 | 2 = 0): THREE.Mesh {
 }
 const PANO: Surf = [0.9, 0, 0.05, 0.08];
 export const cone = (b: Mb, x: number, z: number): void => {
-  b.use(S.rubber, 0x26282a).box(0.38, 0.05, 0.38, x, 0.025, z, 0.02);
-  b.use(S.plastic, 0xc4552a).lathe([[0.15, 0.05], [0.035, 0.72], [0, 0.73]], 'y', x, 0, z, b.lo ? 8 : 14);
-  b.use([0.4, 0, 0, 0], 0xdcd9cc).lathe([[0.112, 0.28], [0.082, 0.44]], 'y', x, 0, z, b.lo ? 8 : 14).lathe([[0.068, 0.53], [0.052, 0.61]], 'y', x, 0, z, b.lo ? 8 : 14);
+  const n = b.lo ? 36 : 22;
+  // o corpo é um só, de baixo a cima: as faixas são pedaços dele, nunca uma casca por fora
+  const r = (y: number): number => 0.145 - ((y - 0.06) / 0.65) * 0.112;
+  const pedaco = (a: number, c: number): number[][] => [[r(a), a], [r(c), c]];
+  b.use(S.rubber, 0x26282a).box(0.4, 0.04, 0.4, x, 0.02, z, 0.015);
+  b.use(S.plastic, 0xd2541f);
+  b.lathe([[0.172, 0.038], [0.168, 0.05], [r(0.06), 0.062], [r(0.27), 0.27]] as [number, number][], 'y', x, 0, z, n);
+  b.lathe(pedaco(0.43, 0.52) as [number, number][], 'y', x, 0, z, n);
+  b.lathe([[r(0.61), 0.61], [r(0.7), 0.7], [0.026, 0.712], [0.02, 0.712], [0.018, 0.68]] as [number, number][], 'y', x, 0, z, n);
+  b.use([0.4, 0, 0, 0], 0xe6e4da);
+  b.lathe(pedaco(0.27, 0.43) as [number, number][], 'y', x, 0, z, n).lathe(pedaco(0.52, 0.61) as [number, number][], 'y', x, 0, z, n);
 };
 export function cavalete(b: Mb, x: number, z: number, ry = 0): void {
   b.at(x, 0, z, () => {
@@ -31,15 +39,22 @@ export function cavalete(b: Mb, x: number, z: number, ry = 0): void {
 }
 /** roda agrícola com garras */
 function rodao(b: Mb, x: number, y: number, z: number, r: number, w: number): void {
-  b.use(S.rubber, 0x25272a).cyl(r, w, 'x', x, y, z, b.lo ? 44 : 30, 0.06);
-  b.use(S.paint, 0xb99a45).cyl(r * 0.56, w + 0.03, 'x', x, y, z, b.lo ? 36 : 24, 0.03);
-  b.fine(() => {
-    b.use(S.rubber, 0x25272a);
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * 6.283;
-      b.at(x, y + Math.sin(a) * (r + 0.02), z + Math.cos(a) * (r + 0.02), () => b.box(w * 0.95, 0.1, 0.07, 0, 0, 0, 0.01, 0, 0.35), -a + Math.PI / 2, 0, 0);
-    }
-  });
+  const n = b.lo ? 52 : 34, h = w / 2;
+  type P = [number, number][];
+  b.use(S.rubber, 0x25272a).lathe([[r * 0.57, -h + 0.02], [r * 0.62, -h], [r * 0.9, -h], [r, -h + 0.08], [r, h - 0.08], [r * 0.9, h], [r * 0.62, h], [r * 0.57, h - 0.02]] as P, 'x', x, y, z, n);
+  // aro fundo, com a beira virada, o disco lá dentro e o cubo com os parafusos; dos dois lados
+  const aro: P = [[r * 0.585, h - 0.02], [r * 0.57, h + 0.012], [r * 0.52, h + 0.004], [r * 0.48, h - 0.13], [r * 0.24, h - 0.1], [r * 0.2, h - 0.04], [0, h - 0.04]];
+  for (const g of [1, -1]) {
+    b.use([0.5, 0, 0.3, 0.3], 0xb48a2c).lathe(g > 0 ? aro : (aro.map(([a, c]) => [a, -c]).reverse() as P), 'x', x, y, z, n);
+    b.use(S.iron, 0x3a3c3e);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; b.cyl(0.02, 0.03, 'x', x + g * (h - 0.1), y + Math.sin(a) * r * 0.32, z + Math.cos(a) * r * 0.32, 8, 0.004); }
+  }
+  // garras em V
+  b.use(S.rubber, 0x25272a);
+  for (let i = 0; i < 20; i++) for (const g of [1, -1]) {
+    const a = ((i + (g > 0 ? 0 : 0.5)) / 20) * 6.283;
+    b.at(x + g * w * 0.23, y + Math.sin(a) * (r + 0.012), z + Math.cos(a) * (r + 0.012), () => b.box(w * 0.5, 0.075, 0.07, 0, 0, 0, 0.008, 0, g * 0.45), -a + Math.PI / 2, 0, 0);
+  }
 }
 /** colheitadeira trabalhando: plataforma larga na frente, tanque de grão em cima */
 export const colheitadeira = (cor: number) => (b: Mb): void => {
@@ -78,44 +93,100 @@ export const trator = (cor: number) => (b: Mb): void => {
   b.use([0.08, 0.7, 0, 0], 0x4c616b).box(1.15, 1.15, 1.25, 0, 2.05, -0.55, 0.06);
   b.use([0.4, 0, 0.12, 0.1], cor).box(1.35, 0.12, 1.5, 0, 2.7, -0.55, 0.05);
 };
-/** rolo compactador: tambor liso na frente, junta no meio, posto com operador e motor atrás */
+/** seção de capô: laterais retas, ombro redondo e teto quase plano */
+const ombro = (z: number, w: number, y0: number, y1: number, r: number, k = 7): P3[] => {
+  const p: P3[] = [[-w, y0, z], [w, y0, z]];
+  for (let i = 0; i <= k; i++) { const a = (i / k) * (Math.PI / 2); p.push([w - r + Math.cos(a) * r, y1 - r + Math.sin(a) * r, z]); }
+  p.push([0, y1 + 0.025, z]);
+  for (let i = k; i >= 0; i--) { const a = (i / k) * (Math.PI / 2); p.push([-w + r - Math.cos(a) * r, y1 - r + Math.sin(a) * r, z]); }
+  return p;
+};
+/** rolo compactador de um tambor: quadro da frente, articulação, posto aberto com operador e motor atrás */
 export function rolo(b: Mb): void {
-  const am: Surf = [0.42, 0, 0.12, 0.18], c = 0xd09a22, pt = 0x202326, n = b.lo ? 62 : 48;
-  // tambor de aço gasto, com a chapa da ponta para dentro e o cubo
-  b.use([0.3, 0.75, 0.1, 0.12], 0x8e9294).lathe([[0.6, -1], [0.7, -1], [0.72, -0.98], [0.72, 0.98], [0.7, 1], [0.6, 1]], 'x', 0, 0.72, 1.75, n);
+  const am: Surf = [0.46, 0, 0.3, 0.1], c = 0xc8921f, pt = 0x1d1f21, n = b.lo ? 72 : 56, q = b.lo ? 26 : 16, T = 1.75;
+  /* --- tambor: casca grossa, tampa funda com nervuras e o motor de vibração no meio --- */
+  b.use([0.36, 0.8, 0.16, 0.05], 0x74787a).lathe([[0.63, -1.02], [0.7, -1.05], [0.72, -1.03], [0.72, 1.03], [0.7, 1.05], [0.63, 1.02]], 'x', 0, 0.72, T, n);
   b.both(() => {
-    b.use(S.iron, 0x55595c).lathe([[0, 0.93], [0.2, 0.93], [0.61, 0.9]], 'x', 0, 0.72, 1.75, n);
-    b.use(S.steel, 0x3a3d40).cyl(0.17, 0.12, 'x', 0.98, 0.72, 1.75, b.lo ? 30 : 20, 0.02);
-    // garfo do tambor: braço dobrado e a travessa
-    b.use(am, c).box(0.12, 0.34, 2.0, 1.1, 0.9, 1.45, 0.05).box(0.1, 0.5, 0.42, 1.09, 0.72, 1.75, 0.06);
-    // pneu de trás, para-lama e degrau
-    rodao(b, 0.86, 0.76, -1.45, 0.76, 0.5);
-    b.use(am, c).box(0.56, 0.06, 1.05, 0.86, 1.6, -1.45, 0.025).box(0.56, 0.3, 0.06, 0.86, 1.46, -0.94, 0.02);
-    b.use(S.iron, pt).box(0.34, 0.04, 0.3, 0.95, 0.55, -0.3, 0.01).box(0.34, 0.04, 0.3, 0.95, 0.9, -0.3, 0.01).bar([1.1, 0.5, -0.3], [1.1, 1.2, -0.3], 0.022, 6);
-    // corrimão, farol e lanterna
-    b.tube([[0.86, 1.2, 0.42], [0.86, 1.95, 0.4], [0.86, 1.95, -0.25], [0.86, 1.6, -0.5]], 0.022, 7);
-    b.use(S.plastic, pt).cyl(0.085, 0.09, 'z', 0.62, 1.3, 2.47, b.lo ? 26 : 16, 0.012);
-    b.use([0.15, 0, 0, 0], 0xe9e6da).cyl(0.066, 0.02, 'z', 0.62, 1.3, 2.52, b.lo ? 26 : 16, 0.004);
-    b.use([0.3, 0, 0, 0], 0xa3271d).box(0.14, 0.09, 0.03, 0.62, 1.2, -2.72, 0.01);
+    b.use([0.6, 0.4, 0.3, 0.2], 0x3c3f41).lathe([[0.64, 1.03], [0.625, 0.9], [0.3, 0.84], [0.27, 0.96], [0.2, 0.98], [0, 0.98]], 'x', 0, 0.72, T, n);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; b.bar([0.87, 0.72 + Math.sin(a) * 0.29, T + Math.cos(a) * 0.29], [0.9, 0.72 + Math.sin(a) * 0.6, T + Math.cos(a) * 0.6], 0.028, 6); }
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; b.cyl(0.018, 0.03, 'x', 0.98, 0.72 + Math.sin(a) * 0.235, T + Math.cos(a) * 0.235, 8, 0.004); }
+    /* --- quadro da frente: longarina de chapa, mancal e coxins --- */
+    b.use(am, c).plate([[0.42, 0.72], [2.72, 0.72], [2.78, 0.78], [2.78, 1.08], [2.7, 1.14], [0.42, 1.14], [0.36, 1.08], [0.36, 0.78]], 0.09, 1.16, 0, 0, 0.02);
+    b.box(0.07, 0.56, 0.5, 1.1, 0.74, T, 0.04);
+    b.use(S.iron, 0x2a2c2e).cyl(0.19, 0.1, 'x', 1.2, 0.72, T, q + 8, 0.02).cyl(0.1, 0.16, 'x', 1.23, 0.72, T, q, 0.02);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; b.cyl(0.017, 0.03, 'x', 1.26, 0.72 + Math.sin(a) * 0.145, T + Math.cos(a) * 0.145, 8, 0.004); }
+    /* --- pneu, para-lama arqueado e escada --- */
+    rodao(b, 0.88, 0.78, -1.4, 0.78, 0.52);
+    b.use(am, c).surf((u, v) => { const a = 0.28 + u * 2.5; return [0.6 + v * 0.6, 0.78 + Math.sin(a) * 0.93, -1.4 + Math.cos(a) * 0.93]; }, b.lo ? 18 : 12, 1, { two: 0.03 });
+    b.use(S.iron, pt).box(0.36, 0.035, 0.32, 1.0, 0.5, -0.22, 0.008).box(0.36, 0.035, 0.32, 1.0, 0.82, -0.22, 0.008);
+    b.bar([1.16, 0.46, -0.06], [1.02, 1.18, -0.06], 0.02, 8).bar([1.16, 0.46, -0.38], [1.02, 1.18, -0.38], 0.02, 8);
+    b.use([0.5, 0, 0.35, 0.05], 0xc8921f).tube([[0.98, 1.2, 0.46], [0.98, 1.72, 0.46], [0.97, 1.84, 0.38], [0.97, 1.86, 0.1], [0.97, 1.74, 0], [0.97, 1.2, 0]], 0.021, 10);
+    /* --- cilindros da direção e mangueiras até o tambor --- */
+    b.use(S.iron, 0x2a2c2e).bar([0.42, 0.8, -0.25], [0.5, 0.84, 0.16], 0.05, 12);
+    b.use(S.chrome, 0xb9bdc0).bar([0.5, 0.84, 0.16], [0.55, 0.87, 0.42], 0.026, 12);
+    b.use(S.rubber, 0x141516).tube([[0.22, 1.05, -0.3], [0.3, 1.2, 0.05], [0.42, 1.16, 0.36], [0.72, 1.18, 0.55]], 0.02, 8).tube([[0.14, 1.05, -0.3], [0.2, 1.26, 0.05], [0.34, 1.2, 0.4], [0.62, 1.18, 0.58]], 0.02, 8);
+    /* --- faróis com grade, na ponta do quadro e na capota --- */
+    for (const [x, y, z] of [[0.82, 1.29, 2.66], [0.66, 2.86, 0.62]] as P3[]) {
+      b.use(S.plastic, pt).cyl(0.09, 0.1, 'z', x, y, z, q, 0.018).box(0.03, 0.12, 0.04, x, y - 0.12, z, 0.006);
+      b.use([0.12, 0, 0, 0], 0xe9e6da).cyl(0.072, 0.02, 'z', x, y, z + 0.052, q, 0.006);
+      b.use(S.iron, pt).bar([x - 0.075, y, z + 0.075], [x + 0.075, y, z + 0.075], 0.006, 6).bar([x, y - 0.075, z + 0.075], [x, y + 0.075, z + 0.075], 0.006, 6);
+    }
+    /* --- traseira: lanterna redonda, olho de gato e para-choque --- */
+    b.use([0.3, 0, 0, 0], 0x9c2219).cyl(0.055, 0.03, 'z', 0.52, 0.98, -2.86, q, 0.01);
+    b.use([0.3, 0, 0, 0], 0xc8701a).cyl(0.045, 0.03, 'z', 0.38, 0.98, -2.86, q, 0.01);
+    /* --- colunas de tubo quadrado, com sapata --- */
+    b.use(S.iron, pt).box(0.075, 1.72, 0.075, 0.76, 2.04, 0.44, 0.014).box(0.075, 1.4, 0.075, 0.76, 2.2, -1.02, 0.014);
+    b.box(0.16, 0.03, 0.16, 0.76, 1.2, 0.44, 0.006).box(0.16, 0.03, 0.16, 0.74, 1.52, -1.02, 0.006);
+    b.bar([0.76, 2.55, 0.42], [0.76, 2.84, 0.16], 0.02, 8).bar([0.76, 2.55, -1], [0.76, 2.84, -0.74], 0.02, 8);
+    /* --- espelho --- */
+    b.tube([[0.78, 2.45, 0.46], [1.02, 2.5, 0.56], [1.06, 2.42, 0.58]], 0.012, 8).box(0.16, 0.24, 0.03, 1.06, 2.28, 0.58, 0.02);
+    b.use([0.08, 0.6, 0, 0], 0x6f7f88).box(0.135, 0.21, 0.006, 1.06, 2.28, 0.562, 0.004);
   });
-  b.use(am, c).box(2.32, 0.34, 0.18, 0, 0.92, 2.5, 0.05).box(2.32, 0.4, 0.3, 0, 0.92, 0.55, 0.05);
-  b.use(S.iron, pt).box(1.96, 0.1, 0.05, 0, 0.98, 2.42, 0.01).cyl(0.16, 0.62, 'y', 0, 0.86, 0.3, b.lo ? 30 : 18, 0.02);
-  // chassi, capô com quina chanfrada e grade do radiador
-  b.use(S.iron, 0x2b2e31).box(1.2, 0.42, 2.9, 0, 0.78, -1.15, 0.05);
-  b.use(am, c).loft([quadro(-2.68, 0.6, 0.85, 1.55), quadro(-2.5, 0.68, 0.8, 1.72), quadro(-1.2, 0.7, 0.8, 1.78), quadro(-1.02, 0.68, 0.8, 1.74)]);
-  b.use(S.iron, 0x17191b).box(0.96, 0.5, 0.03, 0, 1.24, -2.68, 0.01);
-  b.both(() => { for (let i = 0; i < 5; i++) b.box(0.02, 0.035, 0.75, 0.685, 1.12 + i * 0.085, -1.85, 0.004); });
-  b.use(S.steel, 0x4b4e50).tube([[0.36, 1.7, -1.5], [0.36, 2.2, -1.5], [0.36, 2.3, -1.62]], 0.045, 10);
-  // piso, banco, coluna e volante
-  b.use(S.iron, 0x33373a).box(1.7, 0.06, 1.6, 0, 1.17, -0.25, 0.01);
-  b.use([0.75, 0, 0, 0.05], 0x1b1c1e).box(0.52, 0.13, 0.5, 0, 1.6, -0.62, 0.05).box(0.5, 0.52, 0.12, 0, 1.9, -0.9, 0.05, -0.12).box(0.3, 0.4, 0.3, 0, 1.36, -0.62, 0.03);
-  b.use(S.plastic, pt).box(0.62, 0.5, 0.22, 0, 1.44, 0.36, 0.05).bar([0, 1.6, 0.3], [0, 1.95, 0.06], 0.035, 8);
-  b.at(0, 1.97, 0.05, () => b.lathe([[0.185, 0], [0.2, 0.014], [0.215, 0], [0.2, -0.014], [0.185, 0]], 'y', 0, 0, 0, b.lo ? 40 : 26), 0.6, 0, 0);
-  // capota de quatro colunas com calha e giroflex
-  b.use(S.iron, pt);
-  b.both(() => b.bar([0.78, 1.2, 0.42], [0.74, 2.95, 0.34], 0.036, 8).bar([0.72, 1.7, -1.05], [0.74, 2.95, -0.98], 0.036, 8));
-  b.use(am, c).box(1.72, 0.07, 1.72, 0, 2.98, -0.3, 0.03).box(1.5, 0.05, 1.5, 0, 3.03, -0.3, 0.025);
-  b.use([0.2, 0, 0, 0], 0xe08a1c).cyl(0.07, 0.13, 'y', 0.5, 3.12, -0.8, b.lo ? 26 : 16, 0.02);
+  // travessas, raspador e coxim do quadro
+  b.use(am, c).box(2.4, 0.42, 0.1, 0, 0.93, 2.74, 0.03).box(2.4, 0.42, 0.12, 0, 0.93, 0.44, 0.03).box(0.62, 0.5, 0.34, 0, 0.92, 0.26, 0.05);
+  b.use(S.iron, 0x2a2c2e).box(2.02, 0.09, 0.03, 0, 0.98, 2.47, 0.006, 0.35).box(2.02, 0.09, 0.03, 0, 0.98, 1.03, 0.006, -0.35);
+  for (const x of [-0.7, 0, 0.7]) b.box(0.05, 0.05, 0.24, x, 1.03, 2.6, 0.01).box(0.05, 0.05, 0.5, x, 1.03, 0.76, 0.01);
+  // faixa zebrada na frente
+  for (let i = 0; i < 12; i++) b.use([0.4, 0, 0.2, 0.1], i % 2 ? 0xd8d5ca : 0xa8291d).box(0.19, 0.13, 0.008, -1.045 + i * 0.19, 0.93, 2.794, 0);
+  /* --- articulação e chassi --- */
+  b.use(S.iron, 0x26282a).cyl(0.13, 0.72, 'y', 0, 0.86, 0.02, q, 0.03).box(0.44, 0.1, 0.5, 0, 1.12, -0.08, 0.02).box(0.44, 0.1, 0.5, 0, 0.6, -0.08, 0.02);
+  b.box(1.1, 0.4, 2.5, 0, 0.78, -1.5, 0.06).cyl(0.15, 1.2, 'x', 0, 0.78, -1.4, q, 0.03);
+  /* --- motor: capô de ombro redondo que desce para trás --- */
+  b.use(am, c).loft([ombro(-2.76, 0.6, 0.86, 1.46, 0.13), ombro(-2.68, 0.64, 0.84, 1.52, 0.16), ombro(-2.1, 0.67, 0.84, 1.64, 0.17), ombro(-1.1, 0.68, 0.84, 1.7, 0.17), ombro(-1.02, 0.67, 0.84, 1.68, 0.15)]);
+  b.both(() => {
+    // porta lateral com fresta, trinco e venezianas
+    b.use(S.iron, 0x0f1011).box(0.006, 0.52, 0.01, 0.682, 1.18, -1.32, 0).box(0.006, 0.52, 0.01, 0.672, 1.16, -2.4, 0).box(0.006, 0.01, 1.08, 0.68, 0.92, -1.86, 0);
+    for (let i = 0; i < 7; i++) b.use(S.iron, 0x141516).box(0.03, 0.028, 0.62, 0.676, 1.06 + i * 0.056, -1.72, 0.005, 0, 0, 0.5);
+    b.use(S.chrome, 0x9a9ea1).box(0.02, 0.03, 0.12, 0.69, 1.2, -2.26, 0.006);
+  });
+  // grade de trás: moldura e aletas; contrapeso com faixa refletiva
+  b.use(S.iron, 0x0f1011).box(0.92, 0.42, 0.03, 0, 1.2, -2.765, 0.02);
+  for (let i = 0; i < 9; i++) b.use(S.iron, 0x2b2d2f).box(0.88, 0.016, 0.03, 0, 1.03 + i * 0.043, -2.785, 0.004, 0.5);
+  b.use(S.iron, 0x26282a).box(1.36, 0.34, 0.3, 0, 0.78, -2.72, 0.07);
+  for (let i = 0; i < 8; i++) b.use(i % 2 ? S.refl : [0.4, 0, 0.1, 0.1], i % 2 ? 0xd8d5ca : 0xa8291d).box(0.15, 0.07, 0.006, -0.525 + i * 0.15, 0.72, -2.873, 0);
+  // escapamento com protetor, tampa da chuva; bocal do diesel
+  b.use([0.7, 0.4, 0.5, 0.1], 0x453c36).cyl(0.05, 0.62, 'y', 0.42, 1.98, -1.45, q, 0.008);
+  b.use(S.steel, 0x6b6e70).cyl(0.075, 0.34, 'y', 0.42, 1.88, -1.45, q, 0.01);
+  b.use(S.iron, pt).at(0.42, 2.3, -1.49, () => b.box(0.11, 0.008, 0.11, 0, 0.02, 0.04, 0.003), -0.6, 0, 0).cyl(0.06, 0.05, 'y', -0.4, 1.7, -2, q, 0.012);
+  /* --- posto: piso xadrez, painel, volante, alavancas, banco de mola com braço --- */
+  b.use(S.iron, 0x2f3234).box(2.0, 0.05, 1.5, 0, 1.17, -0.28, 0.012);
+  for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) b.use(S.worn, 0x55585a).box(0.09, 0.006, 0.02, -0.8 + i * 0.2, 1.198, 0.02 + k * 0.13, 0, 0, (i + k) % 2 ? 0.8 : -0.8);
+  b.use(S.plastic, pt).loft([[[-0.3, 1.19, 0.2], [0.3, 1.19, 0.2], [0.3, 1.19, 0.44], [-0.3, 1.19, 0.44]], [[-0.24, 1.62, 0.16], [0.24, 1.62, 0.16], [0.24, 1.7, 0.4], [-0.24, 1.7, 0.4]]]);
+  for (const x of [-0.12, 0.02, 0.14]) b.use([0.15, 0, 0, 0], 0xd9d6cc).at(x, 1.672, 0.27, () => b.cyl(0.036, 0.012, 'y', 0, 0, 0, q, 0.003), -0.32, 0, 0);
+  b.use(S.plastic, pt).bar([0, 1.6, 0.24], [0, 1.94, 0.06], 0.03, 12);
+  b.at(0, 1.96, 0.05, () => {
+    b.lathe([[0.18, 0], [0.186, 0.012], [0.2, 0.017], [0.214, 0.012], [0.22, 0], [0.214, -0.012], [0.2, -0.017], [0.186, -0.012], [0.18, 0]], 'y', 0, 0, 0, b.lo ? 44 : 30).cyl(0.045, 0.03, 'y', 0, 0, 0, q, 0.01);
+    for (let i = 0; i < 3; i++) b.bar([0, 0, 0], [Math.sin(i * 2.094) * 0.19, 0, Math.cos(i * 2.094) * 0.19], 0.012, 6);
+  }, 0.6, 0, 0);
+  b.use(S.rubber, 0x141516).cyl(0.15, 0.24, 'y', 0, 1.34, -0.62, q, 0.03);
+  b.use([0.72, 0, 0.1, 0.02], 0x1a1b1d).box(0.5, 0.12, 0.5, 0, 1.6, -0.6, 0.055).box(0.48, 0.5, 0.12, 0, 1.92, -0.88, 0.055, -0.14);
+  b.both(() => b.box(0.07, 0.05, 0.34, 0.31, 1.8, -0.66, 0.022).box(0.03, 0.22, 0.03, 0.31, 1.68, -0.8, 0.008));
+  b.use(S.iron, pt).box(0.14, 0.42, 0.34, -0.48, 1.4, -0.4, 0.03);
+  for (const [x, z] of [[-0.46, -0.32], [-0.51, -0.42]]) b.use(S.chrome, 0x9a9ea1).bar([x, 1.6, z], [x, 1.8, z + 0.05], 0.01, 8).use([0.35, 0, 0, 0], 0x9c2219).ball(0.026, x, 1.82, z + 0.055, 12);
+  /* --- capota: chapa abaulada com beirada e reforços por baixo --- */
+  b.use(am, c).surf((u, v) => { const x = (u - 0.5) * 2, z = (v - 0.5) * 2, e = Math.max(Math.abs(x), Math.abs(z)); return [x * 0.92, 2.94 + 0.07 * (1 - x * x) * (1 - z * z * 0.6) - (e > 0.97 ? 0.07 : 0), -0.29 + z * 0.96]; }, 34, 34, { two: 0.02 });
+  b.use(S.iron, pt).box(1.6, 0.05, 0.06, 0, 2.9, 0.44, 0.01).box(1.6, 0.05, 0.06, 0, 2.9, -1.02, 0.01).box(0.05, 0.05, 1.5, 0.76, 2.9, -0.29, 0.01).box(0.05, 0.05, 1.5, -0.76, 2.9, -0.29, 0.01);
+  b.cyl(0.075, 0.03, 'y', 0.5, 3.0, -0.85, q, 0.006).use([0.15, 0, 0, 0], 0xd9781a).lathe([[0.062, 0], [0.06, 0.09], [0.045, 0.125], [0, 0.135]], 'y', 0.5, 3.01, -0.85, q);
   // quem opera: gente de verdade, sentada, com as mãos no volante
   b.at(0, 0.73, -0.62, () => pessoa(b, { camisa: 0x33507a, calca: 0x3a4152, pele: 0xa8734f, chapeu: 'capacete', colete: true, sentado: true, maoE: [0.17, 1.24, 0.6], maoD: [-0.17, 1.24, 0.6] }));
 }

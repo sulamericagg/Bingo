@@ -233,7 +233,11 @@ export class Acampa {
     this.fantasma.visible = false;
     fora(this.amostra);
     const a = (this.amostra = faz()), v = vaoBanco(2.5);
-    this.chao(CAIXA.x + 0.42, v.z - 0.1, a.position);
+    // arma onde não tem ninguém: nunca nas pernas de quem escolhe
+    for (const z of [-0.1, -1, 0.9]) {
+      this.chao(CAIXA.x + 0.42, v.z + z, a.position);
+      if (longeDe(this.pe.pos, a.position) > 0.8) break;
+    }
     a.rotation.y = giroDe(a.position, this.pe.pos);
     (a.userData.abre as (k: number) => void)(1);
     this.amostraT = 5;

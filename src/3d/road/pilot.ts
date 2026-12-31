@@ -83,7 +83,14 @@ export class Pilot {
     if (go && me.v < -0.3 && gap > 24 && body.s > this.from) this.re = Math.max(me.v * 1.15, this.re - 1.6 * h);
     else this.re = Math.min(0, this.re + 3 * h);
     if (this.re < 0) this.v = this.re;
+    const antes = body.s;
     body.s += this.v * h;
+    // nunca entra em quem está na frente dele, nem com o caminhão colado atrás
+    if (this.v > 0)
+      for (const c of cars) {
+        const fim = c.s - c.len / 2 - HL - 0.9;
+        if (c.s > antes && body.s > fim && Math.abs(-c.way * LANE_W + c.off - body.lat) < 1.9) (body.s = Math.max(antes, fim)), (this.v = Math.min(this.v, Math.max(0, c.v * c.way)));
+      }
     const q = this.passa * this.passa * (3 - 2 * this.passa);
     const l = this.side(body.s) + LANE_W * 2 * q;
     this.lean = Math.abs(this.v) > 0.2 ? (l - body.lat) / (this.v * h) : 0;

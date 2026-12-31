@@ -1649,6 +1649,8 @@ export class Drive {
     this.where();
     this.escort?.reset(this.bodies[1]);
     this.pilot?.reset(this.rig.s);
+    // a escolta nasce longe do caminhão: abre lugar para ela também, senão aparece dentro de outro carro
+    for (const c of [this.escort, this.pilot]) if (c) this.traffic.clear(c.body.s - 14, c.body.s + 14);
     this.feel.snap();
     this.pose(1, true);
   }

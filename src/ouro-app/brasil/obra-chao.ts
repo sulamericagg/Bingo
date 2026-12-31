@@ -116,26 +116,72 @@ function quebrado(): THREE.CanvasTexture {
     }
   });
 }
+/** massa nova: beirada irregular, emulsão escorrida para fora e brita solta */
+const M0 = 0.2, M1 = 5.6;
 function massa(): THREE.CanvasTexture {
-  const t = tela(512, 512, (x, r) => {
+  const W = 2048, H = 512, my = H / (M1 - M0);
+  return tela(W, H, (x, r) => {
+    // beirada em três tamanhos de tremor: onda da máquina, dente da massa e grão
+    const onda = (n: number, amp: number[]): number[] => {
+      const o = new Array<number>(n + 1).fill(0);
+      amp.forEach((a, k) => {
+        const q = [48, 11, 3][k], v = Array.from({ length: Math.ceil(n / q) + 2 }, () => (r() - 0.5) * 2 * a);
+        for (let i = 0; i <= n; i++) { const u = i / q, c = Math.floor(u), f = u - c, e = f * f * (3 - 2 * f); o[i] += v[c] * (1 - e) + v[c + 1] * e; }
+      });
+      return o;
+    };
+    const N = 480, K = 120, a = onda(N, [5, 4, 2.6]), b = onda(N, [6, 4, 2.6]), c = onda(K, [9, 6, 3]), d = onda(K, [16, 9, 4]);
+    const y0 = (0.44 - M0) * my, y1 = (5.33 - M0) * my, x0 = 26, x1 = W - 34;
+    const forma = (fora: number): Path2D => {
+      const p = new Path2D();
+      for (let i = 0; i <= N; i++) p.lineTo(x0 - fora + ((x1 - x0 + 2 * fora) * i) / N, y0 - fora + a[i] * (1 + fora * 0.06));
+      for (let i = 0; i <= K; i++) p.lineTo(x1 + fora + d[i], y0 + ((y1 - y0) * i) / K);
+      for (let i = N; i >= 0; i--) p.lineTo(x0 - fora + ((x1 - x0 + 2 * fora) * i) / N, y1 + fora + b[i] * (1 + fora * 0.06));
+      for (let i = K; i >= 0; i--) p.lineTo(x0 - fora + c[i], y0 + ((y1 - y0) * i) / K);
+      p.closePath();
+      return p;
+    };
+    // emulsão que passou da beira
+    for (const [q, al] of [[13, 0.16], [8, 0.24], [4, 0.36]]) (x.fillStyle = `rgba(24,22,22,${al})`), x.fill(forma(q));
+    const F = forma(0);
+    x.save();
+    x.clip(F);
     x.fillStyle = '#3b3b3e';
-    x.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 15000; i++) {
-      const g = 38 + r() * 66, k = 0.8 + r() * 2.2;
+    x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 46000; i++) {
+      const g = 38 + r() * 66, k = 0.8 + r() * 1.7;
       x.fillStyle = `rgba(${g | 0},${g | 0},${(g * 1.04) | 0},.8)`;
-      x.fillRect(r() * 512, r() * 512, k, k * 0.8);
+      x.fillRect(r() * W, r() * H, k, k * 0.9);
+    }
+    // passadas do rolo: bandas largas quase da mesma cor
+    for (let i = 0; i < 6; i++) (x.fillStyle = `rgba(${i % 2 ? '96,96,100' : '14,14,16'},.09)`), x.fillRect(0, y0 + ((y1 - y0) * i) / 6 + r() * 14, W, 40 + r() * 40);
+    // quina da massa: some em sombra na beira
+    x.strokeStyle = 'rgba(10,10,11,.55)';
+    x.lineWidth = 9;
+    x.stroke(F);
+    x.restore();
+    x.strokeStyle = 'rgba(120,118,114,.35)';
+    x.lineWidth = 1.2;
+    x.stroke(F);
+    // brita que rolou para fora
+    for (let i = 0; i < 1500; i++) {
+      const lado = r(), t = r(), e = r() ** 2.4 * 24, k = 0.9 + r() ** 2 * 2.4, g = 26 + r() * 62;
+      const n = Math.round(t * N), m = Math.round(t * K);
+      const [u, v] = lado < 0.42 ? [x0 + (x1 - x0) * t, y0 + a[n] - e] : lado < 0.8 ? [x0 + (x1 - x0) * t, y1 + b[n] + e] : lado < 0.9 ? [x0 + c[m] - e, y0 + (y1 - y0) * t] : [x1 + d[m] + e, y0 + (y1 - y0) * t];
+      x.fillStyle = `rgb(${g | 0},${g | 0},${g | 0})`;
+      x.beginPath();
+      x.ellipse(u, v, k, k * 0.8, r() * 3, 0, 7);
+      x.fill();
     }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
 }
 /** faixa deitada na pista de s0 a s1 */
-function faixa(at: At, org: THREE.Vector3, s0: number, s1: number, map: THREE.Texture, rep: number, dy: number): THREE.Mesh {
-  const n = Math.ceil((s1 - s0) / 2), cs = [L0, 1.8, 3, 4.2, L1], P: number[] = [], U: number[] = [], I: number[] = [];
+function faixa(at: At, org: THREE.Vector3, s0: number, s1: number, map: THREE.Texture, cs: number[], alto: (lat: number) => number): THREE.Mesh {
+  const n = Math.ceil((s1 - s0) / 2), e0 = cs[0], e1 = cs[cs.length - 1], P: number[] = [], U: number[] = [], I: number[] = [];
   for (let i = 0; i <= n; i++) cs.forEach((l, c) => {
     const [x, y, z] = at(s0 + ((s1 - s0) * i) / n, l);
-    P.push(x - org.x, y + dy - org.y, z - org.z);
-    U.push(rep ? ((s1 - s0) * i) / n / rep : i / n, rep ? l / rep : (l - L0) / (L1 - L0));
+    P.push(x - org.x, y + alto(l) - org.y, z - org.z);
+    U.push(i / n, (l - e0) / (e1 - e0));
     const v = i * cs.length + c;
     if (i < n && c < cs.length - 1) I.push(v, v + cs.length, v + 1, v + 1, v + cs.length, v + cs.length + 1);
   });
@@ -144,7 +190,7 @@ function faixa(at: At, org: THREE.Vector3, s0: number, s1: number, map: THREE.Te
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   g.setIndex(I);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, transparent: !rep, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   m.userData.own = true;
   m.receiveShadow = true;
   m.renderOrder = 1;
@@ -154,7 +200,7 @@ function faixa(at: At, org: THREE.Vector3, s0: number, s1: number, map: THREE.Te
 export function chaoDaObra(at: At, s: number, n0: number, n1: number, grupo: THREE.Object3D): () => void {
   const [x, y, z] = at(s, 0), org = new THREE.Vector3(x, y, z), g = new THREE.Group();
   g.position.set(x - grupo.position.x, y - grupo.position.y, z - grupo.position.z);
-  const l = [faixa(at, org, s, s + COMP, (velho ??= quebrado()), 0, 0.02), faixa(at, org, n0, n1, (novo ??= massa()), 2.4, 0.024)];
+  const l = [faixa(at, org, s, s + COMP, (velho ??= quebrado()), [L0, 1.8, 3, 4.2, L1], () => 0.02), faixa(at, org, n0, n1, (novo ??= massa()), [M0, 0.4, 0.5, 1.8, 3, 4.2, 5.27, 5.37, M1], (q) => (q > 0.45 && q < 5.3 ? 0.055 : 0.014))];
   g.add(...l);
   grupo.add(g);
   return () => l.forEach((m) => (m.geometry.dispose(), (m.material as THREE.Material).dispose()));

@@ -143,7 +143,7 @@ export function skyEnv(): THREE.Texture {
 
 const VERT_PARS = /* glsl */ `
 attribute vec4 aM;
-// sujeira do veículo inteiro (suja.ts): barro, poeira, até onde o barro sobe (m), 1 = roda. Quem não tem o atributo lê 0
+// sujeira do veículo inteiro (suja.ts): barro, poeira, até onde o barro sobe (m), 1 = roda, 2 = piche (quem trabalha com asfalto). Quem não tem o atributo lê 0
 attribute vec4 aSujo;
 varying vec3 vGS;
 varying vec4 vGM;
@@ -203,14 +203,18 @@ const SURF = (low: boolean) => /* glsl */ `
   gbMe = mix(gbMe, 0.6, w);
   // poeira de estrada: véu desigual, mais grosso embaixo
   float po = vGS.y * (0.3 + 0.75 * dB.r) * (0.7 + 0.5 * dA.b);
-  col = mix(col, uMud * 1.12, clamp(po, 0.0, 0.82));
+  float pic = step(1.5, vGS.z);
+  vec3 lama = mix(uMud, vec3(0.021, 0.02, 0.019), pic);
+  col = mix(col, mix(uMud * 1.12, vec3(0.2, 0.196, 0.19), pic), clamp(po, 0.0, 0.82));
   gbR = mix(gbR, 0.9, clamp(po * 1.5, 0.0, 1.0));
   gbMe *= 1.0 - clamp(po, 0.0, 1.0) * 0.8;
   // barro seco: borda irregular, tira o brilho
   float m = smoothstep(0.42, 0.78, vGM.w * 1.12 + (dB.r - 0.5) * 0.75 + (dA.r - 0.5) * 0.45) * min(1.0, vGM.w * 5.0);
   m = max(m, smoothstep(0.34, 0.66, vGS.x * 1.1 + (dB.r - 0.5) * 0.85 + (dA.r - 0.5) * 0.6) * min(1.0, vGS.x * 5.0));
-  col = mix(col, uMud * (0.72 + 0.6 * dA.b), m * 0.88);
-  gbR = mix(clamp(gbR + (dA.b - 0.5) * 0.16 * (1.0 - soil), 0.05, 1.0), 0.95, m);
+  // piche: além da crosta de baixo, respingo preto miúdo por toda a peça, brilhando um pouco
+  m = max(m, pic * smoothstep(0.66, 0.74, dA.b * 0.55 + dA.g * 0.5 + vGS.x * 0.12) * 0.9);
+  col = mix(col, lama * (0.72 + 0.6 * dA.b), m * mix(0.88, 0.95, pic));
+  gbR = mix(clamp(gbR + (dA.b - 0.5) * 0.16 * (1.0 - soil), 0.05, 1.0), mix(0.95, 0.42, pic), m);
   gbMe *= 1.0 - m;
   gbH = dA.r * 0.6 + dA.b * 0.5;
   gbH *= 0.012 * (soil + m * 0.35) + 0.0012 * gbMe;
@@ -244,7 +248,7 @@ const IBL = /* glsl */ `
 `;
 
 function patchVert(sh: { vertexShader: string }): void {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvGM = aM; vGP = position; vGN = normal; vGS = vec3(aSujo.x * mix(1.0 - smoothstep(aSujo.z * 0.35, aSujo.z, position.y), 0.8, aSujo.w), aSujo.y * mix(1.0 - 0.55 * smoothstep(0.8, 3.2, position.y), 1.0, aSujo.w), aSujo.w);');
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvGM = aM; vGP = position; vGN = normal; float deRoda = aSujo.w > 0.5 && aSujo.w < 1.5 ? 1.0 : 0.0; vGS = vec3(aSujo.x * mix(1.0 - smoothstep(aSujo.z * 0.35, aSujo.z, position.y), 0.8, deRoda), aSujo.y * mix(1.0 - 0.55 * smoothstep(0.8, 3.2, position.y), 1.0, deRoda), aSujo.w);');
 }
 const MUD = new THREE.Color(0x80604a);
 

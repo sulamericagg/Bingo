@@ -266,7 +266,10 @@ export class Acontece {
   private junta(a: Ativo, tudo: Peca[], sombra = true): THREE.Mesh | null {
     const cs = tudo.filter((q) => q.cone);
     if (cs.length) {
-      const c = new Cones(geom((b) => cone(b, 0, 0), this.lod), solidMat(), cs, (s, lat) => this.at(s, lat), a.grp, (k) => (k > 0.5 ? sfx.thud() : sfx.bump()));
+      const gc = geom((b) => cone(b, 0, 0), this.lod);
+      // cone de obra: cada um com a sua sujeira, uns quase pretos embaixo
+      gc.setAttribute('aSujo', new THREE.InstancedBufferAttribute(new Float32Array(cs.flatMap((_, i) => [0.45 + ((i * 37) % 10) * 0.05, 0.14 + ((i * 53) % 10) * 0.045, 0.18 + ((i * 71) % 10) * 0.03, 2])), 4));
+      const c = new Cones(gc, solidMat(), cs, (s, lat) => this.at(s, lat), a.grp, (k) => (k > 0.5 ? sfx.thud() : sfx.bump()));
       a.grp.add(c.malha);
       (a.soltos ??= []).push((dt, eu) => c.passo(dt, eu));
     }
@@ -312,8 +315,10 @@ export class Acontece {
       this.leva(a, n < 0 ? em : corre[n], q.s, q.lat + e.off, n < 0 ? ry : (Math.sign(e.v) * Math.PI) / 2);
     });
   }
-  private peca(a: Ativo, f: (b: Mb) => void): THREE.Mesh {
+  /** `sujo`: barro, poeira e até onde sobe (m) e 2 = piche, como nos veículos (suja.ts) */
+  private peca(a: Ativo, f: (b: Mb) => void, sujo?: [number, number, number, number]): THREE.Mesh {
     const m = new THREE.Mesh(geom(f, this.lod), solidMat());
+    if (sujo) m.geometry.setAttribute('aSujo', new THREE.InstancedBufferAttribute(new Float32Array(sujo), 4));
     m.userData.own = true;
     m.castShadow = this.lod === 0;
     a.grp.add(m);
@@ -552,7 +557,7 @@ export class Acontece {
       emPe(s - 7, 6.4, -1.6, peao({ corChapeu: 0xd8d5ca })),
     ]);
     yield;
-    const r = this.peca(a, rolo);
+    const r = this.peca(a, rolo, [0.8, 0.34, 1.05, 2]);
     this.caixa(a, () => [s + z, 3.1], 0, 2.2, 4.6, 2.4);
     let z = -10;
     let vai = 1;
@@ -566,6 +571,8 @@ export class Acontece {
     const eles = { s: s + 58, way: -1 as const };
     const nos = { s: s - 58, way: 1 as const };
     const des = { a: s - 60, b: s + 74, way: -1 as const, off: -3.8 };
+    // quem já estava no trecho sai antes: o desvio põe as duas mãos na mesma faixa
+    T()?.clear(s - 64, s + 80);
     T()?.desvio.push(des);
     const poe = (q: { s: number; way: 1 | -1 }, on: boolean) => {
       const L = T()?.segura;
