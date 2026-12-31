@@ -38,6 +38,8 @@ export interface Slot {
   corpo?: Corpo;
   /** louça e banquinhos da caixa-cozinha da carreta (posto/acampaE.ts); save antigo não tem */
   caixa?: Estoque;
+  /** extrato do banco no telefone: `m` é o saldo já lançado; save antigo não tem */
+  ext?: { m: number; l: { v: number; n: string; h: string }[] };
   /** multas a pagar (care.ts) */
   fines: Fine[];
   v: 2;

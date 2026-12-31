@@ -32,19 +32,20 @@ export function prepara(...nomes: string[]): void {
   if (viva()) for (const n of nomes) for (const u of L[n] ?? []) pega(u);
 }
 let ultimo = '';
-export function toca(nome: string, vol = 1, rate = 0): void {
+export function toca(nome: string, vol = 1, rate = 0): (() => void) | undefined {
   const c = viva();
   let l = L[nome];
-  if (!c || !l) return;
+  if (!c || !l) return undefined;
   if (l.length > 2) l = l.filter((u) => u !== ultimo);
   const b = pega((ultimo = l[Math.floor(Math.random() * l.length)]));
-  if (!b) return;
+  if (!b) return undefined;
   const s = c.createBufferSource(), g = c.createGain();
   s.buffer = b;
   s.playbackRate.value = rate || (nome.startsWith('seta') ? 1 : 0.93 + Math.random() * 0.14);
   g.gain.value = vol;
   s.connect(g).connect(engine.sfxIn);
   s.start();
+  return () => s.stop();
 }
 interface Laco {
   g: GainNode;

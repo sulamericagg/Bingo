@@ -72,3 +72,16 @@ Resumo de tudo que foi pedido na mensagem longa. Riscar só o que foi visto func
 
 ## Referência de materiais (31/12, imagem do dono)
 Meta visual, seis famílias: asfalto e estrada (molhado com reflexo), metal e carroceria (risco, ferrugem na emenda), pneu (sulco, talão, barro seco), interior (tecido e plástico com grão), sujeira e lama (respingo de baixo para cima), chuva (gota no vidro e pista espelhada). A imagem é um anúncio: não traz as texturas. Fazer com material livre (CC0) ou próprio, sem marca de caminhão ou pneu, leve para o A32.
+Nome da rede no telefone: TruckGran (letra e caminhão do dono; sem a moldura de câmera nem o degradê do Instagram).
+
+## Pedidos de 31/12 (telefone, segunda leva)
+- [x] Prosa: foto de gente, busca, filtros, grupo, horário verde, barra embaixo, histórico de ligações.
+- [x] TruckGran: perfil com bio pronta (sem texto livre), seguidores, seguindo, amigos, seguir de volta.
+- [x] Banco: saldo, extrato, Pix para quem segue (dinheiro do jogo; por enquanto só para o elenco).
+- [x] Tela inicial: segurar para arrumar, estilos de ícone, ajustes.
+- [x] Ligação que chega: toque, aceitar, recusar, microfone, viva-voz.
+- [ ] Foto de perfil super personalizável (fundo, óculos, boné, cores...) para ninguém ficar igual.
+- [ ] Telefone a pé (pátio e posto), QR Code do Pix: vira o aparelho para a pessoa, ela aponta a câmera, digita o valor e pronto. Entre jogadores de verdade precisa passar pelo servidor.
+- [x] Sinal por trecho: barras mudam, mensagem espera, ligação chia e cai, Pix não sai; PX segue funcionando.
+- [x] Teclado de discar com "número não existe"; bot não atende, recusa, caixa postal ou ocupado; chamada a cobrar do colega.
+- Sons fone-toque, fone-cobrar e fone-caixa: arquivo enviado em 31/12 pela pessoa dona do jogo, que disse ser produção própria com um amigo e autorizada. fone-errado: voz sintetizada (Piper, faber).

@@ -581,6 +581,19 @@ export class Ouro implements MiniGameHandle {
     d.look.yaw = d.look.pitch = 0;
     d.pose(1, true);
   }
+  /** lança no extrato o que o saldo mudou desde a última vez; `n` diz do quê */
+  private anota(n = ''): void {
+    const s = this.sv;
+    if (!s) return;
+    const e = (s.ext ??= { m: s.money, l: [] }), v = Math.round(s.money - e.m);
+    if (!v) return;
+    e.m = s.money;
+    e.l.unshift({ v, n: n || (v < 0 ? t('ouro.t.despesas', 'Despesas da empresa') : t('ouro.t.entradas', 'Entradas da empresa')), h: t('ouro.t.dia', 'Dia {n}', { n: s.day }) });
+    e.l.length = Math.min(40, e.l.length);
+    if (this.file) store(this.file);
+  }
+  private tocaEm = 170;
+  private vezLiga = 0;
   private tel: Telefone | null = null;
   private telefone(): Telefone {
     if (this.tel) return this.tel;
@@ -609,6 +622,54 @@ export class Ouro implements MiniGameHandle {
       },
       mapa: (x, w, h) => d().map(x, w, h),
       rosto: (n) => host().cast.me(n),
+      sinal: () => {
+        const q = this.drive;
+        if (!q || this.stage !== 'dirigir') return 4;
+        // perto das cidades pega cheio; no meio, cada trecho tem o seu, sempre o mesmo, com passagem suave
+        const s = q.rig.s, borda = Math.min(s, q.road.L - s);
+        if (borda < 2500) return 4;
+        const h = (i: number) => Math.abs(Math.sin((i + 7.3) * 91.17) * 4373.7) % 1, k = s / 1400, i = Math.floor(k), f = k - i, u = f * f * (3 - 2 * f);
+        const v = h(i) * (1 - u) + h(i + 1) * u;
+        return v < 0.2 ? 0 : v < 0.33 ? 1 : v < 0.46 ? 2 : v < 0.6 ? 3 : 4;
+      },
+      gente: {
+        n: host().cast.people,
+        eu: () => host().cast.mine(),
+        nome: (i) => host().cast.name?.(i) || `${t('ouro.driver', 'Motorista')} ${i + 1}`,
+        foto: (i, px) => host().cast.driver(i, px),
+      },
+      banco: {
+        saldo: () => this.sv!.money,
+        extrato: () => (this.anota(), this.sv!.ext!.l),
+        paga: (v, nome, rotulo) => {
+          const s = this.sv!;
+          if (!(v > 0) || v > s.money) return false;
+          this.anota();
+          s.money -= v;
+          this.anota(rotulo ?? t('ouro.t.pixPara', 'Pix para {n}', { n: nome }));
+          return true;
+        },
+      },
+      pessoa: (q) => {
+        const f = this.sv?.firm, c = host().cast, nome = f?.name || t('ouro.t.empresa', 'Empresa');
+        if (q === 'empresa' || q === 'grupo')
+          return {
+            nome: q === 'grupo' ? t('ouro.t.grupo', 'Motoristas {n}', { n: nome }) : nome,
+            foto: (n) => {
+              if (!f) return c.staff('contador', n);
+              const e = document.createElement('span');
+              e.style.cssText = `display:block;background:${q === 'grupo' ? '#26313d' : '#f1efe9'};padding:14%`;
+              e.innerHTML = logoSvg(f.logo, f.color, n);
+              return e;
+            },
+          };
+        // cada um tem sempre o mesmo rosto; se for o escolhido pelo jogador, entra o vizinho
+        let i = { cliente: 29, colega: 6, oficina: 11, socorro: 33 }[q] % c.people;
+        if (i === c.mine()) i = (i + 1) % c.people;
+        const p = { cliente: t('ouro.t.pCliente', 'Cliente'), colega: '', oficina: t('ouro.t.pOficina', 'Oficina'), socorro: t('ouro.t.pSocorro', 'Socorro') }[q];
+        const n = c.name?.(i) || t('ouro.driver', 'Motorista');
+        return { nome: p ? `${n} | ${p}` : n, foto: (px) => c.driver(i, px) };
+      },
       fala: (s) => speak(s),
       tempo: () => {
         const q = d(), c = q.clima, s = q.rig.s, seg = c.seg(q.hour);
@@ -627,7 +688,11 @@ export class Ouro implements MiniGameHandle {
         const carga = `${Math.ceil(100 - q.goods)}%`;
         if (/posto|diesel|abastec|combust/.test(x)) return posto ? t('ouro.t.rPosto', 'Tem posto daqui a {n}.', { n: km(posto.s - q.rig.s) }) : t('ouro.t.rSemPosto', 'Não tem mais posto até o destino. Vai com calma.');
         if (/chuv|tempo|clima/.test(x)) return c.chuva(q.rig.s, c.seg(q.hour) + 260) > 0.12 ? t('ouro.t.rChuva', 'Vem chuva na próxima hora. Pista molhada, cuidado.') : t('ouro.t.rSeco', 'Sem chuva na próxima hora.');
-        if (p === 'socorro') return q.rig.dmg > 60 ? t('ouro.t.rGrave', 'Pelo que o painel mostra, está feio. Pare no acostamento e chame o guincho.') : t('ouro.t.rLeve', 'O caminhão ainda roda: está em {n}. Passe na oficina do próximo posto.', { n: `${Math.ceil(100 - q.rig.dmg)}%` });
+        if (/estrada|radar|pista|buraco/.test(x)) {
+          const r = q.radars.next(q.rig.s + 5), m = c.chuva(q.rig.s, c.seg(q.hour)) > 0.12 ? t('ouro.t.rMolhada', 'Pista molhada.') : t('ouro.t.rSeca', 'Pista seca.');
+          return r ? t('ouro.t.rRadar', '{m} Tem radar de {v} daqui a {n}, tira o pé.', { m, v: r[1], n: km(r[0]) }) : t('ouro.t.rLivre', '{m} Não vi radar por aí.', { m });
+        }
+        if (p === 'socorro' || p === 'oficina') return q.rig.dmg > 60 ? t('ouro.t.rGrave', 'Pelo que o painel mostra, está feio. Pare no acostamento e chame o guincho.') : t('ouro.t.rLeve', 'O caminhão ainda roda: está em {n}. Passe na oficina do próximo posto.', { n: `${Math.ceil(100 - q.rig.dmg)}%` });
         if (/carga|bem|inteir/.test(x)) return q.goods > 1 ? t('ouro.t.rCargaMal', 'Aqui aparece a carga em {n}. Cuida para não piorar.', { n: carga }) : t('ouro.t.rCargaBem', 'Carga inteira por aqui. Bom trabalho.');
         if (/paga|valor|frete|dinheiro/.test(x) && j) return t('ouro.t.rPaga', 'O frete está em {n}, chegando com a carga inteira.', { n: reais(j.pay) });
         if (/atras|demor/.test(x)) return t('ouro.t.rAtraso', 'Tudo bem, faltam {n} km. Melhor chegar tarde do que bater.', { n: this.leftKm() });
@@ -936,6 +1001,11 @@ export class Ouro implements MiniGameHandle {
     this.hintK = '';
     if (loose) return this.hint(99);
     if (again) return void notify(t('ouro.resumed', 'Viagem retomada: faltam {n} km até {c}.', { n: this.leftKm(), c: TOWNS[this.job!.to] }), { icon: 'rocket' });
+    // quem saiu antes avisa no grupo o que vem pela frente
+    {
+      const r = this.drive!.radars.next(this.drive!.rig.s + 5), T = this.telefone();
+      if (r) T.msg('grupo', t('ouro.t.gRadar', 'Pessoal, tem radar de {n} logo na saída. Cuidado.', { n: r[1] }), T.nomeDe('colega'));
+    }
     this.telefone().msg('empresa', t('ouro.t.saida', 'Carga de {c} liberada para {n}. Paga {v}. Boa viagem.', { c: cargoName(this.job!.cargo), n: TOWNS[this.job!.to], v: reais(this.job!.pay) }));
     speak(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }));
     notify(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }), { icon: 'rocket' });
@@ -1080,7 +1150,9 @@ export class Ouro implements MiniGameHandle {
       if (this.drive !== d) return;
       // sem dinheiro nunca trava a viagem: sai com o bastante para o próximo posto
       d.fuel = Math.max(d.fuel, 0.3, d.fuel + (to - d.fuel) * (price ? pay / price : 1));
+      this.anota();
       s.money -= pay;
+      this.anota(t('ouro.t.posto2', 'Posto de combustível'));
       const w = wearOf(mine(s));
       if (bent(w) && pay >= price) {
         trueRims(w);
@@ -1143,7 +1215,9 @@ export class Ouro implements MiniGameHandle {
   }
   private reboca(preco: number, novo: boolean): void {
     const d = this.drive!;
+    this.anota();
     this.sv!.money = Math.max(0, this.sv!.money - preco);
+    this.anota(t('ouro.t.guincho', 'Guincho e conserto'));
     sfx.click();
     const el = document.createElement('div');
     el.className = 'ot-fade';
@@ -1239,7 +1313,9 @@ export class Ouro implements MiniGameHandle {
     const near = Math.round(b.base * (localK(s.co, -1, j.to) - 1));
     b.total += near;
     const fined = fx.plate && Math.random() < 0.35 ? addFine(s, 'placa', TOWNS[j.to]) : null;
+    this.anota();
     s.money += b.total;
+    this.anota(t('ouro.t.frete', 'Frete para {n}', { n: TOWNS[j.to] }));
     note(s, 'own', b.total);
     const dock = dockFines(s, b.total);
     s.trips++;
@@ -1459,6 +1535,13 @@ export class Ouro implements MiniGameHandle {
     d.pose(dt);
     d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
     if (this.cv) this.tel?.quadro(dt, this.cv);
+    // de tempos em tempos alguém liga no meio da viagem, com assunto de verdade
+    if (this.stage === 'dirigir' && this.job && (this.tocaEm -= dt) < 0) {
+      this.tocaEm = 420 + Math.random() * 300;
+      const q = (['colega', 'cliente', 'empresa'] as const)[this.vezLiga++ % 3], T = this.telefone();
+      // o colega de vez em quando liga a cobrar
+      T.chama(q, T.assunto(q), q === 'colega' && Math.random() < 0.5);
+    }
     // luz alta na cara: a mancha cresce em cima do farol dele e lava a tela
     const q = d.ofusca, b = this.branco;
     if (q.k > 0.01 || b.style.opacity !== '0') {
@@ -1516,7 +1599,7 @@ export class Ouro implements MiniGameHandle {
       this.told = this.sec;
       const lose = bill(this.job, this.whole, 0).total - bill(this.job, d.goods, 0).total;
       this.whole = d.goods;
-      if (lose > 0) this.telefone().msg('cliente', t('ouro.t.quebra', 'Fiquei sabendo que a carga bateu. Vou descontar {n} do frete.', { n: reais(lose) }));
+      if (lose > 0) this.telefone().chama('cliente', t('ouro.t.quebra', 'Fiquei sabendo que a carga bateu. Vou descontar {n} do frete.', { n: reais(lose) }));
       if (lose > 0) notify(t('ouro.hurtLoad', 'Carga danificada: −{n} no frete', { n: reais(lose) }), { icon: 'warning' });
     }
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);
