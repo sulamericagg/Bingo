@@ -41,7 +41,7 @@ const LIVRE = 74;
 const O = [0, 0, 0, 0, 0];
 
 export const mapa: Mapa = {
-  cidades: L.map((c) => ({ nome: c.nome, uf: c.uf, x: c.lon, y: c.lat })),
+  cidades: L.map((c) => ({ nome: c.nome, uf: c.uf })),
   regiao: (i) => ABERTAS[i]?.[1] ?? 0,
   // os trechos que apresentam cada região: barro, ponte de tábua e balsa lá; mar e serra aqui
   vitrine: ([['medicilandia', 'uruara'], ['ruropolis', 'itaituba'], ['uruara', 'ruropolis'], ['uruara', 'medicilandia'], ['floripa', 'itajai'], ['poa', 'osorio'], ['joinville', 'curitiba'], ['santamaria', 'rosario']] as const).map(([a, b]) => [CIDADES_ABERTAS.indexOf(a), CIDADES_ABERTAS.indexOf(b)]),
