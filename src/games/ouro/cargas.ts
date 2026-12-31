@@ -247,11 +247,26 @@ const monta = (n: number, faz: (o: Obra, i: number) => void, amarra: (b: Mb) => 
   g.add(part(amarra, 30, 0.05));
   return g;
 };
+/** só este lado da fileira (0 = +x, 1 = −x; −1 = os dois) */
+let so = -1;
+/** um palete por viagem: cada fileira vira duas levas, uma de cada lado */
+const avulsa = (n: number, faz: (o: Obra, i: number) => void, amarra: (b: Mb) => void, topo = 1.6) => {
+  const m = monta(n * 2, (o, i) => {
+    so = i & 1 ? 0 : 1;
+    faz(o, i >> 1);
+    so = -1;
+  }, amarra, topo);
+  return (): THREE.Object3D => {
+    const g = m();
+    for (const c of g.children) if (c.userData.fila !== undefined) c.userData.lado = c.userData.fila & 1 ? 1 : -1;
+    return g;
+  };
+};
 /** sete fileiras de dois paletes */
 const NF = 7;
 const filaZ = (r: number) => (r - (NF - 1) / 2) * 1.62;
 const paletes = (o: Obra, r: number, fn: (x: number, z: number, i: number) => void): void => {
-  for (const q of [0, 1]) {
+  for (const q of so < 0 ? [0, 1] : [so]) {
     const x = q ? -0.61 : 0.61;
     const z = filaZ(r);
     o.palete(x, z, 1.18, 1.42);
@@ -263,7 +278,7 @@ const cintas = (hw: number, a: number, dois = false) => (b: Mb): void => {
 };
 
 /** sacaria: cinco por camada, trançados (três de um lado, dois do outro), como se empilha de verdade */
-export const racao = monta(NF, (o, r) => paletes(o, r, (x, z, i) => {
+export const racao = avulsa(NF, (o, r) => paletes(o, r, (x, z, i) => {
   const A = 0.185;
   const tipo: Quadro = Math.floor(i / 2) % 3 === 1 ? 'rafia' : 'juta';
   for (let l = 0; l < 8; l++) {
@@ -292,10 +307,10 @@ const caixaria = (fr: Quadro, cores: number[], outra: Quadro, nl: number, a: num
       }
   });
 };
-export const remedio = monta(NF, caixaria('remedio', [0xffffff, 0xf4ece0, 0xffffff], 'papelao', 5, 0.35, 0.84), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
-export const brinquedo = monta(NF, caixaria('brinquedo', [0xe8a33a, 0x4f9fce, 0xd96a55, 0x76b562, 0xffffff, 0xb28ac9], 'papelao', 4, 0.43, 0.86), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
+export const remedio = avulsa(NF, caixaria('remedio', [0xffffff, 0xf4ece0, 0xffffff], 'papelao', 5, 0.35, 0.84), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
+export const brinquedo = avulsa(NF, caixaria('brinquedo', [0xe8a33a, 0x4f9fce, 0xd96a55, 0x76b562, 0xffffff, 0xb28ac9], 'papelao', 4, 0.43, 0.86), (b) => trava(b, filaZ(0) - 0.72, [0.86, 1.5]), 1.9);
 /** fruta em caixa de ripa: quatro andares, vão entre as ripas mostrando a fruta, monte por cima */
-export const fruta = monta(NF, (o, r) => {
+export const fruta = avulsa(NF, (o, r) => {
   const F = [0xf08a24, 0xd43a2a, 0x8fbf3c, 0xf2c83a, 0xe8632a, 0xf08a24];
   paletes(o, r, (x, z, i) => {
     const c = F[(Math.floor(i / 2) * 2 + (i % 2)) % F.length];
@@ -353,7 +368,7 @@ export const sofas = monta(9, (o, r) => {
     }
 }, (b) => { for (let r = 0; r < 9; r++) cinta(b, (r - 4) * 1.19 + 0.1, 1.12, 1.87, true); }, 1.9);
 /** tijolo furado, paletizado e cintado. Na face de fora o furo é furo: moldura, quatro paredes e o fundo escuro */
-export const tijolo = monta(NF, (o, r) => paletes(o, r, (x, z, i) => {
+export const tijolo = avulsa(NF, (o, r) => paletes(o, r, (x, z, i) => {
   const t = tom([1.35, 1.22, 1.12], 0.9 + h(i) * 0.22);
   const s = Math.sign(x);
   const A = 1.26;

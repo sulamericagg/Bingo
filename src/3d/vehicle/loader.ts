@@ -491,7 +491,7 @@ export class Loader {
     pile.scale.set(1, left, 1);
   }
   /** quanto dura a cena sem escavadeira (s) */
-  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 21, doca: 21, garra: 30, liquido: 9, escorre: 6, ponte: 9 };
+  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 34, doca: 34, garra: 30, liquido: 9, escorre: 6, ponte: 9 };
   /** terminou: o pórtico roda para trás e sai de cima; a escavadeira recolhe o braço */
   private rest(dt: number): void {
     if (this.o.way === 'portico' && this.away < 1) {
@@ -665,22 +665,25 @@ export class Loader {
       const z0 = tr.bay.z0 - 5.2 - (lx.z + zc);
       const dz = z0 * (1 - vai);
       if (k < 0.74) c.position.set(0, 0.12 * (1 - solta), dz);
+      const lado = ((c.userData.lado as number) ?? 0) * 0.61;
       const z = lx.z + zc + dz - 1.7 + (z0 - 1) * volta;
       f.root.rotation.y = 0;
       const chao = ground(0, Math.min(z, tr.bay.z0 - 2));
       const sobe = Math.max(0, Math.min(1, (z - (tr.bay.z0 - 5.5)) / 4.5));
-      f.root.position.set(0, mix(chao, tr.bay.floor, sobe), z);
+      f.root.position.set(lado, mix(chao, tr.bay.floor, sobe), z);
       if (k < 0.74) c.position.y += f.root.position.y - tr.bay.floor;
       f.fork.position.y = 0.06 + 0.12 * (1 - solta);
       for (const w of f.wheels) w.rotation.x = z / 0.36;
     } else {
-      const x = mix(-7, 0, vai);
-      const g = ground(-7, lx.z + zc);
+      // cada palete entra pelo lado dele
+      const sd = (c.userData.lado as number) ?? -1;
+      const x = mix(sd * 7, 0, vai);
+      const g = ground(sd * 7, lx.z + zc);
       const hi = lx.y + 0.3;
       const y = k < 0.66 ? mix(g + 0.05, hi, ease(k, 0.02, 0.3)) : mix(hi, lx.y, solta);
       if (k < 0.74) c.position.set(x, y - lx.y, 0);
-      const bx = x - 2.22 - 5 * volta;
-      f.root.rotation.y = Math.PI / 2;
+      const bx = x + sd * (2.22 + 5 * volta);
+      f.root.rotation.y = (-sd * Math.PI) / 2;
       f.root.position.set(bx, ground(bx, lx.z + zc), lx.z + zc);
       // já de ré, o garfo desce para andar baixo
       f.fork.position.y = Math.max(0.05, mix(y - f.root.position.y - 0.05, 0.12, ease(k, 0.82, 1)));

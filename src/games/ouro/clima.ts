@@ -72,7 +72,7 @@ export class Clima {
       else if (k0 > 0.0022 && Math.abs(l.k(s)) < k0 * 0.5) p(s, 20 + 12 * h(i, seed + 2), 0.5 + 0.35 * h(i, seed + 3));
     }
     const sorte = h(seed, 71);
-    if (l.L > 6500 && ((ceu === 'rain' && sorte < 0.55) || (ceu === 'cloudy' && sorte < 0.14))) {
+    if (l.L > 6500 && ((ceu === 'rain' && sorte < 0.6) || (ceu === 'cloudy' && sorte < 0.25))) {
       const a = 2 * AVISO * 0.62 + (l.L * 0.62 - 2 * AVISO * 0.62) * h(seed, 72);
       // quem espera no posto vê passar: uns 5 minutos depois da hora em que se chegaria lá sem parar
       (this as { tempestade: Clima['tempestade'] }).tempestade = { a, b: Math.min(l.L - 500, a + 3600 + 1600 * h(seed, 73)), fim: a / 18 + 300 };
@@ -117,9 +117,15 @@ export class Clima {
     const q = this.tempestade;
     return q ? ss(q.a - 500, q.a + 700, s) * (1 - ss(q.b - 700, q.b + 500, s)) * (1 - ss(q.fim, q.fim + 90, seg)) : 0;
   }
+  /** pancada de passagem em viagem que saiu com sol ou nublado: mesmo lugar para todo o comboio */
+  private pancada(k: number): number {
+    if (h(this.seed, 74) > (this.ceu === 'cloudy' ? 0.6 : 0.28)) return 0;
+    const a = 0.12 + 0.45 * h(this.seed, 75);
+    return (0.35 + 0.3 * h(this.seed, 76)) * ss(a, a + 0.04, k) * (1 - ss(a + 0.18, a + 0.25, k));
+  }
   chuva(s: number, seg: number): number {
     const k = s / this.l.L;
-    const base = this.ceu === 'rain' ? 0.25 + 0.4 * ss(0.08, 0.2, k) * (1 - ss(0.72, 0.85, k)) : 0;
+    const base = this.ceu === 'rain' ? 0.25 + 0.4 * ss(0.08, 0.2, k) * (1 - ss(0.72, 0.85, k)) : this.pancada(k);
     return base + (1 - base) * this.storm(s, seg);
   }
   /** metros até a tempestade começar, se ainda vai pegar quem está em s */
