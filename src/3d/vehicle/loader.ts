@@ -75,6 +75,12 @@ const CONCHA = [[-0.4, 0.26], [0, 0.13], [0.33, 0.48], [0.33, 0.72], [0.2, 0.94]
 /** altura da origem da escavadeira em cima da sola da esteira (m) */
 const ESTEIRA = 0.985;
 const _w = new THREE.Vector3();
+/** ponto mais alto do chão debaixo das esteiras: a máquina apoia nele e nunca enterra */
+function sola(chao: (x: number, z: number) => number, x: number, z: number): number {
+  let y = -99;
+  for (let i = -3; i <= 3; i++) for (let j = -4; j <= 4; j++) y = Math.max(y, chao(x + i * 0.49, z + j * 0.56));
+  return y;
+}
 /** quanto a concha está abaixo do chão (m; 0 = fora). No monte ela morde até `morde`, mas nunca passa do piso */
 export function conchaNoChao(g: THREE.Object3D, p: ExcavatorParts, chao: (x: number, z: number) => number, piso: (x: number, z: number) => number, morde: number): number {
   let d = 0;
@@ -366,7 +372,7 @@ export class Loader {
       const g = new THREE.Group();
       g.add(p.body);
       // a origem da máquina fica no giro, quase 1 m acima da sola da esteira: no zero ela afundava inteira no pátio
-      g.position.set(X, gx + ESTEIRA, zc);
+      g.position.set(X, Math.max(gx, sola(o.ground, X, zc)) + ESTEIRA + 0.04, zc);
       root.add(g);
       const c = new THREE.Color(o.color);
       // o que vem na concha é o mesmo que está no monte
@@ -421,7 +427,7 @@ export class Loader {
         const g = new THREE.Group();
         const X = -4.8;
         g.add(p.body);
-        g.position.set(X, o.ground(X, zc) + ESTEIRA, zc);
+        g.position.set(X, sola(o.ground, X, zc) + ESTEIRA + 0.04, zc);
         // no lugar da concha entra a garra
         for (const q of [...p.bucket.children, p.link, p.rocker, p.cylBucket] as THREE.Object3D[]) q.visible = false;
         const pilha = cargo.userData.pilha() as THREE.Object3D;

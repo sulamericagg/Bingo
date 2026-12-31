@@ -716,3 +716,9 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T248** mandar print da câmera do helicóptero / plantão de notícia no acidente
 - [ ] **T249** freio-motor continua MANUAL (desafio), ícone de motor ao lado do piloto automático, nome e explicação; usar errado (giro alto) gasta o motor
 - [ ] **T250** dano igual Euro Truck: cada batida mostra quanto deu (+3%) e o total; acumula; só para no 100%. Socorro tira do canto e põe na estrada; guincho não fica se oferecendo antes
+- [ ] **T251** empilhadeira leva UM palete por vez (uma máquina de cada lado na carga seca; no baú uma de cada vez subindo por rampa de aço); operador = pessoa de verdade do jogo sentada, não o boneco de palito
+- [ ] **T250b** condição do caminhão ao contrário: começa VERDE em 100% e baixa até 0 (amarelo na metade, vermelho no fim); só para no 0
+- [ ] **T252** emenda feia do concreto liso com o asfalto no pátio: transição de verdade (borda, sujeira, junta)
+- [ ] **T253** máquina assenta no chão: esteira/roda nunca enterrada nem no ar; mede a altura e a inclinação debaixo dela (vale para tudo que é posto no chão)
+- [ ] **T254** empilhadeira: painel e acabamento novos (o de agora parece sucata)
+- [ ] **T255** EFEITOS fracos: fumaça do escapamento (partida, aceleração, subida), das máquinas e do trânsito; avião passando; mosquinhas/insetos; chuva que aparece de verdade nas viagens

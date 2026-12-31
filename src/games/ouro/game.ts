@@ -462,6 +462,8 @@ export class Ouro implements MiniGameHandle {
       retarder: () => {
         const d = this.drive!;
         d.ret = (d.ret + 1) % 4;
+        if (d.ret && !this.retDito) this.swap(t('ouro.freioMotorEx', 'Freio-motor: o motor segura o caminhão na descida e poupa o freio. Toque para mudar a força: 1, 2, 3 ou desligado.'), 'rocket');
+        if (d.ret) this.retDito = true;
         d.ctl.cruise = 0;
       },
       blink: (k) => {
@@ -876,6 +878,7 @@ export class Ouro implements MiniGameHandle {
   /** o aviso do meio sai pelo relógio do jogo (com a máquina lenta ele ficava parado na tela) */
   private noteOff: (() => void) | null = null;
   private noteT = 0;
+  private retDito = false;
   /** já falou do acidente que vem */
   private avisado = false;
   private temporal = false;
@@ -997,7 +1000,7 @@ export class Ouro implements MiniGameHandle {
   /** parado e machucado: pode pedir conserto onde estiver */
   private get manca(): boolean {
     const d = this.drive!;
-    return (d.rig.dmg >= 15 || bent(wearOf(mine(this.sv!)))) && Math.abs(d.rig.v) < 0.4 && !this.arrived && !this.vaga;
+    return d.rig.dmg >= 100 && Math.abs(d.rig.v) < 0.4 && !this.arrived && !this.vaga;
   }
   private tortaT = 0;
   /** o que a roda empenada faz, em palavras: '' = nenhuma */
@@ -1444,6 +1447,7 @@ export class Ouro implements MiniGameHandle {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
       mira(d.heli, d.hour);
+      hud.vida(d.rig.dmg);
       this.ceu();
       const vaga = this.vaga;
       this.postoT = vaga && Math.abs(d.rig.s - this.postoS) > 30 && !this.paused ? this.postoT + 0.1 : 0;

@@ -262,3 +262,10 @@
 .ot-gfxb button{flex:1;min-height:42px;border:0;border-radius:9px;background:rgba(255,255,255,.14);color:#fff;font:700 15px/1.1 var(--font,'Fredoka',sans-serif);cursor:pointer}
 .ot-gfxb button.go{background:#ffcf4a;color:#22180a}
 .ot-gfxb button:disabled{opacity:.4}
+
+.ot-vida{display:flex;align-items:center;gap:6px;width:max-content;padding:3px 8px;border-radius:9px;background:rgba(14,16,20,.42);color:#fff;font:700 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ot-vida svg{width:17px;height:17px}
+.ot-vida i{display:block;width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden}
+.ot-vida u{display:block;height:100%;border-radius:3px}
+.ot-vida em{font-style:normal;color:#ff7a66}
+.ot-vida em:empty{display:none}

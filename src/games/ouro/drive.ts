@@ -568,9 +568,7 @@ export class Drive {
     rig.loadT = this.tons * this.load * (1 - this.shed);
     this.feel.liquid = this.haul.tank ? this.load : 0;
     this.pour(dt);
-    // freio-motor sozinho: descida, pé fora do acelerador e embalado
-    const desce = rig.v > 7 && ctl.gas < 0.05 && !ctl.cruise ? Math.max(0, rig.tr.pitch) : 0;
-    this.engine.retarder = Math.max(this.ret, desce > 0.05 ? 3 : desce > 0.03 ? 2 : desce > 0.018 ? 1 : 0);
+    this.engine.retarder = this.ret;
     // consumo: marcha lenta, mais o que o motor faz de força (peso e subida pedem mais acelerador)
     this.fuel = Math.max(0, this.fuel - dt * (0.00004 + 0.00115 * (ctl.gas || (ctl.cruise > 0 ? 0.45 : 0)) * Math.min(1.4, this.engine.rpm / 1600) * (0.55 + rig.massT / 80)));
     if (this.fuel <= 0 || this.broken) ctl.gas = ctl.cruise = 0;
