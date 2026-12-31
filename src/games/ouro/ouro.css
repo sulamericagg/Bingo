@@ -269,3 +269,21 @@
 .ot-vida u{display:block;height:100%;border-radius:3px}
 .ot-vida em{font-style:normal;color:#ff7a66}
 .ot-vida em:empty{display:none}
+
+/* o próprio botão do automático vira o número; − e + ficam à esquerda dele, longe do acelerador */
+.ot-cruise>b{display:none;font:700 15px/1 var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums}
+.ot-cruise.on>b{display:block}
+.ot-cruise.on>svg{display:none}
+.ot-auto{right:calc(var(--edge-r,10px) + 96px);top:calc(var(--edge-t,8px) + 171px);height:34px;gap:8px;background:none!important}
+.ot-auto button{width:34px;height:34px;border-radius:50%;background:var(--ot-bg);font-size:20px;line-height:32px}
+.ot-auto button::before,.ot-auto .ot-plus::before{inset:-6px -4px}
+/* freio-motor embaixo do freio, que sobe um pouco */
+.ot-peds .ot-brk{margin-bottom:42px}
+.ot-peds .ot-ret{position:absolute;bottom:0;right:calc(38px*var(--s,1) + 20px + 31px*var(--s,1) - 17px)}
+.op-duo{position:relative;width:74px!important}
+.op-duo u{position:absolute;top:0;height:100%;border-radius:0}
+.op-duo u:first-child{left:0;background:#ff9d3c}
+.op-duo u:last-child{left:50%;background:#4aa8ff}
+.op-duo::after{content:'';position:absolute;left:50%;top:0;width:1px;height:100%;background:rgba(0,0,0,.6)}
+.op-m .fraco{animation:opFraco .8s infinite alternate}
+@keyframes opFraco{to{opacity:.3}}

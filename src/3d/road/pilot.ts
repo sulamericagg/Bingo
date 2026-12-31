@@ -22,6 +22,8 @@ export class Pilot {
   private enc = 0;
   private parado = 0;
   private re = 0;
+  /** 0 na faixa … 1 na contramão, ultrapassando */
+  private passa = 0;
   constructor(
     group: THREE.Object3D,
     private road: Road,
@@ -35,7 +37,7 @@ export class Pilot {
   reset(s: number): void {
     this.body.s = Math.min(this.to, Math.max(this.from, s + 48));
     this.body.lat = this.side(this.body.s);
-    this.v = this.re = this.enc = this.parado = 0;
+    this.passa = this.v = this.re = this.enc = this.parado = 0;
     this.pose(0, 0);
   }
   /** no acostamento enquanto espera e quando chega; na faixa no resto */
@@ -61,6 +63,19 @@ export class Pilot {
     const espera = this.parado > 3;
     if (espera) a = this.enc < 1 ? (3.4 - this.v) * 1.6 : -3.5;
     this.enc = Math.max(0, Math.min(1, this.enc + (Math.abs(this.v) * h) / (espera ? 15 : -20)));
+    // ficou atrás do caminhão: segue atrás e só ultrapassa com a outra mão livre, nunca por dentro dele
+    const atras = go && gap < 9 && !espera;
+    const cauda = me.s - 22 - (body.s + HL);
+    let sai = 0;
+    if (atras && cauda < 45) {
+      const livre = !cars.some((c) => (c.way < 0 && c.s - body.s > -12 && c.s - body.s < 150 + (this.v + Math.abs(c.v)) * 7) || (c.way > 0 && c.s > me.s && c.s - me.s < 45));
+      if ((livre && me.v < 21) || (this.passa > 0.5 && cauda < 4)) {
+        sai = 1;
+        if (this.passa > 0.75 || cauda > 8) a = (Math.max(me.v, 0) + 7 - this.v) * 0.9;
+        else a = Math.min(a, (cauda - 5) * 0.4 + (me.v - this.v) * 1.1);
+      } else a = Math.min(a, (cauda - 8 - Math.max(0, this.v) * 0.5) * 0.4 + (me.v - this.v) * 1.1);
+    }
+    this.passa = Math.max(0, Math.min(1, this.passa + (sai ? h : -h) / 2.2));
     const left = this.to - body.s;
     a = Math.max(-6, Math.min(2.4, a));
     this.v = Math.max(0, Math.min(this.v + a * h, Math.sqrt(Math.max(0, left) * 2 * 1.6)));
@@ -69,7 +84,8 @@ export class Pilot {
     else this.re = Math.min(0, this.re + 3 * h);
     if (this.re < 0) this.v = this.re;
     body.s += this.v * h;
-    const l = this.side(body.s);
+    const q = this.passa * this.passa * (3 - 2 * this.passa);
+    const l = this.side(body.s) + LANE_W * 2 * q;
     this.lean = Math.abs(this.v) > 0.2 ? (l - body.lat) / (this.v * h) : 0;
     body.lat = l;
     body.v = this.v;

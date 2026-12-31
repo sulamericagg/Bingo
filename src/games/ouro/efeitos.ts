@@ -31,8 +31,11 @@ export class Efeitos {
   private rumo = 0;
   private moscas: THREE.Points;
   private n = 26;
-  constructor(private cena: THREE.Object3D, fx: Fonte) {
-    if (fx) for (let i = 0; i < 2; i++) this.tubo.push(fx.emitter('smoke', { rate: 0, size: 0.75, life: 1.7, radius: 0.07, speed: 1.6, dir: { x: 0, y: 1, z: 0 }, color: 0x4a4744 }));
+  /** onde os efeitos estavam (vai no registro de fechamento) */
+  nota = '';
+  private morto = false;
+  constructor(private cena: THREE.Object3D, fx: Fonte, private nivel = 2) {
+    if (fx) for (let i = 0; i < (nivel > 1 ? 2 : 1); i++) this.tubo.push(fx.emitter('smoke', { rate: 0, size: 0.75, life: 1.7, radius: 0.07, speed: 1.6, dir: { x: 0, y: 1, z: 0 }, color: 0x4a4744 }));
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.n * 3), 3));
     this.moscas = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x2a251d, size: 0.035, sizeAttenuation: true }));
@@ -42,13 +45,24 @@ export class Efeitos {
   }
   /** `forca` 0..1 = pé no acelerador com o motor ligado (negativo = desligado); `alvo` = o cavalo */
   update(dt: number, cam: THREE.Vector3, alvo: THREE.Object3D, forca: number, v: number, o: { noite: number; chuva: number; dentro: boolean }): void {
+    if (this.morto) return;
+    try {
+      this.passa(dt, cam, alvo, forca, v, o);
+    } catch {
+      // efeito nunca derruba a viagem
+      this.morto = true;
+      this.moscas.visible = false;
+    }
+  }
+  private passa(dt: number, cam: THREE.Vector3, alvo: THREE.Object3D, forca: number, v: number, o: { noite: number; chuva: number; dentro: boolean }): void {
     this.t += dt;
+    this.nota = `fumaca ${this.tubo.length} voo ${this.voo ? 1 : 0}`;
     this.tubo.forEach((e, i) => {
       e.pos.copy(alvo.localToWorld(_v.set(i ? -1.04 : 1.04, 4.0, 2.9)));
-      e.rate = forca < 0 ? 0 : 3 + 20 * forca;
+      e.rate = forca < 0 ? 0 : (this.nivel > 1 ? 1 : 0.5) * (3 + 14 * forca);
     });
     // avião: cruza o céu de tempos em tempos
-    if (!this.voo && (this.falta -= dt) < 0 && o.chuva < 0.2) {
+    if (this.nivel > 1 && !this.voo && (this.falta -= dt) < 0 && o.chuva < 0.2) {
       this.voo = aviao();
       this.rumo = Math.random() * Math.PI * 2;
       const d = (Math.random() - 0.5) * 260;
@@ -61,7 +75,7 @@ export class Efeitos {
       if (Math.hypot(this.voo.position.x - cam.x, this.voo.position.z - cam.z) > 1100) this.pousa();
     }
     // mosquinhas em volta de quem está parado ou devagar, de dia e no seco
-    this.moscas.visible = !o.dentro && Math.abs(v) < 5 && o.noite < 0.6 && o.chuva < 0.1;
+    this.moscas.visible = this.nivel > 1 && !o.dentro && Math.abs(v) < 5 && o.noite < 0.6 && o.chuva < 0.1;
     if (!this.moscas.visible) return;
     const a = this.moscas.geometry.attributes.position as THREE.BufferAttribute;
     const c = alvo.localToWorld(_v.set(0, 1.9, 7.4));

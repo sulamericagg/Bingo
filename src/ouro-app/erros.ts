@@ -31,7 +31,7 @@ const le = (k: string): string | null => {
 let fila: Item[] = [];
 let suja = false;
 /** onde a pessoa estava */
-const onde = (): string => (document.querySelector('.oa-abre') ? 'abertura' : document.querySelector('.oa-menu') ? 'menu' : document.querySelector('.oa-carga') ? 'carregando' : 'jogo');
+const onde = (): string => ((document.querySelector('.oa-abre') ? 'abertura' : document.querySelector('.oa-menu') ? 'menu' : document.querySelector('.oa-carga') ? 'carregando' : 'jogo')) + ' ' + (document.documentElement.dataset.passo ?? '');
 const modelo = (): string => /\(([^)]*)\)/.exec(navigator.userAgent)?.[1].replace(/Linux; |; wv| Build\/[^;)]*/g, '') ?? '';
 
 export function anota(t: Tipo, k: string, x = ''): void {

@@ -120,11 +120,10 @@ export class Hud implements TouchClaimer {
     this.el.className = 'ot-hud h3-root';
     this.el.innerHTML = `
       <div class="ot-col">
-        <div data-in="dirigir patio" class="ot-row">${bt('ot-pause', 'pause', t('gb.paused', 'Pausa'))}${bt('ot-photo', 'photo', t('ouro.photo', 'Foto'))}</div>
+        <div data-in="dirigir patio" class="ot-row">${bt('ot-pause', 'pause', t('gb.paused', 'Pausa'))}${bt('ot-photo', 'photo', t('ouro.photo', 'Foto'))}<span data-in="dirigir">${bt('ot-crg', 'cargo', t('ouro.cargo', 'Carga'))}</span></div>
         <div data-in="dirigir" class="ot-row">${bt('ot-cam', 'view', t('gb.haul.cam', 'Trocar câmera'))}${bt('ot-horn', 'horn', t('ouro.horn', 'Buzina'))}</div>
         <div data-in="dirigir" class="ot-row ot-eu"><button class="ot-drv" data-touch-ignore aria-label="${t('ouro.driver', 'Motorista')}"></button><div class="ot-corpo"></div></div>
         <div data-in="dirigir" class="ot-vida">${G.ret}<i><u></u></i><b></b><em></em></div>
-        <div data-in="dirigir" class="ot-col2">${bt('ot-crg', 'cargo', t('ouro.cargo', 'Carga'))}</div>
       </div>
       <button class="ot-gps" data-in="dirigir" data-touch-ignore aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="172"></canvas></button>
       <div class="ot-card" hidden></div>
@@ -133,9 +132,9 @@ export class Hud implements TouchClaimer {
       </div>
       <div class="ot-gate" data-in="dirigir" hidden></div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
-      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.freioMotor', 'Freio-motor'), '<em></em>')}${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
-      <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><b></b><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
-      <div class="ot-peds" data-in="dirigir">${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
+      <div class="ot-arc" data-in="dirigir">${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'), '<b></b>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
+      <div class="ot-peds" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.freioMotor', 'Freio-motor'), '<em></em>')}${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
         <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.leftArrow', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
@@ -368,7 +367,7 @@ export class Hud implements TouchClaimer {
     this.txt('.ot-box em', o.marchas ? 'M' : o.sel > 0 ? o.gear : '');
     this.gate(o);
     this.txt('.ot-lim', String(o.limit));
-    this.txt('.ot-auto b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
+    this.txt('.ot-cruise b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
     this.cls('.ot-lim', 'over', o.kmh > o.limit + 6);
     this.cls('.ot-lamp', 'on', o.lamp);
     this.cls('.ot-lamp', 'alto', o.alto);

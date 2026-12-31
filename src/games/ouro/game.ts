@@ -219,7 +219,8 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ menu ------------------------------ */
   menu(): void {
-    music.play('menu');
+    // com o filme de abertura ou o carregamento na tela, a música espera a logo (main.ts toca)
+    if (!document.querySelector('.oa-abre,.oa-carga')) music.play('menu');
     this.leave();
     this.menuEl?.destroy();
     const f = this.file;
@@ -430,7 +431,8 @@ export class Ouro implements MiniGameHandle {
       face: (n) => host().cast.me(n),
       mirror: () => {
         const d = this.drive!;
-        d.mirror = (d.mirror + 1) % 3;
+        // na cabine o do motorista já está ali fora: o botão mostra o do carona
+        d.mirror = d.view === 'cabine' ? (d.mirror === 2 ? 0 : 2) : [2, 0, 1][d.mirror];
         const b = this.wrap.querySelector('.ot-mir')?.getBoundingClientRect();
         const w = this.wrap.getBoundingClientRect();
         if (b) d.mirrorAt.splice(0, 2, w.right - b.left + 12, b.top - w.top);
@@ -484,6 +486,15 @@ export class Ouro implements MiniGameHandle {
         // apagado → baixo → (baixo e milha, se tiver) → alto → apagado
         const on = d.aceso;
         d.auto = false;
+        if (on && d.alto && d.temMilha) {
+          d.alto = false;
+          d.lamp = d.milha = this.farolVolta = true;
+          return;
+        }
+        if (on && this.farolVolta) {
+          this.farolVolta = d.lamp = d.alto = d.milha = false;
+          return;
+        }
         if (on && !d.alto && !d.milha && d.temMilha) {
           d.lamp = d.milha = true;
           return;
@@ -879,6 +890,8 @@ export class Ouro implements MiniGameHandle {
   private noteOff: (() => void) | null = null;
   private noteT = 0;
   private retDito = false;
+  /** o farol já passou pelo alto: o próximo toque depois da milha apaga */
+  private farolVolta = false;
   /** já falou do acidente que vem */
   private avisado = false;
   private temporal = false;
@@ -1408,6 +1421,7 @@ export class Ouro implements MiniGameHandle {
       }
     }
     if (d.mates) d.mates.paused = this.paused;
+    document.documentElement.dataset.passo = `${this.stage} ${d.view} carga ${d.load.toFixed(1)} ${d.efeitos?.nota ?? ''}`;
     d.step(dt);
     this.tell(dt);
     // batida na carga: avisa quanto o frete perdeu

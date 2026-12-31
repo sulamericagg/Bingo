@@ -309,7 +309,7 @@ export class Drive {
   }
   /** ar nas bolsas da carreta: 0 baixa (carregar, descarregar, solta nos pés) … 1 na altura da oficina */
   private air = 0;
-  private efeitos: Efeitos | null = null;
+  efeitos: Efeitos | null = null;
   private puff(dt: number): void {
     const to = this.rig.coupled && this.load === this.loadTo ? 1 : 0;
     this.air += Math.max(-dt * 0.55, Math.min(dt * 0.55, to - this.air));
@@ -807,7 +807,8 @@ export class Drive {
   private shake(h: number): void {
     const { rig, haul } = this;
     if (!haul.frag || !rig.coupled || this.load < 1) return;
-    const over = Math.max(0, Math.abs(rig.ax) - 3.6) + Math.max(0, Math.abs(rig.ay) - 2.9);
+    // frear forte só balança: estraga em curva exagerada e em batida (hurt)
+    const over = Math.max(0, Math.abs(rig.ay) - 2.9);
     if (over > 0 && over < 40) this.goods = Math.min(100, this.goods + over * h * haul.frag * 7);
   }
   /** mostra o caminhão quebrado de frente, com o cartão do guincho na direita */
@@ -1442,7 +1443,7 @@ export class Drive {
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
     this.via?.quadro(cam, dt, this.rig.s, this.time);
-    this.efeitos ??= new Efeitos(this.scene, this.atmos.env.particles);
+    this.efeitos ??= new Efeitos(this.scene, this.atmos.env.particles, this.tier);
     this.efeitos.update(dt, cam.position, this.truck.root, this.engine.running && !this.broken ? Math.max(this.ctl.gas, this.ctl.cruise > 0 ? 0.35 : 0) : -1, this.rig.v, { noite: this.atmos.env.sky.light.night, chuva: this.rain, dentro: inCab });
     if (inCab) this.truck.cockpit.mirrorPass(this.renderer, this.scene, this.tier);
     this.atmos.eye(inCab ? 'cabine' : 'fora');

@@ -72,7 +72,9 @@ export class Tailing {
     a = Math.max(-7, a);
     // só recua para sair da frente da ré dela
     const low = cart.v < -0.05 && rear - this.s - HL < want ? cart.v * 1.15 : 0;
-    this.v = Math.max(low, this.v + a * h);
+    // ficou muito para trás: vem para perto fora da vista; nunca chega desembestado
+    if (gap > 260) (this.s = rear - HL - 120), (this.v = Math.max(0, cart.v));
+    this.v = Math.max(low, Math.min(this.v + a * h, Math.max(0, cart.v) + 7));
     if (a < 0 && this.v < 0.12 && low === 0) this.v = 0;
     this.s += this.v * h;
     const top = rear - HL - 1.6;

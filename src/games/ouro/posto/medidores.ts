@@ -16,7 +16,7 @@ export class Medidores {
     this.el.className = 'op-corpo';
     this.el.setAttribute('data-touch-ignore', '');
     this.el.setAttribute('aria-label', t('ouro.p.corpo', 'Energia e sede'));
-    this.el.innerHTML = `<span class="op-m">${IC.raio}<i><u></u></i></span><span class="op-m">${IC.gota}<i><u></u></i></span>`;
+    this.el.innerHTML = `<span class="op-m">${IC.raio}<i class="op-duo"><u></u><u></u></i>${IC.gota}</span>`;
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     if (abre) this.el.addEventListener('click', abre);
     this.sono.className = 'op-sono';
@@ -27,10 +27,10 @@ export class Medidores {
   }
   mostra(): void {
     const { corpo: c } = this;
-    const [a, b] = this.el.querySelectorAll<HTMLElement>('.op-m');
+    const [a, b] = this.el.querySelectorAll<HTMLElement>('u');
     for (const [q, v] of [[a, c.e], [b, c.s]] as const) {
-      q.querySelector('u')!.style.width = `${Math.round(v * 100)}%`;
-      q.classList.toggle('baixo', v < 0.3);
+      q.style.width = `${Math.round(v * 50)}%`;
+      q.classList.toggle('fraco', v < 0.3);
     }
     this.sono.style.opacity = String(Math.min(0.9, cansaco(c) * 0.9));
   }
