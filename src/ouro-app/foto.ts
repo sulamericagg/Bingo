@@ -1,5 +1,5 @@
 /* FOTO DE PERFIL SOB MEDIDA — o mesmo motorista fotografado de novo com boné, óculos, cabelo, barba e roupa escolhidos,
- * na frente de um fundo desenhado aqui. Cabe em 11 letras ('m12-0a3…'), que é como viaja para os outros jogadores. */
+ * na frente de um fundo desenhado aqui. Cabe em 12 letras ('m12-0a3…'), que é como viaja para os outros jogadores. */
 import { t } from '../i18n';
 import { DRIVERS } from '../3d/people/cast';
 import type { Look } from '../3d/people/look';
@@ -7,12 +7,12 @@ import { rosto } from '../3d/people/rostos';
 import { esc } from '../ui/dom';
 
 /** ordem das letras do código */
-const OP = ['fundo', 'aro', 'corte', 'bone', 'oculos', 'cabelo', 'cor', 'barba', 'roupa', 'pano', 'riso'] as const;
+const OP = ['fundo', 'aro', 'corte', 'bone', 'oculos', 'cabelo', 'cor', 'barba', 'roupa', 'pano', 'riso', 'selfie'] as const;
 type Op = (typeof OP)[number];
 type Foto = Record<Op, number>;
 const LADO = 320;
 const CHAVE = 'bw-ouro-foto';
-const RE = /^m(\d{1,2})-([0-9a-z]{11})$/;
+const RE = /^m(\d{1,2})-([0-9a-z]{11,12})$/;
 
 const BONES: [string, string, string][] = [['#1f3d7a', '#e9e4d6', '#14264c'], ['#a3221f', '#f0ead9', '#5e1412'], ['#1c1d20', '#c9a24a', '#101113'], ['#2f6b3f', '#e8c84a', '#1c4026'], ['#e9e6dd', '#a3221f', '#b9b4a6'], ['#c56a1c', '#20222a', '#7a3f0f'], ['#6b5a44', '#d8cbb0', '#3f3426'], ['#5b2f7a', '#e9e4d6', '#371b4c'], ['#c23b78', '#f4ede4', '#7d2149'], ['#3b8fa8', '#f0ead9', '#22566a']];
 const OCULOS = ['#17181a', '#7a4a24', '#b98f3c', '#9aa0a6', '#a3221f', '#1f4d9a', '#2f6b3f', '#c23b78', '#e9e6dd'];
@@ -152,19 +152,20 @@ const prontas = new Map<string, Promise<string>>();
 async function monta(n: number, f: Foto): Promise<string> {
   const { portrait } = await import('../3d/people/portrait');
   const im = new Image();
-  im.src = await portrait(`pf${n}-${soGente(f)}`, veste(n, f));
+  const self = f.selfie > 0;
+  im.src = await portrait(`pf${n}-${soGente(f)}`, veste(n, f), f.selfie - 1);
   await im.decode();
   const c = document.createElement('canvas');
   c.width = c.height = N;
   const x = c.getContext('2d')!;
   (FUNDOS[f.fundo] ?? FUNDOS[0])(x);
   // corte: 0 a 2 aproxima; 3 a 5 a mesma coisa virado para o outro lado
-  const z = [1.12, 1.32, 0.98][f.corte % 3], w = N * z, h = (w * im.height) / im.width;
+  const z = (self ? [1, 1.2, 1] : [1.12, 1.32, 0.98])[f.corte % 3], w = N * z, h = (w * im.height) / im.width;
   if (f.corte > 2) x.translate(N, 0), x.scale(-1, 1);
   x.imageSmoothingQuality = 'high';
   x.shadowColor = 'rgba(0,0,0,.35)';
   x.shadowBlur = 14;
-  x.drawImage(im, (N - w) / 2, N * [0.03, -0.03, 0.08][f.corte % 3], w, h);
+  x.drawImage(im, (N - w) / 2, self ? (N - h) * 0.3 : N * [0.03, -0.03, 0.08][f.corte % 3], w, h);
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.shadowBlur = 0;
   if (ARO[f.aro]) {
@@ -203,7 +204,7 @@ function quadro(n: number, f: Foto | null, z: number): HTMLElement {
 const salva = (): Foto | null => {
   try {
     const c = localStorage.getItem(CHAVE) ?? '';
-    return /^[0-9a-z]{11}$/.test(c) ? le(c) : null;
+    return /^[0-9a-z]{11,12}$/.test(c) ? le(c) : null;
   } catch {
     return null;
   }
@@ -246,7 +247,7 @@ export function editor(el: HTMLElement, n: number): void {
     [t('otapp.pf.cabelo', 'Cabelo'), [['cabelo', t('otapp.pf.corteC', 'Corte'), [[0, eu, ''], ...CABELO[homem ? 'm' : 'f'].map((c, i): [number, string, string] => [i + 1, nomeCab[c], ''])]], ['cor', t('otapp.pf.cor', 'Cor'), [[0, eu, ''], ...cores(COR, 1)]]]],
     ...(homem ? [[t('otapp.pf.barba', 'Barba'), [['barba', '', [[0, eu, ''], [1, sem, ''], ...[t('otapp.pf.b1', 'Por fazer'), t('otapp.pf.b2', 'Bigode'), t('otapp.pf.b3', 'Cavanhaque'), t('otapp.pf.b4', 'Cheia'), t('otapp.pf.b5', 'Barbudo')].map((b, i): [number, string, string] => [i + 2, b, ''])]]]] as [string, Linha[]]] : []),
     [t('otapp.pf.roupa', 'Roupa'), [['roupa', t('otapp.pf.cor', 'Cor'), [[0, eu, ''], ...cores(PANO, 1)]], ['pano', t('otapp.pf.estampa', 'Estampa'), [[0, eu, ''], [1, t('otapp.pf.liso', 'Liso'), ''], [2, t('otapp.pf.xadrez', 'Xadrez'), ''], [3, t('otapp.pf.listra', 'Listrado'), '']]]]],
-    [t('otapp.pf.pose', 'Pose'), [['riso', t('otapp.pf.riso', 'Expressão'), [[0, eu, ''], [1, t('otapp.pf.serio', 'Cara séria'), ''], [2, t('otapp.pf.leve', 'De leve'), ''], [3, t('otapp.pf.sorriso', 'Sorrisão'), '']]], ['corte', t('otapp.pf.quadro', 'Enquadramento'), [0, 1, 2, 3, 4, 5].map((i): [number, string, string] => [i, `${[t('otapp.pf.z1', 'Normal'), t('otapp.pf.z2', 'De perto'), t('otapp.pf.z3', 'De longe')][i % 3]}${i > 2 ? ` ${t('otapp.pf.vira', '(virado)')}` : ''}`, ''])]]],
+    [t('otapp.pf.pose', 'Pose'), [['selfie', t('otapp.pf.selfie', 'Selfie'), [[0, t('otapp.pf.estudio', 'Sem selfie'), ''], ...[t('otapp.pf.s1', 'Cara séria'), t('otapp.pf.s2', 'Sorrindo'), t('otapp.pf.s3', 'Paz'), t('otapp.pf.s4', 'Joinha'), t('otapp.pf.s5', 'Piscada'), t('otapp.pf.s6', 'Paz e piscada'), t('otapp.pf.s7', 'Punho no rosto')].map((q, i): [number, string, string] => [i + 1, q, ''])]], ['riso', t('otapp.pf.riso', 'Expressão'), [[0, eu, ''], [1, t('otapp.pf.serio', 'Cara séria'), ''], [2, t('otapp.pf.leve', 'De leve'), ''], [3, t('otapp.pf.sorriso', 'Sorrisão'), '']]], ['corte', t('otapp.pf.quadro', 'Enquadramento'), [0, 1, 2, 3, 4, 5].map((i): [number, string, string] => [i, `${[t('otapp.pf.z1', 'Normal'), t('otapp.pf.z2', 'De perto'), t('otapp.pf.z3', 'De longe')][i % 3]}${i > 2 ? ` ${t('otapp.pf.vira', '(virado)')}` : ''}`, ''])]]],
     [t('otapp.pf.aro', 'Moldura'), [['aro', '', [[0, sem, ''], ...cores(ARO.slice(1), 1)]]]],
   ];
   let aba = 0, vez = 0, espera = 0;
@@ -289,7 +290,7 @@ export function editor(el: HTMLElement, n: number): void {
       mostra(o === 'fundo' || o === 'aro' || o === 'corte' ? 0 : 260);
     } else if ('l' in b.dataset || 'd' in b.dataset) {
       const s = 'd' in b.dataset, r = (k: number): number => Math.floor(Math.random() * k);
-      Object.assign(f, zero(), s ? { fundo: 1 + r(FUNDOS.length - 1), aro: r(ARO.length), corte: r(6), bone: r(2 + BONES.length), oculos: Math.random() < 0.5 ? 1 : 2 + r(OCULOS.length), cabelo: r(8), cor: r(9), barba: homem ? r(7) : 0, roupa: 1 + r(PANO.length), pano: r(4), riso: 1 + r(3) } : {});
+      Object.assign(f, zero(), s ? { fundo: 1 + r(FUNDOS.length - 1), aro: r(ARO.length), corte: r(6), bone: r(2 + BONES.length), oculos: Math.random() < 0.5 ? 1 : 2 + r(OCULOS.length), cabelo: r(8), cor: r(9), barba: homem ? r(7) : 0, roupa: 1 + r(PANO.length), pano: r(4), riso: 1 + r(3), selfie: Math.random() < 0.6 ? 1 + r(7) : 0 } : {});
       guarda();
       lista();
       mostra(0);

@@ -69,6 +69,23 @@ export class Convoy {
   onGone: ((id: string) => void) | null = null;
   onRoster: ((why: 'join' | 'leave', name: string) => void) | null = null;
   onEnd: (() => void) | null = null;
+  /** Pix por QR: quem está com o código na tela agora, e o dinheiro que chega */
+  readonly qr = new Set<string>();
+  onPix: ((de: string, v: number) => void) | null = null;
+  private pixes = new Map<number, (ok: boolean) => void>();
+  private pixVi = new Set<string>();
+  mostraQr(on: boolean): void {
+    this.send({ t: 'qr', on: on ? 1 : 0 });
+  }
+  /** só vale quando o outro aparelho confirma que recebeu */
+  pix(para: string, v: number): Promise<boolean> {
+    const n = Math.floor(Math.random() * 2e9);
+    return new Promise((ok) => {
+      this.pixes.set(n, (r) => (this.pixes.delete(n), ok(r)));
+      this.send({ t: 'px', to: para, v, n });
+      setTimeout(() => this.pixes.get(n)?.(false), 6000);
+    });
+  }
   readonly looks = new Map<string, TruckLook>();
   private wait = 0;
   /** mensagens mandadas e recebidas (testes) */
@@ -111,6 +128,16 @@ export class Convoy {
         if (Array.isArray(e.l)) this.onPath?.(from, (e.l as unknown[]).slice(0, 80).filter((a): a is number[] => Array.isArray(a) && a.length === 7));
       } else if (e.t === 'pg') {
         if (from === this.net.me.id && typeof e.k === 'number') this.ping = Math.max(1, Math.round(performance.now() - e.k));
+      } else if (e.t === 'qr') {
+        if (from !== this.net.me.id) this.qr[e.on ? 'add' : 'delete'](from);
+      } else if (e.t === 'px') {
+        const v = Math.floor(num(e.v, 0, 9999999)), n = num(e.n, 0, 2e9), k = `${from}:${n}`;
+        // o mesmo Pix nunca entra duas vezes
+        if (e.to !== this.net.me.id || from === this.net.me.id || v < 1 || !this.onPix) return;
+        if (!this.pixVi.has(k)) this.pixVi.add(k), this.onPix(from, v);
+        this.send({ t: 'pxok', to: from, n });
+      } else if (e.t === 'pxok') {
+        if (e.to === this.net.me.id) this.pixes.get(num(e.n, 0, 2e9))?.(true);
       } else if (e.t === 'bye') {
         this.saiu.add(from);
       } else if (e.t === 'hi') {
@@ -156,6 +183,7 @@ export class Convoy {
   private pgH = 0;
   private tira(id: string): void {
     this.looks.delete(id);
+    this.qr.delete(id);
     this.onGone?.(id);
   }
   private some(id: string): void {

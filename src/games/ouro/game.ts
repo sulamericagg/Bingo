@@ -155,6 +155,14 @@ export class Ouro implements MiniGameHandle {
     // o comboio pode nascer com o pátio já aberto
     if (this.drive) this.drive.mates ??= new Mates(this.drive.scene);
     net.onLook = (id) => this.dressMate(id);
+    net.onPix = (de, v) => {
+      const n = net.name(de);
+      this.anota();
+      this.sv!.money += v;
+      this.anota(t('ouro.t.pixDe', 'Pix de {n}', { n }));
+      this.keep();
+      this.telefone().recebeu(n, v);
+    };
     net.onOffer = () => this.offer();
     net.onPos = (id, a, fl, job) => {
       const m = this.drive?.mates?.get(id, net.name(id));
@@ -598,7 +606,7 @@ export class Ouro implements MiniGameHandle {
   private tel: Telefone | null = null;
   private telefone(): Telefone {
     if (this.tel) return this.tel;
-    const d = () => this.drive!;
+    const d = () => this.drive!, eu = this;
     const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.max(0, Math.round(m / 10) * 10)} m`);
     const tel = (this.tel = new Telefone(this.wrap, {
       radio: () => this.radios(),
@@ -639,6 +647,20 @@ export class Ouro implements MiniGameHandle {
         eu: () => host().cast.mine(),
         nome: (i) => host().cast.name?.(i) || `${t('ouro.driver', 'Motorista')} ${i + 1}`,
         foto: (i, px) => host().cast.driver(i, px),
+      },
+      get qr() {
+        const net = eu.net;
+        if (!net) return undefined;
+        return {
+          eu: () => net.net.me.id,
+          mostra: (on: boolean) => net.mostraQr(on),
+          // o primeiro que estiver com o código na tela
+          perto: () => {
+            const p = net.peers.find((q) => q.id !== net.net.me.id && net.qr.has(q.id));
+            return p ? { id: p.id, nome: p.name, foto: (px: number) => host().cast.player(p.skin, px) } : null;
+          },
+          manda: (id: string, v: number) => net.pix(id, v),
+        };
       },
       banco: {
         saldo: () => this.sv!.money,
@@ -1506,6 +1528,7 @@ export class Ouro implements MiniGameHandle {
       enche: (g) => this.tank(1, g),
       guarda: () => this.keep(),
       sai: () => this.larga(),
+      tel: { troca: () => this.telefone().troca(), guarda: () => this.tel?.aberto && this.tel.fecha(), aberto: () => !!this.tel?.aberto, qr: () => this.tel?.qrVirado ?? null },
     });
   }
   /** energia e sede (posto/energia.ts) */

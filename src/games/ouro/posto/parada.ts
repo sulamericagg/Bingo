@@ -17,6 +17,7 @@ import { eu } from './elenco';
 import { IC } from './icones';
 import { Pe } from './pe';
 import type { Acampa, Botao } from './acampa';
+import { FoneMao } from './fone';
 import type { Lavagem } from './lavagem';
 
 export interface PostoO {
@@ -34,6 +35,8 @@ export interface PostoO {
   guarda(): void;
   /** voltou para o volante */
   sai(): void;
+  /** o telefone, também a pé; `qr` = código na tela virada para a outra pessoa */
+  tel?: { troca(): void; guarda(): void; aberto(): boolean; qr(): HTMLCanvasElement | null };
 }
 type Modo = 'menu' | 'pe' | 'lavar' | 'tela' | 'espera';
 /** uma tela que desenha por conta própria (lavagem, balcão, cozinha, sono) */
@@ -59,6 +62,8 @@ export class Posto {
   private outra = document.createElement('button');
   private terceira = document.createElement('button');
   private volta = document.createElement('button');
+  private fone = document.createElement('button');
+  private naMao: FoneMao | null = null;
   private morto = false;
   private fazendo = false;
   private visto = '';
@@ -75,7 +80,15 @@ export class Posto {
     this.acao.style.display = this.outra.style.display = this.terceira.style.display = 'none';
     this.volta.className = 'op-b op-volta';
     this.volta.innerHTML = `${IC.seguir}<span>${t('ouro.p.seguir', 'Seguir viagem')}</span>`;
-    for (const b of [this.menu, this.acao, this.outra, this.terceira, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.fone.className = 'op-b op-volta op-fone';
+    this.fone.setAttribute('aria-label', t('ouro.telefone', 'Telefone'));
+    this.fone.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 5h3"/></svg>';
+    this.fone.style.display = 'none';
+    this.fone.addEventListener('click', () => {
+      sfx.click();
+      this.o.tel?.troca();
+    });
+    for (const b of [this.fone, this.menu, this.acao, this.outra, this.terceira, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.volta.addEventListener('click', () => {
       sfx.click();
       this.recua();
@@ -91,7 +104,7 @@ export class Posto {
         sfx.click();
         void this.usa(b.dataset.k ?? '');
       });
-    o.wrap.append(this.toque, this.menu, this.acao, this.outra, this.terceira, this.volta);
+    o.wrap.append(this.toque, this.menu, this.acao, this.outra, this.terceira, this.volta, this.fone);
     this.botoes();
     // o corpo do motorista já vem vindo: "Descer" responde na hora
     void this.chama();
@@ -128,6 +141,8 @@ export class Posto {
     this.modo = m;
     this.menu.classList.toggle('some', m !== 'menu');
     this.toque.style.display = m === 'pe' ? '' : 'none';
+    this.fone.style.display = m === 'pe' && this.o.tel ? '' : 'none';
+    if (m !== 'pe') this.o.tel?.guarda();
     this.acao.style.display = this.outra.style.display = this.terceira.style.display = 'none';
     this.visto = '';
     this.volta.style.display = m === 'espera' || m === 'tela' ? 'none' : '';
@@ -315,6 +330,12 @@ export class Posto {
     const antes = pe.estado;
     pe.passo(dt);
     this.acampa?.passo(dt);
+    const T = this.o.tel;
+    if (T) {
+      if (T.aberto() && pe.estado !== 'pe') T.guarda();
+      if (T.aberto()) this.naMao ??= new FoneMao(pe, this.o.drive.scene);
+      this.naMao?.passo(dt, T.aberto(), T.qr());
+    }
     if (antes === 'sobe' && pe.estado === 'dentro') {
       this.o.drive.olho = null;
       return this.poe('menu');
@@ -346,6 +367,8 @@ export class Posto {
     this.lav?.fecha();
     this.tela?.fecha();
     this.acampa?.dispose();
+    this.naMao?.dispose();
+    this.fone.remove();
     this.pe?.dispose();
     this.o.drive.olho = null;
     for (const e of [this.menu, this.toque, this.acao, this.outra, this.terceira, this.volta]) e.remove();

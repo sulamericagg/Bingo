@@ -91,3 +91,12 @@ Nome da rede no telefone: TruckGran (letra e caminhão do dono; sem a moldura de
 - [x] (1.0.17) Carro no acostamento/fora da pista enterrado no chão; física ruim ao sair da pista (atravessa o chão)
 - [x] (1.0.17) Opção de cadeira no acampamento (ripa, banco bonito, cadeira de abrir e fechar, cores) = T63
 - [ ] Folhas de textura mandadas em 31/12 (terra vermelha, areia, brita, grama, barro com pneu, calçada; pneu, chapa xadrez, telha, tinta riscada, couro, madeira; asfalto trincado, asfalto novo, buraco remendado, cascalho, concreto): ver o que serve para a obra e o chão. Confirmar a origem e pedir os arquivos separados e grandes
+
+### Pedidos de 31/12 (selfie e mensagens de verdade)
+- [ ] Selfie na foto de perfil: boneco em sete poses (séria, sorrindo, paz, joinha, piscada, paz e piscada, punho no rosto), tudo editável. As fotos mandadas são só referência de pose: não entram no jogo nem no repositório.
+- [ ] Mensagem de verdade entre jogadores: conversa com amigo, criar grupo, convidar e adicionar.
+- [ ] Notificação no celular de verdade com o jogo fechado, com som próprio.
+- [ ] Tocar na notificação abre direto a conversa, sem intro nem carregar o mundo.
+- [ ] Aba "Celular" no menu principal: usar o telefone sem entrar na viagem.
+- [ ] Câmera: modo selfie e tripé (a pé: apoia o telefone, temporizador, entra no quadro e faz pose). Reusar src/3d/people/selfie.ts e a câmera a pé (drive.olho).
+- Notificação real no Android precisa do projeto Firebase do dono (google-services.json e a chave FCM_SERVICE_ACCOUNT nos segredos do GitHub); server/push.ts já envia.

@@ -6,6 +6,7 @@ import { driverById } from './cast';
 import type { Look } from './look';
 import { Actor, LID } from './motion';
 import { makePerson } from './person';
+import { posa } from './selfie';
 
 /** muda quando o desenho das pessoas muda: os guardados antigos deixam de valer */
 const STORE = 'gente-retratos-2';
@@ -13,23 +14,23 @@ const live = new Map<string, Promise<string>>();
 export const SIZE = [384, 480] as const;
 
 /** endereço da imagem; `look` só para quem não é do elenco fixo */
-export function portrait(id: string, look?: Look): Promise<string> {
+export function portrait(id: string, look?: Look, selfie = -1): Promise<string> {
   let p = live.get(id);
   if (!p) {
     const l = look ?? driverById(id)?.look;
-    p = l ? kept(id, l) : Promise.reject(new Error('sem retrato: ' + id));
+    p = l ? kept(id, l, selfie) : Promise.reject(new Error('sem retrato: ' + id));
     p.catch(() => live.delete(id));
     live.set(id, p);
   }
   return p;
 }
-async function kept(id: string, l: Look): Promise<string> {
+async function kept(id: string, l: Look, selfie: number): Promise<string> {
   const key = `/retrato/${encodeURIComponent(id)}`;
   // sem armazenamento (página sem https, modo privado) só não guarda entre uma abertura e outra
   const box = await globalThis.caches?.open(STORE).catch(() => null);
   const old = await box?.match(key).catch(() => undefined);
   if (old) return URL.createObjectURL(await old.blob());
-  const b = await queue(() => shoot(l));
+  const b = await queue(() => (selfie < 0 ? shoot(l) : shoot(l, 512, 512, selfie)));
   await box?.put(key, new Response(b, { headers: { 'Content-Type': b.type } })).catch(() => 0);
   return URL.createObjectURL(b);
 }
@@ -59,22 +60,29 @@ function open(): NonNullable<typeof studio> {
   return (studio = { r, s, c: new THREE.PerspectiveCamera(20, 1, 0.1, 10) });
 }
 /** fotografa; o segundo contexto gráfico fecha sozinho depois de um tempo parado */
-export async function shoot(l: Look, w: number = SIZE[0], h: number = SIZE[1]): Promise<Blob> {
+export async function shoot(l: Look, w: number = SIZE[0], h: number = SIZE[1], selfie = -1): Promise<Blob> {
   const p = await makePerson(l, { size: 1024 });
   const { r, s, c } = open();
   clearTimeout(off);
   s.add(p.root);
   const a = new Actor(p);
-  a.play('parado', {}, true);
-  p.root.updateMatrixWorld(true);
-  const e = a.rig.point('eyeL').add(a.rig.point('eyeR')).multiplyScalar(0.5);
-  c.position.set(e.x + 0.42, e.y - 0.02, e.z + 1.62);
-  a.look = c.position.clone();
-  for (let i = 0; i < 50; i++) a.update(1 / 60);
-  p.face.blinkL = p.face.blinkR = LID;
-  c.aspect = w / h;
-  c.lookAt(e.x, e.y - 0.06, e.z - 0.06);
-  c.updateProjectionMatrix();
+  if (selfie >= 0) {
+    const rosto = posa(selfie, p, a, c);
+    for (let i = 0; i < 70; i++) a.update(1 / 60);
+    rosto();
+  } else {
+    a.play('parado', {}, true);
+    p.root.updateMatrixWorld(true);
+    const e = a.rig.point('eyeL').add(a.rig.point('eyeR')).multiplyScalar(0.5);
+    c.position.set(e.x + 0.42, e.y - 0.02, e.z + 1.62);
+    a.look = c.position.clone();
+    for (let i = 0; i < 50; i++) a.update(1 / 60);
+    p.face.blinkL = p.face.blinkR = LID;
+    c.fov = 20;
+    c.aspect = w / h;
+    c.lookAt(e.x, e.y - 0.06, e.z - 0.06);
+    c.updateProjectionMatrix();
+  }
   p.flush();
   r.setSize(w, h, false);
   r.render(s, c);

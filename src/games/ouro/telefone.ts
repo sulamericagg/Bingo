@@ -65,12 +65,14 @@ export interface Liga {
   sinal(): number;
   /** o elenco inteiro, para a rede: quem segue, quem é seguido */
   gente: { n: number; eu(): number; nome(i: number): string; foto(i: number, px: number): HTMLElement };
+  /** Pix por QR com quem está no comboio: mostra o meu, lê o de quem está perto, manda */
+  qr?: { eu(): string; mostra(on: boolean): void; perto(): { id: string; nome: string; foto(px: number): HTMLElement } | null; manda(id: string, v: number): Promise<boolean> };
   banco: { saldo(): number; extrato(): { v: number; n: string; h: string }[]; paga(v: number, nome: string, rotulo?: string): boolean };
   /** o que a pessoa responde, com os números da viagem de agora */
   responde(q: Quem, txt: string): string;
   fala(txt: string): void;
 }
-type Tela = 'bloqueio' | 'casa' | 'camera' | 'galeria' | 'foto' | 'edita' | 'gram' | 'perfil' | 'bio' | 'avatar' | 'pessoas' | 'alguem' | 'banco' | 'extrato' | 'pix' | 'valor' | 'recibo' | 'story' | 'prosa' | 'ligacoes' | 'teclado' | 'naoexiste' | 'conversa' | 'ligacao' | 'mapa' | 'tempo' | 'empresa' | 'ajustes' | 'papel';
+type Tela = 'bloqueio' | 'casa' | 'camera' | 'galeria' | 'foto' | 'edita' | 'gram' | 'perfil' | 'bio' | 'avatar' | 'pessoas' | 'alguem' | 'banco' | 'extrato' | 'pix' | 'receber' | 'ler' | 'valor' | 'recibo' | 'story' | 'prosa' | 'ligacoes' | 'teclado' | 'naoexiste' | 'conversa' | 'ligacao' | 'mapa' | 'tempo' | 'empresa' | 'ajustes' | 'papel';
 type Anda = 'abre' | 'fecha' | 'frente' | 'tras' | 'nada';
 
 let banco: Promise<IDBDatabase> | null = null;
@@ -244,6 +246,8 @@ interface Rede {
   seg: number[];
 }
 const DIA = 86400000;
+const QRI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM18 18h2v2h-2zM18.5 13.5v1.5M14 19.5h1"/></svg>';
+const LEI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M7 12h10"/></svg>';
 
 export class Telefone {
   private el: HTMLElement | null = null;
@@ -430,6 +434,7 @@ export class Telefone {
     return this.papel.startsWith('f') && this.papelUrl ? `linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.3)),url(${this.papelUrl}) center/cover` : FUNDOS[+this.papel || 0] ?? FUNDOS[0];
   }
   fecha(): void {
+    if (this.qrVirado) (this.qrVirado = null), this.l.qr?.mostra(false);
     this.corta?.();
     this.corta = undefined;
     // guardou o aparelho com ele tocando: conta como recusada
@@ -550,6 +555,8 @@ export class Telefone {
       banco: () => this.banco(anda),
       extrato: () => this.extrato(anda),
       pix: () => this.pix(anda),
+      receber: () => this.receber(anda),
+      ler: () => this.ler(anda),
       valor: () => this.valor(anda),
       recibo: () => this.recibo(anda),
       story: () => this.story(anda, posts),
@@ -1151,7 +1158,7 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
     if (!this.carregaBanco(anda)) return;
     const b = this.l.banco, nome = this.l.motorista();
     this.pinta(
-      `<div class="tl-bt">${this.rosto()}<div><b>${esc(nome)}</b><small>${esc(t('ouro.t.conta', 'Conta da empresa'))}</small></div><i class="tl-tb">TruckBank</i></div><div class="tl-c tl-bc"><div class="tl-sa"><div><small>${esc(t('ouro.t.saldo', 'Saldo atual'))}</small><big></big></div><button data-ve aria-label="${esc(t('ouro.t.mostra', 'Mostrar ou esconder o saldo'))}">${I.olho}</button></div><div class="tl-at"><button data-ex>${I.lista}<span>${esc(t('ouro.t.extrato', 'Extrato'))}</span></button><button data-px>${I.pix}<span>${esc(t('ouro.t.pagarPix', 'Pagar Pix'))}</span></button></div><h4>${esc(t('ouro.t.ultimos', 'Últimos lançamentos'))}</h4>${this.lanc(b.extrato().slice(0, 4))}</div>`,
+      `<div class="tl-bt">${this.rosto()}<div><b>${esc(nome)}</b><small>${esc(t('ouro.t.conta', 'Conta da empresa'))}</small></div><i class="tl-tb">TruckBank</i></div><div class="tl-c tl-bc"><div class="tl-sa"><div><small>${esc(t('ouro.t.saldo', 'Saldo atual'))}</small><big></big></div><button data-ve aria-label="${esc(t('ouro.t.mostra', 'Mostrar ou esconder o saldo'))}">${I.olho}</button></div><div class="tl-at"><button data-ex>${I.lista}<span>${esc(t('ouro.t.extrato', 'Extrato'))}</span></button><button data-px>${I.pix}<span>${esc(t('ouro.t.pagarPix', 'Pagar Pix'))}</span></button></div><div class="tl-at"><button data-qr="receber">${QRI}<span>${esc(t('ouro.t.receberB', 'Receber'))}</span></button><button data-qr="ler">${LEI}<span>${esc(t('ouro.t.lerB', 'Ler QR'))}</span></button></div><h4>${esc(t('ouro.t.ultimos', 'Últimos lançamentos'))}</h4>${this.lanc(b.extrato().slice(0, 4))}</div>`,
       anda,
       { classe: 'tl-bk' },
     );
@@ -1160,7 +1167,8 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
     poe();
     this.toque('[data-ve]', () => ((this.ve = !this.ve), poe()));
     this.toque('[data-ex]', () => void this.vai('extrato', 'frente'));
-    this.toque('[data-px]', () => void this.vai('pix', 'frente'));
+    this.toque('[data-px]', () => ((this.alvoQr = null), void this.vai('pix', 'frente')));
+    this.toque('[data-qr]', (b) => void this.vai(b.dataset.qr as Tela, 'frente'));
   }
   private lanc(l: { v: number; n: string; h: string }[]): string {
     return l.map((e) => `<div class="tl-lc"><i class="${e.v < 0 ? 's' : 'e'}">${e.v < 0 ? I.sai : I.entra}</i><div>${esc(e.n)}<small>${esc(e.h)}</small></div><b class="${e.v < 0 ? '' : 'e'}">${reais(e.v, true)}</b></div>`).join('') || `<p class="tl-x">${esc(t('ouro.t.semLanc', 'Nada por aqui ainda. O próximo frete já aparece.'))}</p>`;
@@ -1173,8 +1181,66 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
     this.pinta(`${this.topo(t('ouro.t.paraQuem', 'Pix para quem?'), 'banco')}<div class="tl-c tl-bc">${l.map((i) => `<button class="tl-z" data-pq="${i}">${this.rg(i)}<div><b>${esc(g.nome(i))}</b><p>${esc(this.arroba(g.nome(i)))}</p></div></button>`).join('')}</div>`, anda, { classe: 'tl-bk' });
     this.toque('[data-pq]', (b) => ((this.paraI = +b.dataset.pq!), (this.para = g.nome(this.paraI)), (this.quantia = ''), void this.vai('valor', 'frente')));
   }
+  /* ---- Pix por QR ---- */
+  /** pagando alguém de verdade, pelo código dele */
+  private alvoQr: { id: string; nome: string; foto(px: number): HTMLElement } | null = null;
+  /** o código na tela virada para a outra pessoa; o aparelho na mão (posto/fone.ts) mostra o mesmo */
+  qrVirado: HTMLCanvasElement | null = null;
+  private receber(anda: Anda): void {
+    this.pinta(`${this.topo(t('ouro.t.receber', 'Receber Pix'), 'banco')}<div class="tl-qr">${this.rosto()}<b>${esc(this.l.motorista())}</b><div><canvas></canvas></div><p>${esc(t('ouro.t.qrDica', 'Vire o telefone para quem vai pagar. A pessoa lê, põe o valor e pronto.'))}</p></div><div class="tl-p"><button class="tl-k" data-vira>${esc(t('ouro.t.vira', 'Virar para a pessoa'))}</button></div>`, anda, { classe: 'tl-bk' });
+    const c = this.t.querySelector('canvas')!, v = this.vez;
+    void import('qrcode').then((q) => q.toCanvas(c, `truckbank:${this.l.qr?.eu() ?? 'eu'}`, { width: 240, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0f2036', light: '#ffffff' } })).then(() => v === this.vez && (c.style.cssText = 'width:100%;height:auto'));
+    this.toque('[data-vira]', () => this.vira(c));
+  }
+  /** meia volta do aparelho: aparecem as costas dele; tocar vira de novo */
+  private vira(c: HTMLCanvasElement | null): void {
+    const el = this.el, q = el?.querySelector<HTMLElement>('.tl-q');
+    if (!el || !q || !!c === !!this.qrVirado) return;
+    this.qrVirado = c;
+    this.l.qr?.mostra(!!c);
+    sfx.click();
+    const g = (a: number) => `perspective(900px) rotateY(${a}deg)`;
+    q.animate([{ transform: g(0) }, { transform: g(c ? 90 : -90) }], { duration: 190, easing: 'ease-in', fill: 'forwards' }).onfinish = (e) => {
+      q.querySelector('.tl-co')?.remove();
+      if (this.qrVirado) {
+        const b = document.createElement('button');
+        b.className = 'tl-co';
+        b.innerHTML = `<i><u></u><u></u></i><b>${esc(t('ouro.t.mostrando', 'Mostrando o QR'))}</b><small>${esc(this.l.qr ? t('ouro.t.esperaPix', 'Esperando o pagamento…') : t('ouro.t.semComboio', 'Só recebe de quem está no seu comboio.'))}</small><em>${esc(t('ouro.t.desvira', 'Toque para virar de volta'))}</em>`;
+        b.addEventListener('click', () => this.vira(null));
+        q.appendChild(b);
+      }
+      (e.target as Animation).cancel();
+      q.animate([{ transform: g(c ? -90 : 90) }, { transform: g(0) }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    };
+  }
+  /** chegou dinheiro de alguém do comboio */
+  recebeu(nome: string, v: number): void {
+    toca('fone-caixa');
+    tap();
+    notify(t('ouro.t.recebeu', 'Pix de {v} recebido de {n}', { v: reais(v), n: nome }), { icon: 'check' });
+    if (this.qrVirado) this.vira(null), this.depois(700, () => void this.vai('banco', 'tras'));
+  }
+  private ler(anda: Anda): void {
+    this.pinta(`${this.topo(t('ouro.t.lerQr', 'Pagar com QR'), 'banco')}<div class="tl-le"><canvas></canvas><i></i><p></p></div>`, anda);
+    const p = this.t.querySelector('.tl-le p')!, i = this.t.querySelector('.tl-le i')!;
+    const olha = (n: number): void => {
+      const q = this.l.qr?.perto() ?? null;
+      p.textContent = q ? t('ouro.t.achouQr', 'QR de {n}', { n: q.nome }) : !this.l.qr ? t('ouro.t.semComboio2', 'Entre em um comboio para pagar alguém pelo QR.') : t('ouro.t.apontaQr', 'Aponte para o QR da outra pessoa');
+      i.classList.toggle('on', !!q);
+      if (q && n > 2) {
+        tap();
+        sfx.click();
+        (this.alvoQr = q), (this.para = q.nome), (this.quantia = '');
+        return void this.vai('valor', 'frente');
+      }
+      this.depois(350, () => olha(q ? n + 1 : 0));
+    };
+    olha(0);
+  }
   private valor(anda: Anda): void {
-    this.pinta(`${this.topo(t('ouro.t.quantoPix', 'Quanto?'), 'pix')}<div class="tl-vl">${this.rg(this.paraI)}<b>${esc(this.para)}</b><big>R$ 0</big><small>${esc(t('ouro.t.tem', 'Saldo'))} ${reais(this.l.banco.saldo())}</small></div><div class="tl-tc">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map((k) => `<button data-k="${k}">${k === '⌫' ? I.apaga : k}</button>`).join('')}</div><div class="tl-p"><button class="tl-k" data-ok>${esc(t('ouro.t.enviaPix', 'Enviar Pix'))}</button></div>`, anda, { classe: 'tl-bk' });
+    const deQr = this.alvoQr;
+    this.pinta(`${this.topo(t('ouro.t.quantoPix', 'Quanto?'), 'pix')}<div class="tl-vl">${deQr ? '<span class="tl-av" data-dq></span>' : this.rg(this.paraI)}<b>${esc(this.para)}</b><big>R$ 0</big><small>${esc(t('ouro.t.tem', 'Saldo'))} ${reais(this.l.banco.saldo())}</small></div><div class="tl-tc">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map((k) => `<button data-k="${k}">${k === '⌫' ? I.apaga : k}</button>`).join('')}</div><div class="tl-p"><button class="tl-k" data-ok>${esc(t('ouro.t.enviaPix', 'Enviar Pix'))}</button></div>`, anda, { classe: 'tl-bk' });
+    if (deQr) this.t.querySelector('[data-dq]')!.replaceChildren(deQr.foto(96));
     const big = this.t.querySelector('.tl-vl big')!, ok = this.t.querySelector<HTMLElement>('[data-ok]')!;
     let certo = false;
     const poe = () => {
@@ -1195,6 +1261,18 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
       // segundo toque confirma
       if (!certo) return void ((certo = true), (ok.textContent = t('ouro.t.confirma', 'Confirmar {n}', { n: reais(v) })));
       if (ok.classList.contains('esp')) return;
+      if (deQr) {
+        ok.classList.add('esp');
+        ok.innerHTML = `<span class="gira"></span>${esc(t('ouro.t.enviando', 'Enviando…'))}`;
+        // só sai do saldo depois que o outro aparelho confirma
+        return void this.l.qr?.manda(deQr.id, v).then((foi) => {
+          ok.classList.remove('esp');
+          if (!foi) return poe(), notify(t('ouro.t.qrNao', 'O Pix não chegou. Nada foi descontado.'), { icon: 'warning' });
+          this.l.banco.paga(v, deQr.nome);
+          this.espera = false;
+          if (this.el && this.tela === 'valor') void this.vai('recibo', 'frente');
+        });
+      }
       const n = this.l.sinal();
       if (!n) {
         if (this.pixFila.reduce((a, e) => a + e.v, v) > this.l.banco.saldo()) return notify(t('ouro.t.semSaldo', 'Saldo insuficiente.'), { icon: 'warning' });
@@ -1373,12 +1451,17 @@ ${r.seg.length > 2 ? `<button class="tl-sp" data-lp="seg"><span>${r.seg.slice(0,
       const g = this.t.querySelector('.tl-lk big');
       if (g && g.textContent !== v) g.textContent = v;
     }
-    if (this.tela !== 'camera' && this.tela !== 'mapa') return;
+    if (this.tela !== 'camera' && this.tela !== 'mapa' && this.tela !== 'ler') return;
     this.tq -= dt;
     if (this.tq > 0 && !this.bate) return;
     this.tq = this.tela === 'mapa' ? 0.25 : 0.08;
     const c = this.t.querySelector('canvas');
     if (!c) return;
+    if (this.tela === 'ler') {
+      const w = 196, h = 300, k = Math.min(cv.width / w, cv.height / h);
+      if (c.width !== w) (c.width = w), (c.height = h);
+      return void c.getContext('2d')!.drawImage(cv, (cv.width - w * k) / 2, (cv.height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    }
     if (this.tela === 'mapa') {
       this.l.mapa(c.getContext('2d')!, c.width, c.height);
       const h = this.linhas(this.l.caminho());

@@ -66,3 +66,6 @@
 /* o dedo que ensina a levar o garfo à boca */
 .op-guia { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; pointer-events: none; transition: opacity 0.2s; }
 .op-guia i { display: block; width: 100%; height: 100%; border-radius: 50%; background: rgba(255, 255, 255, 0.55); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); box-sizing: border-box; }
+
+.op-b.op-fone { width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 16px; }
+.op-fone svg { width: 26px; height: 26px; }
