@@ -20,6 +20,8 @@ def aro(R,n,plano):   # imas em volta do volante, entre e sobre os raios. plano:
 # medidas no espaco da propria peca (three: y para cima)
 IMAS={'A':{'alavanca':[('ima_punho',(.075,-.32,0),(0,0,1),(1,0,0))],'pino':[('ima_pino',(0,.016,0),(1,0,0),(0,1,0))]},
  'B':{'volante1':aro(.30,15,'xy'),'volante2':aro(.27,15,'xz'),'botao':[('ima_botao',(0,0,.045),(0,1,0),(0,0,1))]},
+ 'D':{f'valv{i}':aro(.24,15,'xy') for i in (1,2,3)},
+ 'E':{'rodat':aro(.27,15,'xy'),**{f'chav{i}':[('ima_punho',(.065,.30,0),(0,0,1),(1,0,0))] for i in (1,2,3,4)},'cabo':[('ima_punho',(0,0,0),(1,0,0),(0,1,0))],'botaop':[('ima_botao',(0,0,-.06),(0,1,0),(0,0,-1))]},
  'C':{'manivela':[('ima_punho',(0,.36,-.18),(0,0,1),(0,1,0)),('ima_haste',(0,.10,-.08),(0,1,0),(0,0,1))],'alav2':[('ima_punho',(.075,.34,0),(0,0,1),(1,0,0))]}}
 def grava(nome,pecas):
     f=os.path.join(D,nome+'.glb');b=open(f,'rb').read();n=struct.unpack('<I',b[12:16])[0];g=json.loads(b[20:20+n]);resto=b[20+n:];N=g['nodes']

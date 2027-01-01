@@ -31,3 +31,4 @@ input[type=range]{width:min(320px,70vw);height:44px;accent-color:#d8a45c;backgro
 .leg_am{position:sticky;top:-6px;z-index:2;height:min(150px,30vh);margin:0 0 6px;background:url(../assets/telas/recepcao27.jpg) center 60%/cover;border:1px solid #c6924e66;overflow:hidden}.leg_am #legenda_am{max-width:80%}
 .leg_am{position:sticky;top:0;z-index:1;height:92px;margin-bottom:8px;background:url(../assets/telas/recepcao27.jpg) center/cover;border-radius:6px;overflow:hidden}#legenda_am{position:absolute!important;inset:auto 0 8px!important;width:auto!important;transform:none!important}
 .dif{display:grid;gap:4px;width:100%;text-align:left;padding:14px 18px;margin:0 0 10px;white-space:normal}.dif b{font-size:1.15em}.dif span{opacity:.75;font-weight:400}.mini{font-size:.82em;opacity:.6}
+.missoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.missoes .dif{margin:0}#f_corpo h3{margin:16px 0 8px;font-size:1.1em}

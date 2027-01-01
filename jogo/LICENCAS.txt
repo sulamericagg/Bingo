@@ -10,3 +10,4 @@ Licenca CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
 Sons CC0 do Freesound: florianreichelt 459964, daboy291 138091, IENBA 698697, tonmayster 685111, TRP 616840, qubodup 741035, Pipelenisf 620616
 Texturas ambientCG (CC0). Fontes Limelight e Barlow Condensed (OFL). three.js (MIT).
+Musicas: trilha original da Team Ross Productions. Todos os direitos reservados.

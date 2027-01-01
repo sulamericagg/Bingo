@@ -43,6 +43,16 @@ export const FALAS={
  p2_cega:['protagonista','Ela passou do meu lado, e não me viu.'],
  p2_corre:['protagonista','Não, não, não!'],
  p2_apagou:['protagonista','Outra luz igual. Quem foi que acendeu isso?'],
+ p_vapor:['protagonista','Vapor. Se eu passar por ali, me queimo.'],
+ p_acesa:['protagonista','A caldeira tá acesa. Quem é que acendeu isso?'],
+ p_relogio:['protagonista','Três relógios. Tem que ficar tudo no verde.'],
+ p_pegada:['protagonista','Essas pegadas... não são minhas.'],
+ p_cabo:['protagonista','Falta o cabo dessa chave.'],
+ p_tranco:['protagonista','Ei! Alguma coisa puxou de volta.'],
+ p_tambor:['protagonista','O cabo caiu. Mas ainda tem coisa batendo lá dentro.'],
+ p_porta:['protagonista','Isso veio do outro lado da porta.'],
+ g_caldeira:['guia','Esta é a nossa casa da caldeira. Ela trabalha dia e noite, e nunca reclama!'],
+ g_torra:['guia','Aqui o cacau dança no calor. Por favor, não abram o tambor.'],
  g_mao:['guia','Segurem bem a mão de quem veio com vocês.'],
 };
-export const GRAVADAS=new Set(['p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
+export const GRAVADAS=new Set(['p_vapor','p_acesa','p_relogio','p_pegada','p_cabo','p_tranco','p_tambor','p_porta','g_caldeira','g_torra','p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
