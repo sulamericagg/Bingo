@@ -2,5 +2,5 @@
 export const CAPITULOS=[
  {n:1,titulo:'O caminho do cacau',texto:'A fábrica fechou há décadas. A visita guiada ainda espera por você.',arte:'homem',mao:true,cor:'#e0a25a',fundo:'#000',musica:'menu'},
  {n:2,titulo:'Não encoste nos fios',texto:'Do outro lado da porta, alguma coisa rosa ainda está mastigando.',arte:'homem',mao:true,cor:'#e0a25a',fundo:'#000',musica:'menu'},
- {n:3,titulo:'Quem faz barulho perde',texto:'No setor do wafer, as caixas empilhadas mudam de lugar quando você não olha.',arte:'homem',mao:true,cor:'#e0a25a',fundo:'#000',musica:'menu'},
+ {n:3,titulo:'Não faça barulho',texto:'No setor do wafer, as caixas empilhadas mudam de lugar quando você não olha.',arte:'homem',mao:true,cor:'#e0a25a',fundo:'#000',musica:'menu'},
 ];
