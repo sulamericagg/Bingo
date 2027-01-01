@@ -75,7 +75,7 @@ void main(){
  vec3 aN=abs(N); vec2 g=aN.y>.6?vP.xz:(aN.x>aN.z?vP.zy:vP.xy); vec3 sj=texture2D(uSuj,g*.11).rgb; vec3 sk=texture2D(uSuj,g*.43+.37).rgb;
  alb*=mix(.66,1.12,sj.r)*mix(.86,1.08,sk.g); ro=clamp(ro+(sj.g-.5)*.28,.06,1.);
  if(uPiso<.5) alb*=mix(.62,1.,smoothstep(-.02,.5,vP.y+(sk.r-.5)*.4));
- float poca=0.; if(uPiso>.5){ poca=smoothstep(.60,.70,texture2D(uSuj,vP.xz*.052+.13).r*.8+sk.r*.2)*uMolh; alb*=1.-.45*poca; ro=mix(ro*.72,.06,poca); n=normalize(mix(n,N,poca*.93)); }
+ float poca=0.; if(uPiso>.5){ poca=smoothstep(.60,.70,texture2D(uSuj,vP.xz*.052+.13).r*.8+sk.r*.2)*uMolh; alb*=1.-.45*poca; ro=mix(ro*.72,.17,poca); n=normalize(mix(n,N,poca*.93)); }
  float sa=vP.x<18.15?mix(uLig.x,uLig.y,smoothstep(7.,13.,vP.x)):(vP.x<26.05?uLig.z:uLig.w); float sc=vP.x<26.05?uCeu.x:uCeu.y;
  vec3 la=dec(texture2D(uLa,vL).rgb,6.)*sa, lc=dec(texture2D(uLc2,vL).rgb,8.)*sc;
  vec3 dm=normalize((uBm+uBx)*.5+vec3(0.,1.5,0.)-vP); float bp=clamp(1.+dot(n-N,dm)*1.5,.25,1.8); vec3 luz=(la+lc)*bp;
@@ -89,7 +89,7 @@ void main(){
 #ifdef REFLEXO
  if(uPiso>.5&&N.y>.9){ vec2 s=gl_FragCoord.xy/uTela; vec3 rf=textureLod(uRef,vec2(s.x,s.y)+n.xz*vec2(.05,-.05),ro*4.2).rgb; en=mix(en,rf,smoothstep(.75,.3,ro)); }
 #endif
- float fo=1.-ro*.55; vec3 c=dif*luz+en*F*fo*oc*1.6;
+ if(uPiso>.5){ float le=dot(en,vec3(.33)); en=mix(vec3(le)*vec3(1.05,1.,.9),en,.45)/(1.+le*.35); } float fo=1.-ro*.55; vec3 c=dif*luz+en*F*fo*oc*1.6;
  c+=lanterna(vP,n,v,dif,ro,f0)+ponto(vP,n,dif);
 #ifdef MONSTRO
  c+=dif*vA*.0;
@@ -149,7 +149,7 @@ export class Motor{
       const vis=[]; this.cena.traverse(o=>{ if((o.userData.semReflexo||o.userData.piso)&&o.visible){ o.visible=false; vis.push(o); } }); const li=U.uLi.value; const old=U.uRef.value; U.uRef.value=null; this.inverte(true); r.setRenderTarget(this.R); r.setClearColor(0,1); r.clear(); r.render(this.cena,k); this.inverte(false); U.uRef.value=old; for(const o of vis) o.visible=true; }
     r.setRenderTarget(this.A); r.setClearColor(this.fundo||0,1); r.clear(true,true,false); r.render(this.cena,this.cam); if(this.maoCena.children.length&&!this.semMao){ r.clearDepth(); r.render(this.maoCena,this.maoCam); }
     let bl=null; if(this.D.length){ let s=this.A; this.D.forEach((d,i)=>{ const u=this.mB.uniforms; u.a.value=s.texture; u.p.value.set(.5/s.width,.5/s.height); u.lim.value=i===0?.55:0; this.q(this.mB,d); s=d; }); for(let i=3;i>=0;i--){ const u=this.mU.uniforms; u.a.value=s.texture; u.b.value=this.D[i].texture; u.p.value.set(1/s.width,1/s.height); this.q(this.mU,this.Up[i]); s=this.Up[i]; } bl=s.texture; }
-    const f=this.mF.uniforms; f.a.value=this.A.texture; f.b.value=bl; f.blo.value=bl?.16*(p.bloom??1):0; f.exp_.value=p.exp; f.velho.value=p.velho||0; f.preto.value=p.preto; f.dano.value=p.dano; f.abb.value=c.abb?(.007+p.abb*.3):0; f.tom.value=p.tom; f.sat.value=p.sat; f.branco.value=p.branco; f.t.value=t; f.grao.value=c.grao; f.vin.value=c.vinheta; f.brilho.value=p.brilho;
+    const f=this.mF.uniforms; f.a.value=this.A.texture; f.b.value=bl; f.blo.value=bl?.16*(p.bloom??1):0; f.exp_.value=p.exp; f.velho.value=p.velho||0; f.preto.value=p.preto; f.dano.value=p.dano; f.abb.value=c.abb?(.002+p.abb*.3):0; f.tom.value=p.tom; f.sat.value=p.sat; f.branco.value=p.branco; f.t.value=t; f.grao.value=c.grao; f.vin.value=c.vinheta; f.brilho.value=p.brilho;
     const fx=c.aa==='fxaa',sh=c.sharp||(c.esc*this.din<.9?.18:0); this.q(this.mF,this.L); const x=this.mX.uniforms; x.a.value=this.L.texture; x.px.value.set(1/this.w,1/this.h); x.fx.value=fx?1:0; x.sh.value=sh; this.q(this.mX,null); }
   inverte(on){ // reflexo inverte a ordem dos vertices: troca o lado desenhado
     this.cena.traverse(o=>{ if(o.isMesh){ const m=o.material; if(Array.isArray(m)) return; if(on){ if(m.side===THREE.FrontSide){ m.side=THREE.BackSide; m.userData.inv=1; } } else if(m.userData.inv){ m.side=THREE.FrontSide; m.userData.inv=0; } } }); }

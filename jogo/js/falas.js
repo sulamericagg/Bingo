@@ -4,6 +4,7 @@ export const FALAS={
  p_caiu:['protagonista','Ah... onde eu caí?'],
  p_camera:['protagonista','A câmera... isso não é a mesma sala.'],
  p_gente:['protagonista','Tem gente na foto. Não tem ninguém aqui.'],
+ p_lembranca:['protagonista','Vou levar um. De lembrança.'],
  p_energia:['protagonista','Tem energia aqui?'],
  p_radio:['protagonista','Isso tá vindo do rádio?'],
  p_porra:['protagonista','Que porra é essa?'],
