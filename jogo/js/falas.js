@@ -46,6 +46,20 @@ export const FALAS={
  p2_cega:['protagonista','Ela passou do meu lado, e não me viu.'],
  p2_corre:['protagonista','Não, não, não!'],
  p2_apagou:['protagonista','Outra luz igual. Quem foi que acendeu isso?'],
+ g3_wafer:['guia','Setor quatro: o wafer! Crocante por fora, e vazio por dentro.'],
+ p3_fechou:['protagonista','Fechou. Claro que fechou.'],
+ p3_forno:['protagonista','Tá sem a forma. Sem ela, esse forno não assa nada.'],
+ p3_pilha:['protagonista','Essa pilha de caixas... não tava aqui.'],
+ p3_bolacha:['protagonista','Três desenhos. Igual aos tambores da porta.'],
+ g3_prensa:['guia','Esta é a nossa prensa. Três moldes, uma só mordida!'],
+ p3_moldes:['protagonista','Três encaixes vazios. Os moldes devem estar por aqui.'],
+ g3_silencio:['guia','Atenção, crianças. Aqui a gente brinca de estátua. Quem faz barulho, perde.'],
+ p3_cobra:['protagonista','Não eram caixas. Nunca foram caixas.'],
+ p3_ouve:['protagonista','Ela não tem olho. Ela escuta.'],
+ p3_cabine:['protagonista','A sineta chama ela pra baixo da prensa. Eu só preciso estar na alavanca.'],
+ p3_esmaga:['protagonista','Fica aí. Fica quieta aí.'],
+ p3_apagou:['protagonista','Três. Quem é que tá ligando esses bichos?'],
+ g3_caramelo:['guia','A seguir, o setor do caramelo. Não toquem em nada. Está quente.'],
  p_vapor:['protagonista','Vapor. Se eu passar por ali, me queimo.'],
  p_acesa:['protagonista','A caldeira tá acesa. Quem é que acendeu isso?'],
  p_relogio:['protagonista','Três relógios. Tem que ficar tudo no verde.'],
@@ -58,4 +72,4 @@ export const FALAS={
  g_torra:['guia','Aqui o cacau dança no calor. Por favor, não abram o tambor.'],
  g_mao:['guia','Segurem bem a mão de quem veio com vocês.'],
 };
-export const GRAVADAS=new Set(['p_caixa','p_simb','p_marca','p_vapor','p_acesa','p_relogio','p_pegada','p_cabo','p_tranco','p_tambor','p_porta','g_caldeira','g_torra','p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
+export const GRAVADAS=new Set(['g3_wafer','p3_fechou','p3_forno','p3_pilha','p3_bolacha','g3_prensa','p3_moldes','g3_silencio','p3_cobra','p3_ouve','p3_cabine','p3_esmaga','p3_apagou','g3_caramelo','p_caixa','p_simb','p_marca','p_vapor','p_acesa','p_relogio','p_pegada','p_cabo','p_tranco','p_tambor','p_porta','g_caldeira','g_torra','p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
