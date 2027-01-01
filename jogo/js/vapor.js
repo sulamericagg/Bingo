@@ -22,7 +22,7 @@ export async function cria(c){ const {j,ef,lig,it,dep,espera,fala,obje,salva,obj
  const fu=new THREE.Mesh(new THREE.CircleGeometry(.183,30),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uK:{value:0},uSuj:U.uSuj,uLp:U.uLp,uLd:U.uLd,uLi:U.uLi},vertexShader:'varying vec2 u; varying vec3 w; void main(){ u=uv; w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',fragmentShader:`uniform sampler2D uSuj; uniform float uK,uLi; uniform vec3 uLp,uLd; varying vec2 u; varying vec3 w; void main(){ float s=texture2D(uSuj,u*.35+.2).r,f=texture2D(uSuj,u*1.3).g; vec3 l=w-uLp; float d=length(l),li=uLi*smoothstep(.85,.97,dot(l/d,uLd))/(1.+d*d*.16); float a=.96*smoothstep(0.,.25,1.-uK*1.5+(s-.5)*.9*step(.01,uK)); gl_FragColor=vec4(vec3(.035,.027,.02)*(.25+f)*(.5+li*.5),a*(.9+.1*f)); }`})); fu.position.set(...P3(VX[2],15.446,1.12)); fu.userData.semSombra=true; G.add(fu);
  // cabo no chao, do quadro ate o comando da porta
  const fio=cabo([[18.80,2.8,.70],[18.84,2.83,.10],[19.05,3.3,.02],[19.35,4.7,.02],[19.86,5.9,.02],[20.05,6.9,.02],[21.2,7.32,.02],[22.7,7.40,.02],[24.2,7.05,.02],[24.9,6.74,.03],[25.0,6.60,.16],[25.0,6.585,.92]],await matFio(c.sE,'B')); G.add(fio);
- const jt=X.jato({p:[20,6.74,2.60],n:110}),pt=X.jato({p:[TB[0]+.05,TB[1]-.72,1.28],n:60,po:1}),pd=X.jato({p:[25.93,8,2.32],n:130,po:1,larg:1.45}); G.add(jt,pt,pd);
+ const jt=X.jato({p:[20,6.68,2.85],n:110}),pt=X.jato({p:[TB[0]+.05,TB[1]-.72,1.28],n:60,po:1}),pd=X.jato({p:[25.93,8,2.32],n:130,po:1,larg:1.45}); G.add(jt,pt,pd);
  const jc=M.cx(19.25,6.5,20.75,7.35);
  // ---------- cinema: a camera sai da cabeca dele, com cortes, e volta
  const {filme,corta,camera}=c.cine;

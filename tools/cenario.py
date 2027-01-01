@@ -313,7 +313,7 @@ def monta():
     painelplaca('art_placa_cacau',(17.85,8.85,3.36),(17.85,7.15,3.36),(17.85,7.15,3.95),(17.85,8.85,3.95))
     # ------------------------------------------------ CORREDOR x18..26
     fx=[(0,.32,'azulvinho'),(.32,1.6,'azulejo'),(1.6,1.82,'azulvinho'),(1.82,3.0,'reboco')]
-    parede(P,[(18.3,6.5),(26,6.5)][::1],fx);parede(P,[(26,9.5),(18.3,9.5)],fx)
+    parede(P,[(18.3,6.5),(26,6.5)][::1],fx,[(1.1,2.3,0,2.3)]);parede(P,[(26,9.5),(18.3,9.5)],fx,[(2.4,3.55,0,2.3)])   # vaos da torrefacao e da caldeira
     for i in range(7):
         a,b=max(ys[i],6.5),min(ys[i+1],9.5)
         if b>a:
