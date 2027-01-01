@@ -4,7 +4,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt
 W=os.environ['TRAB'];OUT=sys.argv[1];T=int(sys.argv[2]);MAX={'lamp':6.,'ceu':8.}
 rng=np.random.default_rng(0)
-for s in 'AB':
+for s in (sys.argv[3] if len(sys.argv)>3 else 'AB'):
     for c in ('lamp','ceu'):
         p=f'{W}/{s}_{c}_{T}.npy'
         if not os.path.exists(p): continue

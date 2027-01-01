@@ -18,6 +18,19 @@ export const FALAS={
  g_circulo:['guia','Consegue ver o círculo amarelo? É ali que a nossa chuva de chocolate começa.'],
  g_reservatorio:['guia','Antes do banho, confira se o reservatório está pronto.'],
  g_campainha:['guia','Quando ouvirem a campainha, a próxima etapa estará começando.'],
+ g2_sala:['guia','Bem-vindos à sala da goma! Aqui o chiclete estica, estica, e nunca acaba.'],
+ g2_fios:['guia','Atenção, crianças. Não encostem nos fios.'],
+ g2_sente:['guia','A goma sente cada toque. Por isso, mãos para dentro da faixa.'],
+ g2_esteira:['guia','Na esteira, a goma é puxada, cortada e embrulhada. Tudo em um minuto!'],
+ g2_corram:['guia','O passeio continua. Por favor, não corram.'],
+ g2_wafer:['guia','A seguir, a prensa de wafer. Cuidado com as mãos.'],
+ p2_solta:['protagonista','Sai. Sai da minha mão!'],
+ p2_fusivel:['protagonista','Falta um fusível aqui.'],
+ p2_alto:['protagonista','Tá colado lá em cima. A mão não alcança.'],
+ p2_teto:['protagonista','Isso tava no teto esse tempo todo?'],
+ p2_cega:['protagonista','Ela passou do meu lado, e não me viu.'],
+ p2_corre:['protagonista','Não, não, não!'],
+ p2_apagou:['protagonista','Outra luz igual. Quem foi que acendeu isso?'],
  g_mao:['guia','Segurem bem a mão de quem veio com vocês.'],
 };
-export const GRAVADAS=new Set(['c_audio','p_caiu','p_energia','p_radio','p_porra','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao']);
+export const GRAVADAS=new Set(['c_audio','p_caiu','p_energia','p_radio','p_porra','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);

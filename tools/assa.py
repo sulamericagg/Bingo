@@ -5,11 +5,11 @@
 import sys,os,math,time;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import bpy,numpy as np,bmesh
 W=os.environ['TRAB'];cmd,sala=sys.argv[1:3];BL=f'{W}/{sala}.blend';t0=time.time()
-GR={'A':['A','alavanca','catraca1','catraca2'],'B':['B','volante1','volante2','botao','sino','porta3']}[sala]
+GR={'A':['A','alavanca','catraca1','catraca2'],'B':['B','volante1','volante2','botao','sino','porta3'],'C':['C','porta4','grade1','grade2','batedor','braco','esteira','rolo1','rolo2','manivela','botao2','botao3','fusivel','guilhotina','alav2','canos']}[sala]
 if cmd=='uv':
     import cena
-    O,L=cena.prepara();vl=bpy.context.view_layer
-    for g in ('A','B'):  # separa o que emite luz
+    O,L=cena.prepara(sala);vl=bpy.context.view_layer
+    for g in (['C'] if sala=='C' else ['A','B']):  # separa o que emite luz
         o=O[g];bpy.ops.object.select_all(action='DESELECT');o.select_set(True);vl.objects.active=o
         ix=[i for i,m in enumerate(o.data.materials) if m.name in('lampada','vidro')];sel=np.isin(np.array([p.material_index for p in o.data.polygons]),ix)
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='DESELECT');bpy.ops.object.mode_set(mode='OBJECT');o.data.polygons.foreach_set('select',sel)
@@ -24,10 +24,10 @@ if cmd=='uv':
     bpy.ops.object.mode_set(mode='OBJECT');import ilhas;ilhas.arruma([O[n] for n in GR],2048);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True,rotate_method='CARDINAL',margin_method='FRACTION',margin=.0009,shape_method='AABB');bpy.ops.object.mode_set(mode='OBJECT')
     for n in GR: print(n,'tri',sum(len(p.vertices)-2 for p in O[n].data.polygons))
-    import json;json.dump(L,open(f'{W}/luzes.json','w'));bpy.ops.wm.save_as_mainfile(filepath=BL)
+    import json;json.dump(L,open(f'{W}/luzes{sala if sala=="C" else ""}.json','w'));bpy.ops.wm.save_as_mainfile(filepath=BL)
 elif cmd=='luz':
     import json,cena
-    cam,tam,am=sys.argv[3],int(sys.argv[4]),int(sys.argv[5]);bpy.ops.wm.open_mainfile(filepath=BL);sc=bpy.context.scene;L=json.load(open(f'{W}/luzes.json'));cena.luzes(L,sala,int(cam=='lamp'),int(cam=='ceu'))
+    cam,tam,am=sys.argv[3],int(sys.argv[4]),int(sys.argv[5]);bpy.ops.wm.open_mainfile(filepath=BL);sc=bpy.context.scene;L=json.load(open(f'{W}/luzes{sala if sala=="C" else ""}.json'));cena.luzes(L,sala,int(cam=='lamp'),int(cam=='ceu'))
     im=bpy.data.images.new('luz',tam,tam,float_buffer=True,alpha=True);im.colorspace_settings.name='Non-Color'
     bpy.ops.object.select_all(action='DESELECT');ms=set()
     for n in GR: o=bpy.data.objects[n];o.select_set(True);o.data.uv_layers.active=o.data.uv_layers['luz'];ms|=set(o.data.materials)

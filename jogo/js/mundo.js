@@ -1,6 +1,6 @@
 // Colisao e alturas. Coordenadas da planta: x leste, y norte, z altura. No three: (x, z, -y).
 export const P3=(x,y,z=0)=>[x,z,-y];
-const B=[],C=[];const cx=(x0,y0,x1,y1,z0=0,z1=9,o={})=>{const b={x0,y0,x1,y1,z0,z1,on:true,...o};B.push(b);return b;};const ci=(x,y,r,z0=0,z1=9)=>C.push({x,y,r,z0,z1});
+const SET={1:{B:[],C:[]},2:{B:[],C:[]}}; let B=SET[1].B,C=SET[1].C; export let caixas=B; export function usa(n){ B=caixas=SET[n].B; C=SET[n].C; } export const cx=(x0,y0,x1,y1,z0=0,z1=9,o={})=>{const b={x0,y0,x1,y1,z0,z1,on:true,...o};B.push(b);return b;};export const ci=(x,y,r,z0=0,z1=9)=>C.push({x,y,r,z0,z1});
 // recepcao
 cx(-1,-1,0,17);cx(-1,-1,18.3,0);cx(-1,16,18.3,17);cx(18,-1,18.3,6.5);cx(18,9.5,18.3,17);cx(17.85,6.3,18.35,6.68);cx(17.85,9.32,18.35,9.7);
 for(const [a,b] of [[0,13.5],[18,13.5]]) for(let i=0;i<=6;i++){const t=(a?0:90)+15*i,r=Math.PI/180*t,X=(a?15.5:2.5)+3.3*Math.cos(r),Y=13.5+3.3*Math.sin(r);ci(X,Y,.8);}
@@ -23,8 +23,7 @@ for(const [x,y,h] of [[30.6,14.9,4],[36,11.9,5],[35.6,3.4,5],[46.6,11.2,5],[47.2
 for(const [x,y] of [[31.45,14.4],[36.9,12.5],[47.4,10.5]]) ci(x,y,.3,0,.8);
 for(const [x,y] of [[27,5.4],[27,4.6],[48.9,14.9],[55.2,4.5],[55.3,5.4],[43.6,.8]]) ci(x,y,.33,0,.95);
 cx(53.5,2,55.1,3.8);cx(55.84,4.9,56,6);
-export const caixas=B,circ=C;
-export function chao(x,y,z){ let h=0; if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return h; }
+export function chao(x,y,z){ let h=0; if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return x>56.2?0:h; }
 export const metal=(x,y,z)=>z>.15;
 export function move(p,dx,dy,r=.3,alt=1.7){ const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.1)); for(let i=0;i<n;i++){ p.x+=dx/n;p.y+=dy/n; for(let k=0;k<3;k++){ let mexeu=false; for(const b of B){ if(!b.on||b.z1<p.z+.3||b.z0>p.z+alt) continue; if(b.escada&&p.y>.3&&p.y<1.8&&(p.z>.5||p.x<46.9)) continue; const qx=Math.min(Math.max(p.x,b.x0),b.x1),qy=Math.min(Math.max(p.y,b.y0),b.y1); let ex=p.x-qx,ey=p.y-qy,d=Math.hypot(ex,ey); if(d<r){ if(d<1e-5){ const a=[p.x-b.x0,b.x1-p.x,p.y-b.y0,b.y1-p.y],j=a.indexOf(Math.min(...a)); if(j===0)p.x=b.x0-r; else if(j===1)p.x=b.x1+r; else if(j===2)p.y=b.y0-r; else p.y=b.y1+r; } else { p.x=qx+ex/d*r;p.y=qy+ey/d*r; } mexeu=true; } }
   for(const c of C){ if(c.z1<p.z+.3||c.z0>p.z+alt) continue; const ex=p.x-c.x,ey=p.y-c.y,d=Math.hypot(ex,ey)||1e-4; if(d<r+c.r){ p.x=c.x+ex/d*(r+c.r);p.y=c.y+ey/d*(r+c.r);mexeu=true; } } if(!mexeu) break; } } }

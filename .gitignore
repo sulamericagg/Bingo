@@ -2,3 +2,7 @@ __pycache__/
 node_modules/
 *.blend
 *.npy
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
