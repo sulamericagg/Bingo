@@ -15,3 +15,6 @@ export const NOMES={
 const ver=new Set(); export const revela=q=>ver.add(q);
 export const nome=q=>{ const n=NOMES[q]; return !n?'':n.nome&&(!n.segredo||ver.has(q))?n.nome:n.sem; };
 export const txt=t=>t.replace(/\{(\w+)\}/g,(_,q)=>nome(q)); // "{comprador} ligou"
+
+// quem faz o jogo (creditos, na ordem)
+export const EQUIPE=[['Diogo Kinder (DK Ross)','Criador da Team Ross, programador, roteirista e beta tester'],['Kinder Ross','Direção artística'],['Isabele Oliveira','Marketing, roteirista e beta tester'],['Sofia Kinder','Setor criativo'],['Amanda Cunha','Setor criativo'],['Estúdio SULAMÉRICA','Vozes'],['Danúbia Cunha','Tradução']];

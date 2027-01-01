@@ -1,0 +1,16 @@
+# nada do que e gravado ou copiado entra no repositorio (que e publico)
+assets/
+jogo/
+build/
+__pycache__/
+*.zip
+*.webm
+*.mp4
+*.m4a
+*.wav
+*.ogg
+*.mp3
+*.y4m
+*.mjpeg
+gravacoes/
+projetos/

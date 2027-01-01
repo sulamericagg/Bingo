@@ -1,0 +1,17 @@
+// Tudo o que foi gravado, aberto da memoria do aparelho quando precisa: movimentos de camera, rostos, pontos e quadros do video.
+import * as THREE from 'three'; import * as G from './guarda.js'; import {PONTOS} from './cabeca.js';
+// arquivo de quadros: "CFQ1", n, depois n tamanhos, depois os JPEG em fila. Um JPEG (recorte do rosto) por quadro rastreado.
+export class Quadros{ constructor(blob,ini,tam,uvs){ this.b=blob;this.ini=ini;this.tam=tam;this.uvs=uvs;this.c=new Map; this.ind={}; this.ult=null; this.tex=new THREE.Texture; this.tex.flipY=false; this.tex.generateMipmaps=false; this.tex.minFilter=THREE.LinearFilter; }
+  static async abre(blob,pontos,n){ const h=new Uint32Array(await blob.slice(0,8).arrayBuffer()); if(h[0]!==0x31514643||h[1]>500000) throw Error('quadros'); const t=new Uint32Array(await blob.slice(8,8+h[1]*4).arrayBuffer()),ini=[]; let o=8+h[1]*4; for(const x of t){ ini.push(o); o+=x; } return new Quadros(blob,ini,t,pontos); }
+  async busca(i){ if(this.c.has(i)||i>=this.tam.length||i<0) return; this.c.set(i,null); try{ const im=await createImageBitmap(new Blob([this.b.slice(this.ini[i],this.ini[i]+this.tam[i])],{type:'image/jpeg'})); this.c.set(i,im); }catch{ this.c.delete(i); } if(this.c.size>40) for(const k of this.c.keys()){ if(this.c.size<=30) break; if(k<i-3||k>i+24){ this.c.get(k)?.close(); this.c.delete(k); } } }
+  // mostra o quadro i; se ainda nao abriu, fica no anterior com os pontos do anterior (rosto e pontos sempre casados)
+  pega(i){ for(let k=i;k<i+10;k++) this.busca(k); let j=this.c.get(i)?i:null; if(j===null){ for(let k=1;k<6&&j===null;k++) if(this.c.get(i-k)) j=i-k; } if(j===null) j=this.ult; if(j===null||(!this.c.get(j)&&j!==this.ult)) return null; if(j!==this.ult&&this.c.get(j)){ this.tex.image=this.c.get(j); this.tex.needsUpdate=true; this.ult=j; const u=this.uv??=new Float32Array(PONTOS*2),P=this.uvs,o=j*478*3; for(let k=0;k<PONTOS;k++){ u[k*2]=P[o+k*3]/32767;u[k*2+1]=P[o+k*3+1]/32767; } } return this; } }
+export class Midia{ constructor(){ this.m=new Map; this.cs=new Map; this.ao=()=>{}; }
+  esquece(){ this.m.clear(); this.cs.clear(); }
+  camera(p,t){ if(!t) return null; const k=t.arquivo; if(!this.cs.has(k)){ this.cs.set(k,null); G.le(p.id,k).then(b=>b?.text()).then(s=>{ const j=JSON.parse(s||'null'); if(Array.isArray(j?.amostras)){ this.cs.set(k,j.amostras); this.ao(); } }).catch(()=>{}); } return this.cs.get(k); }
+  poeCamera(arq,am){ this.cs.set(arq,am); }
+  // captura pronta para tocar, ou null enquanto abre
+  ja(p,id){ const c=p.capturas.find(c=>c.id===id); if(!c) return null; let v=this.m.get(id); if(!v){ v={ajuste:0}; this.m.set(id,v); v.pr=this.abre(p,c,v); } v.ajuste=c.ajuste; v.volume=c.volume; return v.ok?v:null; }
+  async espera(p){ await Promise.all(p.capturas.map(c=>{ this.ja(p,c.id); return this.m.get(c.id).pr; })); for(const q of p.planos) for(const t of q.tomadas) this.camera(p,t); for(let i=0;i<100&&[...this.cs.values()].some(v=>!v);i++) await new Promise(r=>setTimeout(r,20)); }
+  async abre(p,c,v){ try{ if(c.rosto){ const b=await G.le(p.id,c.rosto); v.rosto=b?JSON.parse(await b.text()):null; if(c.pontos&&c.quadros){ const [a,q]=await Promise.all([G.le(p.id,c.pontos),G.le(p.id,c.quadros)]); if(a&&q){ const pt=new Int16Array(await a.slice(8).arrayBuffer()); if(pt.length>=v.rosto.t.length*478*3) v.quadros=await Quadros.abre(q,pt); } } } }catch(e){ console.warn('captura',c.id,e.message); } v.ok=true; this.ao(); }
+}

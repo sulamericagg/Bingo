@@ -111,7 +111,13 @@ uniform vec3 uBrasa;
 #endif
 vec2 eq(vec3 d){ return vec2(atan(d.x,-d.z)*.15915494+.5,acos(clamp(d.y,-1.,1.))*.31830989); }
 vec3 dec(vec3 c,float m){ return pow(c,vec3(2.2))*m; }
-void main(){
+#if defined(MONSTRO)&&!defined(SOLTO)&&!defined(GARRA)
+uniform float uAf;
+#define CORTA if(uAf>0.&&vA>.16&&vP.y>.36+.34*fract(sin(dot(floor(vP*26.),vec3(12.9,78.2,37.7)))*43758.5)*(1.3-vA)) discard;
+#else
+#define CORTA
+#endif
+void main(){ CORTA
  vec3 N=normalize(vN); vec2 U0=vU;
  vec3 dp1=dFdx(vP),dp2=dFdy(vP); vec2 du1=dFdx(vU),du2=dFdy(vU); vec3 p2=cross(dp2,N),p1=cross(N,dp1); vec3 Tg=p2*du1.x+p1*du2.x,Bt=p2*du1.y+p1*du2.y; float im=inversesqrt(max(max(dot(Tg,Tg),dot(Bt,Bt)),1e-12));
  float cav=1.;
@@ -215,6 +221,8 @@ export async function sala(gltf,nome,opv={}){ const P='assets/',L=n=>textura(P+'
 // ---------------------------------------------------------------- renderizador + pos
 const TV=`varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 const passe=(f,un)=>new THREE.ShaderMaterial({vertexShader:TV,fragmentShader:'precision highp float; varying vec2 u; '+f,uniforms:un,depthTest:false,depthWrite:false});
+// corpo que muda de forma (po, derretendo) precisa da mesma conta na sombra; o que ainda nao existe nao faz sombra
+const SB=new WeakMap(),sombraDe=m=>{ let s=SB.get(m); if(!s){ s=new THREE.ShaderMaterial({uniforms:m.uniforms,vertexShader:VERT,fragmentShader:'varying float vA; varying vec3 vP; void main(){ if(vA>.4&&vP.y>.3) discard; gl_FragColor=vec4(0.); }',defines:m.defines,side:THREE.DoubleSide,colorWrite:false}); s.allowOverride=false; SB.set(m,s); } return s; };
 export class Motor{
   constructor(cv){ this.r=new THREE.WebGLRenderer({canvas:cv,antialias:false,alpha:false,powerPreference:'high-performance',stencil:false,depth:false}); this.r.outputColorSpace=THREE.LinearSRGBColorSpace; this.r.toneMapping=THREE.NoToneMapping; this.r.autoClear=false; this.r.info.autoReset=false; this.r.shadowMap.type=THREE.PCFSoftShadowMap; const gl=this.gl=this.r.getContext(); this.hf=!!gl.getExtension('EXT_color_buffer_float')||!!gl.getExtension('EXT_color_buffer_half_float');
     this.cam=new THREE.PerspectiveCamera(62,16/9,.05,120); this.cena=new THREE.Scene(); this.maoCena=new THREE.Scene(); this.maoCam=new THREE.PerspectiveCamera(44,1,.02,6); this.maoMundo=new THREE.PerspectiveCamera; this.maoMundo.layers.set(1); this.tri=new THREE.Mesh(new THREE.PlaneGeometry(2,2)); this.tri.frustumCulled=false; this.ps=new THREE.Scene(); this.ps.add(this.tri); this.pc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -242,7 +250,7 @@ export class Motor{
     U.uTela.value.set(w,h); this.cam.aspect=w/h; this.cam.updateProjectionMatrix(); this.maoCam.aspect=w/h; this.maoCam.updateProjectionMatrix(); }
   q(m,alvo){ this.tri.material=m; this.r.setRenderTarget(alvo); this.r.render(this.ps,this.pc); }
   desenha(t){ const r=this.r,c=this.cfg,p=this.pos; this.rastro?.grava(r); r.info.reset(); this.cam.updateMatrixWorld();
-    if(this.S&&U.uLi.value>0&&!this.semSombra){ const s=this.sc; s.position.copy(U.uLp.value); s.up.set(0,1,0); s.lookAt(U.uLp.value.clone().add(U.uLd.value)); s.updateMatrixWorld(); U.uSmM.value.multiplyMatrices(s.projectionMatrix,s.matrixWorldInverse); r.setRenderTarget(this.S); r.clear(true,true,false); const vis=[]; this.cena.traverse(o=>{ if(o.userData.semSombra&&o.visible){ o.visible=false; vis.push(o); } }); this.cena.overrideMaterial=this.dm; const au=r.shadowMap.enabled; r.shadowMap.enabled=false; r.render(this.cena,s); r.shadowMap.enabled=au; this.cena.overrideMaterial=null; for(const o of vis) o.visible=true; }
+    if(this.S&&U.uLi.value>0&&!this.semSombra){ const s=this.sc; s.position.copy(U.uLp.value); s.up.set(0,1,0); s.lookAt(U.uLp.value.clone().add(U.uLd.value)); s.updateMatrixWorld(); U.uSmM.value.multiplyMatrices(s.projectionMatrix,s.matrixWorldInverse); r.setRenderTarget(this.S); r.clear(true,true,false); const vis=[]; const tr=[]; this.cena.traverse(o=>{ if(o.userData.semSombra&&o.visible){ o.visible=false; vis.push(o); } else if(o.isMesh&&o.material.defines?.MONSTRO){ tr.push(o,o.material); o.material=sombraDe(o.material); } }); this.cena.overrideMaterial=this.dm; const au=r.shadowMap.enabled; r.shadowMap.enabled=false; r.render(this.cena,s); r.shadowMap.enabled=au; this.cena.overrideMaterial=null; for(const o of vis) o.visible=true; for(let i=0;i<tr.length;i+=2) tr[i].material=tr[i+1]; }
     if(this.R&&!this.semReflexo&&this.cam.position.y>.02){ const k=this.rc,a=this.cam; k.copy(a,false); k.matrixAutoUpdate=false; const m=new THREE.Matrix4().makeScale(1,-1,1); k.matrixWorld.multiplyMatrices(m,a.matrixWorld); k.matrixWorldInverse.copy(k.matrixWorld).invert(); 
       // espelha: usa projecao com X invertido para manter a orientacao das faces e reamostra com u invertido
       const pm=a.projectionMatrix.clone(); const pl=new THREE.Plane(new V3(0,1,0),-.015).applyMatrix4(k.matrixWorldInverse); const cp=new V4(pl.normal.x,pl.normal.y,pl.normal.z,pl.constant),e=pm.elements; const qv=new V4((Math.sign(cp.x)+e[8])/e[0],(Math.sign(cp.y)+e[9])/e[5],-1,(1+e[10])/e[14]); cp.multiplyScalar(2/cp.dot(qv)); e[2]=cp.x;e[6]=cp.y;e[10]=cp.z+1;e[14]=cp.w; k.projectionMatrix.copy(pm); k.projectionMatrixInverse.copy(pm).invert(); k.matrixWorldAutoUpdate=false;

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>ChoccoFun Estúdio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=overlays-content"><meta name="theme-color" content="#14100d">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-WiVeeV/3AWfbstSc1zWhNA/bphVcmVdQ5e9rO9LJU1I='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="css/estudio.css">
+<script type="importmap">{"imports":{"three":"./jogo/vendor/three.module.min.js"}}</script></head><body>
+<main id="app">
+<section id="lista" hidden><header><h1><b>ChoccoFun</b> Estúdio</h1><div class="lado"><button id="l_abre" data-i="abrir">Abrir arquivo</button><button id="l_novo" class="forte" data-i="mais">Nova cena</button></div></header><div id="l_cartoes"></div></section>
+<section id="mesa" hidden>
+<nav id="trilho" aria-label="Partes do projeto"><button data-v="sair" data-i="volta" aria-label="Voltar aos projetos"></button><button data-v="palco" data-i="palco">Palco</button><button data-v="vozes" data-i="voz">Vozes</button><button data-v="camera" data-i="camera">Câmera</button><button data-v="montagem" data-i="tesoura">Montagem</button><button data-v="ficha" data-i="ficha">Ficha</button></nav>
+<div id="area"><div id="vista"><canvas id="cv"></canvas><canvas id="giz"></canvas><div id="legenda" aria-live="off"></div><p id="semcam" hidden>Sem câmera neste ponto</p></div>
+<div id="t_palco" class="aba" hidden></div><div id="t_vozes" class="aba" hidden></div><div id="t_camera" class="aba" hidden></div><div id="t_montagem" class="aba" hidden></div><div id="t_ficha" class="aba" hidden></div></div>
+<div id="abrindo" hidden><i></i><span>Abrindo o cenário</span></div></section>
+<div id="folhas"></div><div id="recado" role="status"></div>
+<div id="vire"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M8 40c0 10 6 16 14 16M22 56l-5-4M22 56l-5 4"/></svg><p>Vire o celular de lado</p></div>
+</main><script type="module" src="js/app.js"></script></body></html>

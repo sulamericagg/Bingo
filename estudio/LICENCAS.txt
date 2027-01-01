@@ -1,0 +1,17 @@
+ChoccoFun Estudio - licencas de terceiros (todas permitem uso comercial)
+
+MediaPipe Tasks Vision 1.5.0 e o modelo Face Landmarker, do Google: Apache License 2.0
+  Em vendor/mediapipe (LICENSE e NOTICE junto). Modificado: o envio de metricas de uso ao Google foi desligado em vision_bundle.mjs.
+Malha de rosto canonica do MediaPipe (js/malha_rosto.js, de canonical_face_model.obj): Apache License 2.0
+  Modificada: labios fechados e malha simplificada em texto; as expressoes foram feitas pela Team Ross.
+three.js 0.180 (vem do jogo, jogo/vendor): MIT
+Fontes Limelight e Barlow Condensed (vem do jogo): SIL Open Font License 1.1
+Cenarios, criaturas, texturas e sons do jogo: ver jogo/LICENCAS.txt (o APK leva uma copia)
+
+So no aplicativo Android:
+androidx.webkit e androidx.core: Apache License 2.0
+ARCore SDK (com.google.ar:core 1.58.0): termos da Google em https://developers.google.com/ar/develop/terms
+  O SDK e usado pela biblioteca publicada, sem mudanca. O servico "Google Play Services para RA" e instalado a parte pelo dono do celular.
+  Os termos pedem que o aplicativo avise que usa o ARCore: o aviso esta em "Como a camera se mexe".
+
+Bonecos, cabeca, poses, palcos provisorios, icones e codigo do Estudio: feitos pela Team Ross. Nada foi tirado de outros jogos.
