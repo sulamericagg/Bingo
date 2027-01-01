@@ -5,7 +5,7 @@
 import sys,os,math,time;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import bpy,numpy as np,bmesh
 W=os.environ['TRAB'];cmd,sala=sys.argv[1:3];BL=f'{W}/{sala}.blend';t0=time.time()
-GR={'A':['A','alavanca','catraca1','catraca2','fone','pino'],'B':['B','volante1','volante2','botao','sino','porta3'],'C':['C','porta4','grade1','grade2','batedor','braco','esteira','rolo1','rolo2','manivela','botao2','botao3','fusivel','guilhotina','alav2','canos'],'D':['D','valv1','valv2','valv3','agu1','agu2','agu3'],'E':['E','tambor','rodat','chav1','chav2','chav3','chav4','cabo','botaop'],'F':['F','portaF','portaG','aguF','vgas','acend','disco1','disco2','disco3','formaF','prato','haste','engre1','engre2','sineta','pedal','alavP','botsin','apito']}[sala]
+GR={'A':['A','alavanca','catraca1','catraca2','fone','garfo','disco','pino'],'B':['B','volante1','volante2','botao','sino','porta3'],'C':['C','porta4','grade1','grade2','batedor','braco','esteira','rolo1','rolo2','manivela','botao2','botao3','fusivel','guilhotina','alav2','canos'],'D':['D','valv1','valv2','valv3','agu1','agu2','agu3'],'E':['E','tambor','rodat','chav1','chav2','chav3','chav4','cabo','botaop'],'F':['F','portaF','portaG','aguF','vgas','acend','disco1','disco2','disco3','formaF','prato','haste','engre1','engre2','sineta','pedal','alavP','botsin','apito']}[sala]
 if cmd=='uv':
     import cena
     O,L=cena.prepara(sala);vl=bpy.context.view_layer

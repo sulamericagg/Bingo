@@ -21,6 +21,6 @@ const vivos=new Set();
 function posiciona(o,ja){ const [x,y,z]=typeof o.p==='function'?o.p():o.p; const dx=x-esc.x,dy=y-esc.y,d=Math.hypot(dx,dy,z-esc.z); const a=Math.atan2(dx,dy)-esc.a; const ab=d>1.2&&!M.ve(esc.x,esc.y,esc.z,x,y,Math.max(z,1.2)); const v=o.alc/(o.alc+Math.max(0,d-1))*(ab?.62:1); const tras=Math.cos(a)<0?.78:1; const t=ac.currentTime,k=ja?.001:.06; o.pan.pan.setTargetAtTime(Math.sin(a)*Math.min(1,d/1.5)*.85,t,k); o.at.gain.setTargetAtTime(v,t,k); o.f.frequency.setTargetAtTime((ab?900:16000/(1+d*.05))*tras,t,k); }
 export function atual(){ if(ac) for(const o of vivos) posiciona(o); }
 let mus=null,musN='';
-export function musica(n,v=1,t=2){ if(!ac) return; if(musN===n){ mus?.vol(v,t); return; } mus?.para(t); musN=n; mus=n?toca(n,{v:0,dir:'musica',b:'musica',loop:true,eco:0}):null; if(mus){ mus.pronto.then(()=>mus.vol(v,t*1.5)); mus.alvo=.0001; setTimeout(()=>{},0);} const m=mus; m?.pronto.then(()=>{m.vol(v,t*1.5);}); }
+export function musica(n,v=1,t=2){ if(!ac) return; if(musN===n){ mus?.vol(v,t); return; } mus?.para(t); musN=n; mus=n?toca(n,{v:0,dir:'musica',b:'musica',loop:true,eco:0}):null; if(mus) mus.alvo=.0001; const m=mus; m?.pronto.then(()=>{m.vol(v,t*1.5);}); }
 export function ambiente(k,n,v=1,o={}){ if(!ac) return; if(laco[k]?.n===n){ laco[k].o.vol(v,1.5); return; } laco[k]?.o.para(1.5); delete laco[k]; if(n) laco[k]={n,o:toca(n,{v,loop:true,eco:0,...o})}; }
 export const falaDur=async n=>{const b=await carrega(n,'voz');return b?b.duration:2.5;};

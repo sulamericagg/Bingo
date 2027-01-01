@@ -65,7 +65,7 @@ def pallet(Q,w=1.2,d=.9,seed=0,quebra=True):
     for x in (-1,0,1): caixa(Q,'tabua',x*(w/2-.06)-.05,-d/2,.10,x*(w/2-.06)+.05,d/2,.12,.003)
     for k in range(7):
         y=-d/2+.06+(d-.12)*k/6;M=T(0,y,.12)@R('Z',r.uniform(-.8,.8))
-        if quebra and k in (2,5): caixa(Q,'tabua',-w/2,-.045,0,-.05+r.uniform(-.1,.1),.045,.018,.004,1,M);lasca(Q,-.04,.045,M,r)
+        if quebra and k in (2,5): caixa(Q,'tabua',-w/2,-.045,0,(e:=r.uniform(.06,.16)),.045,.018,.004,1,M);lasca(Q,e+.01,.045,M,r)
         else: caixa(Q,'tabua',-w/2,-.045,0,w/2,.045,.018,.004,1,M)
 def lasca(Q,x,l,M,r):  # ponta quebrada de tabua
     for k in range(4): y=-l+2*l*k/4;e=r.uniform(.05,.2);v=[(x-.1,y,0),(x-.1,y+l/2,0),(x+e,y+l*.3,.004),(x-.1,y,.017),(x-.1,y+l/2,.017),(x+e,y+l*.3,.010)];f=[(0,2,1),(3,4,5),(0,3,5,2),(1,2,5,4)];Q.add(v,f,[uvcaixa(v,q,'tabua') for q in f],'tabua',M)
