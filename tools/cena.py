@@ -20,7 +20,7 @@ def material(n):
     return m
 def prepara(sala='A'):
     bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.max_bounces=8;sc.cycles.diffuse_bounces=6;sc.cycles.caustics_reflective=False;sc.cycles.caustics_refractive=False
-    P,L=__import__('vapor').monta(sala) if sala in 'DE' else (__import__('chiclete') if sala=='C' else __import__('wafer') if sala=='F' else cenario).monta();ms=set();import chumba;[chumba.chumba(P[n][0],n) for n in P if len(n)==1]
+    md={'D':'vapor','E':'vapor','C':'chiclete','F':'wafer','G':'caramelo','H':'escritorio','I':'escritorio','J':'escritorio'}.get(sala);P,L=(__import__(md).monta(sala) if md in ('vapor','escritorio') else __import__(md).monta()) if md else cenario.monta();ms=set();import chumba;[chumba.chumba(P[n][0],n) for n in P if len(n)==1]
     for p,_ in P.values(): ms|=set(p.m)
     M={n:material(n) for n in ms};O={}
     for n,(p,pos) in P.items(): o=malha(n,p,M);o.location=pos;O[n]=o
@@ -32,7 +32,7 @@ def luzes(L,sala,lamp,ceu):
     """lamp: lampadas da fabrica; ceu: rombo do teto / janelas"""
     for o in [o for o in bpy.data.objects if o.type=='LIGHT']: bpy.data.objects.remove(o)
     if 'lampada' in bpy.data.materials: bpy.data.materials['lampada'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=14*lamp
-    if sala in 'CDEF':
+    if sala not in 'AB':
         for p,w,r,c in L[sala if lamp else sala+'r']:
             l=bpy.data.lights.new('l','POINT');l.energy=w*5*(1 if lamp else 1.6);l.shadow_soft_size=r;l.color=c;o=bpy.data.objects.new('l',l);bpy.context.scene.collection.objects.link(o);o.location=p
         return

@@ -6,9 +6,9 @@ for(const c of [THREE.Object3D,THREE.Material]) Object.defineProperty(c.prototyp
 export const U={ // uniformes compartilhados por todos os materiais
   uT:{value:0},uSuj:{value:null},uLig:{value:new V4(0,0,0,0)},uCeu:{value:new V2(1,1)},uSD:{value:new V2(1,1)},uSE:{value:new V2(1,1)},
   uLp:{value:new V3},uLd:{value:new V3(0,0,-1)},uLc:{value:new THREE.Color(1,.95,.86)},uLi:{value:0},uSm:{value:null},uSmM:{value:new THREE.Matrix4},uSr:{value:1/512},
-  uPp:{value:new V3},uPc:{value:new THREE.Color(0,0,0)},uFog:{value:new THREE.Color(.010,.014,.015)},uFd:{value:.018},uRef:{value:null},uTela:{value:new V2(1,1)},uMolh:{value:1},uSF:{value:new V2(1,1)},uDet:{value:null},uRas:{value:null},uRaO:{value:new V4(0,0,1,-99)},uRaT:{value:1/2048}
+  uPp:{value:new V3},uPc:{value:new THREE.Color(0,0,0)},uFog:{value:new THREE.Color(.010,.014,.015)},uFd:{value:.018},uRef:{value:null},uTela:{value:new V2(1,1)},uMolh:{value:1},uSF:{value:new V2(1,1)},uSG:{value:new V2(1,1)},uSH:{value:new V2(1,1)},uSI:{value:new V2(1,1)},uSJ:{value:new V2(1,1)},uDet:{value:null},uRas:{value:null},uRaO:{value:new V4(0,0,1,-99)},uRaT:{value:1/2048}
 };
-const SALAS={F:{min:new V3(58,-.6,-41),max:new V3(82,6.5,-17),pos:new V3(67.5,2.0,-30)},A:{min:new V3(0,0,-16),max:new V3(18,5,0),pos:new V3(9.5,1.9,-10.9)},B:{min:new V3(26,0,-16),max:new V3(56,8,0),pos:new V3(38,2.2,-8)},D:{min:new V3(18.6,-.75,-15.8),max:new V3(25.5,4.2,-9.8),pos:new V3(23,1.3,-12.6)},E:{min:new V3(18.6,0,-6.2),max:new V3(25.5,3.3,-.2),pos:new V3(21.8,1.6,-3.2)},C:{min:new V3(56,0,-16),max:new V3(80,6,0),pos:new V3(68.5,1.8,-7.4)}};
+const SALAS={H:{min:new V3(118.5,-4.9,-6.3),max:new V3(138,3.2,0),pos:new V3(134.6,1.7,-2.5)},I:{min:new V3(107.5,-4.8,-8.3),max:new V3(119,-.8,1.7),pos:new V3(115.4,-3.1,-3.3)},J:{min:new V3(100,-9,-53),max:new V3(168,10,-6.5),pos:new V3(134,-1.5,-18)},G:{min:new V3(84,-.6,-46),max:new V3(110,6.5,-20),pos:new V3(97,1.9,-33)},F:{min:new V3(58,-.6,-41),max:new V3(82,6.5,-17),pos:new V3(67.5,2.0,-30)},A:{min:new V3(0,0,-16),max:new V3(18,5,0),pos:new V3(9.5,1.9,-10.9)},B:{min:new V3(26,0,-16),max:new V3(56,8,0),pos:new V3(38,2.2,-8)},D:{min:new V3(18.6,-.75,-15.8),max:new V3(25.5,4.2,-9.8),pos:new V3(23,1.3,-12.6)},E:{min:new V3(18.6,0,-6.2),max:new V3(25.5,3.3,-.2),pos:new V3(21.8,1.6,-3.2)},C:{min:new V3(56,0,-16),max:new V3(80,6,0),pos:new V3(68.5,1.8,-7.4)}};
 const VERT=`
 attribute vec2 uv1;
 #ifdef TOM
@@ -103,6 +103,9 @@ uniform sampler2D uEm; uniform float uK,uRep;
 #ifdef PERTO
 uniform sampler2D uDet;
 #endif
+#ifdef POEIRA
+uniform float uPo;
+#endif
 #ifdef RASTRO
 uniform sampler2D uRas; uniform vec4 uRaO; uniform float uRaT;
 #endif
@@ -155,6 +158,11 @@ void main(){ CORTA
  vec3 aN=abs(N); vec2 g=aN.y>.6?vP.xz:(aN.x>aN.z?vP.zy:vP.xy); vec3 sj=texture2D(uSuj,g*.11).rgb; vec3 sk=texture2D(uSuj,g*.43+.37).rgb;
  alb*=mix(.66,1.12,sj.r)*mix(.86,1.08,sk.g); ro=clamp(ro+(sj.g-.5)*.28,.06,1.);
  if(uPiso<.5) alb*=mix(.62,1.,smoothstep(-.02,.5,vP.y+(sk.r-.5)*.4));
+#ifdef POEIRA
+ { // quase cem anos parado: o po assenta no que olha para cima, junta nos cantos e falha onde alguem encostou
+  float ch=smoothstep(.03,.10,abs(vP.y)),q=smoothstep(.25,.92,N.y)*mix(.50,.86,ch); q*=.52+.62*smoothstep(.18,.72,sj.g*.55+sk.r*.6); q+=(1.-abs(N.y))*.10*smoothstep(.45,.8,sk.b); q=clamp(q*uPo,0.,.9); float gr=texture2D(uSuj,g*2.9+.11).r;
+  alb=mix(alb,vec3(.205,.175,.135)*(.72+.5*gr),q); ro=mix(ro,.96,q); me*=1.-q; n=normalize(mix(n,N,q*.55)); }
+#endif
  float poca=0.; if(uPiso>.5){ poca=smoothstep(.60,.70,texture2D(uSuj,vP.xz*.052+.13).r*.8+sk.r*.2)*uMolh; alb*=1.-.45*poca; ro=mix(ro*.72,.17,poca); n=normalize(mix(n,N,poca*.93)); }
 #ifdef RASTRO
  if(vP.y<uRaO.w){ vec2 rq=(vP.xz-uRaO.xy)*uRaO.z; vec4 ra=textureLod(uRas,rq,0.); float e=uRaT*2.; vec4 a1=textureLod(uRas,rq+vec2(e,0.),0.),a2=textureLod(uRas,rq-vec2(e,0.),0.),a3=textureLod(uRas,rq+vec2(0.,e),0.),a4=textureLod(uRas,rq-vec2(0.,e),0.); float ob=(ra.b*2.+a1.b+a2.b+a3.b+a4.b)/6.; if(ob>.01){ float pe=max(0.,1.-N.y); // parede e quina: so escorridos
@@ -199,12 +207,12 @@ const cache={},tl=new THREE.TextureLoader();
 export const Q={tex:1024,aniso:4};
 export function textura(url,{cor=true,rep=true,mip=true,tam=0}={}){ const k=url+tam; return cache[k]??=(async()=>{ let im; const r=await fetch(url); if(!r.ok) throw Error('nao achei '+url); const bl=await r.blob(); im=await createImageBitmap(bl,{premultiplyAlpha:'none',colorSpaceConversion:'none'}); const lim=tam||4096; if(im.width>lim){ const n=await createImageBitmap(im,{resizeWidth:lim,resizeHeight:Math.round(im.height*lim/im.width),resizeQuality:'high',premultiplyAlpha:'none'}); im.close(); im=n; }
   const t=new THREE.Texture(im); t.flipY=false; t.colorSpace=cor?THREE.SRGBColorSpace:THREE.NoColorSpace; if(rep) t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=mip; t.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter; t.anisotropy=Q.aniso; t.needsUpdate=true; return t; })(); }
-const METAL={latao:.58,ferro:.6,xadrez:.65,zinco:.55,aco:.25},RUG={chiclete:.62,ladrilho:.66,zinco:.8,aco:.85,latao:.72,azulejo:.8,azulvinho:.8,terrazzo:.62,terracreme:.62,terrazzoalto:.62,marmore:.7,tampo:.55,granito:.6,vermelho:.8,turquesa:.85,vinho:.8,xadrez:.85};
+const METAL={chapateto:.22,chapaverde:.12,moldura:.30,latao:.58,ferro:.6,xadrez:.65,zinco:.55,aco:.25},RUG={cabo:.85,hexa:.62,chapateto:.9,chapaverde:.8,concretoform:1,azulejolongo:.72,paine_a:.8,paine_b:.7,paine_c:.8,paine_d:.8,globo:.75,nogueira:.62,couroverde:.72,courovinho:.72,lencol:1,nobre:.72,parquete:.66,couro:.72,moldura:.8,chiclete:.62,ladrilho:.66,zinco:.8,aco:.85,latao:.72,azulejo:.8,azulvinho:.8,terrazzo:.62,terracreme:.62,terrazzoalto:.62,marmore:.7,tampo:.55,granito:.6,vermelho:.8,turquesa:.85,vinho:.8,xadrez:.85};
 // fundo do relevo em metros; 0 = liso
-const FUNDO={reboco:.020,tijolo:.022,azulejo:.008,azulvinho:.008,azulcreme:.008,azulverde:.008,concreto:.011,madeira:.008,terrazzoalto:0,terrazzo:0,terracreme:0,ladrilho:0,tampo:0,marmore:0,marfim:0,latao:0,folha:0,folhaseca:0,borracha:0,granito:0,terra:.03,calcada:.014,cacau:.03,juta:.006,tapete:.005,papelao:.004,zinco:0,aco:0,palha:0,cordao:0,tabua:.007,trapo:0,wafer:.012,camadas:.006,petroleo:0};
+const FUNDO={globo:0,cabo:0,hexa:.003,chapateto:.008,chapaverde:0,concretoform:.010,azulejolongo:.006,paine_a:.010,paine_b:.008,paine_c:.012,paine_d:.010,nogueira:0,couroverde:0,courovinho:0,lencol:0,reboco:.020,tijolo:.022,azulejo:.008,azulvinho:.008,azulcreme:.008,azulverde:.008,concreto:.011,madeira:.008,terrazzoalto:0,terrazzo:0,terracreme:0,ladrilho:0,tampo:0,marmore:0,marfim:0,latao:0,folha:0,folhaseca:0,borracha:0,granito:0,terra:.03,calcada:.014,cacau:.03,juta:.006,tapete:.005,papelao:.004,zinco:0,aco:0,palha:0,cordao:0,tabua:.007,trapo:0,wafer:.012,camadas:.006,petroleo:0,parquete:0,nobre:0,couro:0,moldura:0,papelparede:.003,rocha:.03};
 export const mats=[];
 const comum=['uT','uSuj','uLig','uCeu','uLp','uLd','uLc','uLi','uSm','uSmM','uSr','uPp','uPc','uFog','uFd','uRef','uTela','uMolh','uDet','uRas','uRaO','uRaT'];
-export function uber(o){ const s=SALAS[o.sala||'B'],un={uC:{value:o.c},uN:{value:o.n},uLa:{value:o.la},uLc2:{value:o.lc},uEa:{value:o.ea},uEc:{value:o.ec},uMet:{value:o.met||0},uRo:{value:o.ro||1},uNf:{value:o.nf??1},uPiso:{value:o.piso?1:0},uBm:{value:s.min},uBx:{value:s.max},uBp:{value:s.pos},uTin:{value:new THREE.Color(1,1,1)}}; if(o.h){ un.uH={value:o.h}; un.uFu={value:o.fu}; } for(const k of comum) un[k]=U[k]; const pr='DEF'.includes(o.sala); if(pr) un.uSL=U['uS'+o.sala]; Object.assign(un,o.un||{}); const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VERT,fragmentShader:FRAG,defines:{...(o.def||{}),...(pr?{PROPRIA:'1'}:{}),...(Q.perto===false?{}:{PERTO:'1'}),...(o.sala==='F'&&!o.def?.MONSTRO?{RASTRO:'1'}:{})}}); m.name=o.nome||''; mats.push(m); return m; }
+export function uber(o){ const s=SALAS[o.sala||'B'],un={uC:{value:o.c},uN:{value:o.n},uLa:{value:o.la},uLc2:{value:o.lc},uEa:{value:o.ea},uEc:{value:o.ec},uMet:{value:o.met||0},uRo:{value:o.ro||1},uNf:{value:o.nf??1},uPiso:{value:o.piso?1:0},uBm:{value:s.min},uBx:{value:s.max},uBp:{value:s.pos},uTin:{value:new THREE.Color(1,1,1)}}; const po='HI'.includes(o.sala)&&!o.def?.MONSTRO; if(po) un.uPo={value:(o.sala==='H'?1:.55)*(o.nome?.startsWith('art_')?.35:1)}; if(o.h){ un.uH={value:o.h}; un.uFu={value:o.fu}; } for(const k of comum) un[k]=U[k]; const pr='DEFGHIJ'.includes(o.sala); if(pr) un.uSL=U['uS'+o.sala]; Object.assign(un,o.un||{}); const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VERT,fragmentShader:FRAG,defines:{...(o.def||{}),...(pr?{PROPRIA:'1'}:{}),...(po?{POEIRA:'1'}:{}),...(Q.perto===false?{}:{PERTO:'1'}),...(o.sala==='F'&&!o.def?.MONSTRO?{RASTRO:'1'}:{})}}); m.name=o.nome||''; mats.push(m); return m; }
 const FR_LAMP=`precision highp float; varying vec3 vP; varying vec3 vN; varying vec2 vU; varying vec2 vL; varying float vA; uniform vec4 uLig; uniform vec2 uCeu,uSL; uniform float uVid; ${LUZ}
 void main(){ float sa=vP.x<18.15?mix(uLig.x,uLig.y,smoothstep(7.,13.,vP.x)):(vP.x<26.05?uLig.z:uLig.w);
 #ifdef PROPRIA
@@ -213,10 +221,10 @@ void main(){ float sa=vP.x<18.15?mix(uLig.x,uLig.y,smoothstep(7.,13.,vP.x)):(vP.
  vec3 v=normalize(cameraPosition-vP); float f=abs(dot(normalize(vN),v)); vec3 c;
  if(uVid>.5){ float s=textureLod(uSuj,vP.xy*.3,1.).r; float g=textureLod(uSuj,vP.xy*.9+.4,0.).g; c=vec3(.055,.12,.15)*uCeu.y*(.35+1.1*s)*(.6+.6*g)*smoothstep(2.6,6.8,vP.y+s); } else c=mix(vec3(.011,.011,.010),vec3(6.5,3.6,1.35)*(.35+.9*f*f),clamp(sa,0.,1.4));
  c+=lanterna(vP,normalize(vN),v,vec3(.06),.15,vec3(.05)); gl_FragColor=vec4(neblina(c,vP),1.);} `;
-function lampada(vid,nome){ const un={uVid:{value:vid?1:0}},pr='DEF'.includes(nome); for(const k of comum) un[k]=U[k]; if(pr) un.uSL=U['uS'+nome]; const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VERT,fragmentShader:FR_LAMP,defines:pr?{PROPRIA:'1'}:{}}); mats.push(m); return m; }
+function lampada(vid,nome){ const un={uVid:{value:vid?1:0}},pr='DEFGHIJ'.includes(nome); for(const k of comum) un[k]=U[k]; if(pr) un.uSL=U['uS'+nome]; const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VERT,fragmentShader:FR_LAMP,defines:pr?{PROPRIA:'1'}:{}}); mats.push(m); return m; }
 export async function sala(gltf,nome,opv={}){ const P='assets/',L=n=>textura(P+'luz/'+n+'.jpg',{cor:false,rep:false,tam:Q.luz||2048}); const E=n=>textura(P+'luz/'+n+'.jpg',{cor:false,rep:false}).then(t=>{t.wrapS=THREE.RepeatWrapping;return t;});
   const [la,lc,ea,ec]=await Promise.all([L(nome+'_lamp'),L(nome+'_ceu'),E('env_'+nome+'_lamp'),E('env_'+nome+'_ceu')]); la.anisotropy=lc.anisotropy=2; const liso=await textura(P+'tex/liso.png',{cor:false}); const feito={}; const ps=[];
-  gltf.scene.traverse(o=>{ if(!o.isMesh) return; const n=o.material.name.replace(/\.\d+$/,''); o.matrixAutoUpdate=true; ps.push((async()=>{ if(!feito[n]) feito[n]=(async()=>{ if(n==='lampada'||n==='vidro') return n==='vidro'&&opv.vidro?opv.vidro:lampada(n==='vidro',nome); const art=n.startsWith('art_'); const fu=art?0:FUNDO[n]??.004; const [c,nn,h]=await Promise.all([textura(P+(art?'art/'+n.slice(4):'tex/'+n+'_c')+'.jpg',{tam:Q.tex}),art?liso:textura(P+'tex/'+n+'_n.jpg',{cor:false,tam:Q.tex}),fu?textura(P+'tex/'+n+'_h.jpg',{cor:false}):null]); return uber({sala:nome,c,n:nn,h,fu,la,lc,ea,ec,met:METAL[n],ro:RUG[n],piso:n==='terrazzo'||n==='terracreme'||n==='ladrilho',nome:n}); })(); o.material=await feito[n]; })()); });
+  gltf.scene.traverse(o=>{ if(!o.isMesh) return; const n=o.material.name.replace(/\.\d+$/,''); o.matrixAutoUpdate=true; ps.push((async()=>{ if(!feito[n]) feito[n]=(async()=>{ if(n==='lampada'||n==='vidro') return n==='vidro'&&opv.vidro?opv.vidro:lampada(n==='vidro',nome); const art=n.startsWith('art_'); const fu=art?0:FUNDO[n]??.004; const [c,nn,h]=await Promise.all([textura(P+(art?'art/'+n.slice(4):'tex/'+n+'_c')+'.jpg',{tam:n==='globo'?2048:Q.tex}),art?liso:textura(P+'tex/'+n+'_n.jpg',{cor:false,tam:Q.tex}),fu?textura(P+'tex/'+n+'_h.jpg',{cor:false}):null]); return uber({sala:nome,c,n:nn,h,fu,la,lc,ea,ec,met:METAL[n],ro:RUG[n],piso:n==='terrazzo'||n==='terracreme'||n==='ladrilho',nome:n}); })(); o.material=await feito[n]; })()); });
   await Promise.all(ps); return {la,lc,ea,ec,liso}; }
 // ---------------------------------------------------------------- renderizador + pos
 const TV=`varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }`;
