@@ -8,6 +8,7 @@ function painel(){ const a=$('palco').getBoundingClientRect(),b=$('painel').getB
 addEventListener('resize',mede); mede();
 const vai=(a,b)=>{ a.classList.add('some'); b.hidden=false; b.classList.remove('some'); setTimeout(()=>a.hidden=true,600); };
 $('b_reduz').onclick=()=>{muda('clarões',!op['clarões']);$('b_reduz').classList.toggle('forte',op['clarões']);$('b_reduz').textContent=op['clarões']?'Clarões reduzidos':'Reduzir clarões';};
+{ let n=4; const b=$('b_ok'),c=()=>{ if(n>0){ b.textContent='Leia o aviso ('+n+')'; n--; setTimeout(c,1000); } else { b.disabled=false; b.textContent='Entendi'; } }; c(); }
 $('b_ok').onclick=()=>{ S.liga(); aplica(); S.toca('clique',{v:.5}); S.carrega('menu','musica'); document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{}); $('i_brilho').value=op.brilho; vai($('avisos'),$('ficcao')); };
 $('b_ficcao').onclick=()=>{ S.toca('clique',{v:.5}); vai($('ficcao'),$('calibra')); };
 $('i_brilho').oninput=e=>muda('brilho',+e.target.value);

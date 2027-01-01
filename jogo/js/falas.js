@@ -2,6 +2,8 @@
 export const FALAS={
  c_audio:['comprador','Ô, já que teu lote pega a entrada, consegue tirar umas fotos? Vê se dá pra salvar o portão.'],
  p_caiu:['protagonista','Ah... onde eu caí?'],
+ p_ligar:['protagonista','Calma. Vou ligar pra alguém.'],
+ p_sinal:['protagonista','Sem sinal. Claro que não tem sinal.'],
  p_camera:['protagonista','A câmera... isso não é a mesma sala.'],
  p_gente:['protagonista','Tem gente na foto. Não tem ninguém aqui.'],
  p_lembranca:['protagonista','Vou levar um. De lembrança.'],
@@ -33,4 +35,4 @@ export const FALAS={
  p2_apagou:['protagonista','Outra luz igual. Quem foi que acendeu isso?'],
  g_mao:['guia','Segurem bem a mão de quem veio com vocês.'],
 };
-export const GRAVADAS=new Set(['c_audio','p_caiu','p_energia','p_radio','p_porra','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
+export const GRAVADAS=new Set(['c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_porra','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);

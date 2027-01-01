@@ -6,7 +6,7 @@ export const U={ // uniformes compartilhados por todos os materiais
   uLp:{value:new V3},uLd:{value:new V3(0,0,-1)},uLc:{value:new THREE.Color(1,.95,.86)},uLi:{value:0},uSm:{value:null},uSmM:{value:new THREE.Matrix4},uSr:{value:1/512},
   uPp:{value:new V3},uPc:{value:new THREE.Color(0,0,0)},uFog:{value:new THREE.Color(.010,.014,.015)},uFd:{value:.018},uRef:{value:null},uTela:{value:new V2(1,1)},uMolh:{value:1}
 };
-const SALAS={A:{min:new V3(0,0,-16),max:new V3(18,4,0),pos:new V3(9.5,1.8,-8.6)},B:{min:new V3(26,0,-16),max:new V3(56,8,0),pos:new V3(38,2.2,-8)},C:{min:new V3(56,0,-16),max:new V3(80,6,0),pos:new V3(68.5,1.8,-7.4)}};
+const SALAS={A:{min:new V3(0,0,-16),max:new V3(18,5,0),pos:new V3(9.5,1.9,-10.9)},B:{min:new V3(26,0,-16),max:new V3(56,8,0),pos:new V3(38,2.2,-8)},C:{min:new V3(56,0,-16),max:new V3(80,6,0),pos:new V3(68.5,1.8,-7.4)}};
 const VERT=`
 attribute vec2 uv1; varying vec3 vP; varying vec3 vN; varying vec2 vU; varying vec2 vL; varying float vA;
 uniform sampler2D uSuj; uniform float uT;
@@ -99,7 +99,7 @@ const cache={},tl=new THREE.TextureLoader();
 export const Q={tex:1024,aniso:4};
 export function textura(url,{cor=true,rep=true,mip=true,tam=0}={}){ const k=url+tam; return cache[k]??=(async()=>{ let im; const r=await fetch(url); if(!r.ok) throw Error('nao achei '+url); const bl=await r.blob(); im=await createImageBitmap(bl,{premultiplyAlpha:'none',colorSpaceConversion:'none'}); const lim=tam||4096; if(im.width>lim){ const n=await createImageBitmap(im,{resizeWidth:lim,resizeHeight:Math.round(im.height*lim/im.width),resizeQuality:'high',premultiplyAlpha:'none'}); im.close(); im=n; }
   const t=new THREE.Texture(im); t.flipY=false; t.colorSpace=cor?THREE.SRGBColorSpace:THREE.NoColorSpace; if(rep) t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=mip; t.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter; t.anisotropy=Q.aniso; t.needsUpdate=true; return t; })(); }
-const METAL={latao:1,ferro:.6,xadrez:.65},RUG={chiclete:.62,ladrilho:.66,latao:.72,azulejo:.8,azulvinho:.8,terrazzo:.62,terracreme:.62,granito:.6,vermelho:.8,turquesa:.85,vinho:.8,xadrez:.85};
+const METAL={latao:.58,ferro:.6,xadrez:.65},RUG={chiclete:.62,ladrilho:.66,latao:.72,azulejo:.8,azulvinho:.8,terrazzo:.62,terracreme:.62,terrazzoalto:.62,marmore:.7,tampo:.55,granito:.6,vermelho:.8,turquesa:.85,vinho:.8,xadrez:.85};
 export const mats=[];
 const comum=['uT','uSuj','uLig','uCeu','uLp','uLd','uLc','uLi','uSm','uSmM','uSr','uPp','uPc','uFog','uFd','uRef','uTela','uMolh'];
 export function uber(o){ const s=SALAS[o.sala||'B'],un={uC:{value:o.c},uN:{value:o.n},uLa:{value:o.la},uLc2:{value:o.lc},uEa:{value:o.ea},uEc:{value:o.ec},uMet:{value:o.met||0},uRo:{value:o.ro||1},uNf:{value:o.nf??1},uPiso:{value:o.piso?1:0},uBm:{value:s.min},uBx:{value:s.max},uBp:{value:s.pos},uTin:{value:new THREE.Color(1,1,1)}}; for(const k of comum) un[k]=U[k]; Object.assign(un,o.un||{}); const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VERT,fragmentShader:FRAG,defines:{...(o.def||{})}}); m.name=o.nome||''; mats.push(m); return m; }

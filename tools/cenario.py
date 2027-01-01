@@ -6,36 +6,87 @@ def arco(cx,cy,r,a0,a1,n=8): return [(cx+r*math.cos(math.radians(a0+(a1-a0)*i/n)
 def sentido(pts): return pts
 def monta():
     random.seed(7);O={};L={'A':[],'B':[]}   # objetos, lampadas (pos, forca, raio, cor)
-    AMB=(1,.70,.40);QUE=(1,.78,.52)
+    HP=1.2;TT=5.0   # patamar da entrada e teto da recepcao
+    AMB=(1,.66,.34);QUE=(1,.78,.52)
     def movel(nome,pos,P): O[nome]=(P,pos)
     # ------------------------------------------------ RECEPCAO
     P=Peca();E=P
-    per=[(18,0),(0,0),(0,13.5)]+[(p[0],p[1]) for p in arco(2.5,13.5,2.5,180,90)][1:]+[(15.5,16)]+arco(15.5,13.5,2.5,90,0)[1:]+[(18,0)]
-    # parede(): interior a esquerda => andar anti-horario visto de cima eh (0,0)->(18,0)->... ; aqui invertido na funcao
-    per=per[::-1]
-    comp=[0.]
+    # planta curva: parede do sol em arco, quatro cantos redondos
+    RN=7.407;CN=(9.,8.593);PC=(8.3,1.0);R0=5.6;NS=8;DG=.30;S0,S1=55,125   # arco norte; palco em meia-lua e escadaria em leque
+    per=[(18,2)]+arco(16,2,2,0,-90,7)[1:]+[(2,0)]+arco(2,2,2,270,180,7)[1:]+[(0,10.6)]+arco(3,10.6,3,180,90,9)[1:]+arco(*CN,RN,141.5,38.5,26)+arco(15,10.6,3,90,0,9)+[(18,2)]
+    per=per[::-1];comp=[0.]
     for i in range(1,len(per)): comp.append(comp[-1]+math.dist(per[i],per[i-1]))
-    faixas=[(0,.32,'azulvinho'),(.32,1.28,'azulejo'),(1.28,1.5,'azulvinho'),(1.5,3.45,'azulejo'),(3.45,3.72,'azulvinho'),(3.72,4,'reboco')]
-    # leste comeca em s=0 (18,0)->(18,13.5): vao em y 6.5..9.5
-    parede(P,per,faixas,[(6.5,9.5,0,3.0)])
-    tot=comp[-1]
-    for z,r in ((1.28,.012),(1.5,.012),(3.45,.014)): 
-        pp=[]
-        for (x,y) in per: 
-            cx,cy=(x-9)*.9987+9,(y-8)*.9985+8;pp.append((cx,cy,z))
-        # corta no vao
-        if z<3: tubo(P,'latao',[(17.985,9.6,z)]+pp[1:-1]+[(17.985,.01,z),(17.985,6.4,z)],r,6,curva=.01,seg=1)
-        else: tubo(P,'latao',pp,r,6,curva=.01,seg=1)
-    # piso em faixas: 3 listras creme ate a catraca
+    tot=comp[-1];ce=sum(math.dist(a,b) for a,b in zip(arco(16,2,2,0,-90,7),arco(16,2,2,0,-90,7)[1:]))
+    faixas=[(0,.32,'azulvinho'),(.32,1.28,'azulejo'),(1.28,1.5,'azulvinho'),(1.5,4.36,'azulejo'),(4.36,4.66,'azulvinho'),(4.66,TT,'reboco')]
+    a0,a1,z1=6.9,9.7,HP+2.7
+    parede(P,per,faixas,[(4.5,7.5,0,3.0),(tot-ce-16+a0,tot-ce-16+a1,HP,z1)])
+    def desloca(pts,o):   # para a esquerda de quem anda
+        r_=[]
+        for i,p in enumerate(pts):
+            a,b=pts[max(i-1,0)],pts[min(i+1,len(pts)-1)];dx,dy=b[0]-a[0],b[1]-a[1];l=math.hypot(dx,dy) or 1;r_.append((p[0]-dy/l*o,p[1]+dx/l*o))
+        return r_
+    dn=desloca(per,.014)
+    for z,r in ((1.28,.012),(1.5,.012),(4.36,.014)):
+        if z<3: k0=next(i for i,p in enumerate(dn) if p[1]>10);tubo(P,'latao',[(17.986,9.66,z)]+[(*p,z) for p in dn[k0:-2]]+[(17.986,1.9,z),(17.986,6.34,z)],r,6,curva=.01,seg=1)
+        else: tubo(P,'latao',[(*p,z) for p in dn],r,6,curva=.01,seg=1)
+    def norte(Q_):   # o que foi modelado numa parede reta em y=16 acompanha o arco
+        Q_.v=[(CN[0]+(RN-16+y)*math.sin((x-9)/RN),CN[1]+(RN-16+y)*math.cos((x-9)/RN),z) for x,y,z in Q_.v];P.une(Q_)
+    def pol(r,g,z): return (PC[0]+r*math.cos(math.radians(g)),PC[1]+r*math.sin(math.radians(g)),z)
+    for x,y in ((3.02,13.42),(14.98,13.42)):   # colunas redondas nas emendas
+        cil(P,'azulvinho',.34,0,.45,22,T(x,y,0));cil(P,'azulejo',.30,.45,4.3,22,T(x,y,0));cil(P,'azulvinho',.34,4.3,TT,22,T(x,y,0))
+        for z in (.45,1.28,1.5,4.3): torno(P,'latao',[(.30,-.02),(.345,-.02),(.355,0),(.345,.02),(.30,.02)],22,T(x,y,z))
+    # piso terreo (menos embaixo do palco), fita creme em curva, palco, escadaria em leque
+    for i in range(18):
+        for j in range(16):
+            if all(math.dist(c,PC)<R0-.05 for c in ((i,j),(i+1,j),(i,j+1),(i+1,j+1))): continue
+            quad(P,'terrazzo',(i,j,0),(i+1,j,0),(i+1,j+1,0),(i,j+1,0))
     ys=[0,7.05,7.35,7.72,8.28,8.65,8.95,16];mt=['terrazzo','terracreme']*4
-    for i in range(7):
-        for k in range(9): quad(P,mt[i],(k*2,ys[i],0),(k*2+2,ys[i],0),(k*2+2,ys[i+1],0),(k*2,ys[i+1],0))
+    fita=[(18,8),(16.5,8),(15,8)]+[(p[0],p[1]) for p in arco(15,10.4,2.4,270,180,12)][1:]+[(12.45,11.0),(12.0,11.6)]
+    for y0,y1 in ((-.95,-.65),(-.28,.28),(.65,.95)):
+        a,b=desloca(fita,-y0),desloca(fita,-y1)
+        for i in range(len(fita)-1): vs=[(*a[i],.004),(*b[i],.004),(*b[i+1],.004),(*a[i+1],.004)];n_=(vs[1][0]-vs[0][0])*(vs[2][1]-vs[0][1])-(vs[1][1]-vs[0][1])*(vs[2][0]-vs[0][0]);quad(P,'terracreme',*(vs if n_>0 else vs[::-1]))
+    NA=36
+    for k in range(NA):   # tampo do palco em aneis, parede curva e bocel
+        g0,g1=180*k/NA,180*(k+1)/NA
+        for r0,r1 in ((0,1.4),(1.4,2.8),(2.8,4.2),(4.2,R0-.01)):
+            if r0==0: P.add([pol(0,0,HP),pol(r1,g0,HP),pol(r1,g1,HP)],[(0,1,2)],[uvcaixa([pol(0,0,HP),pol(r1,g0,HP),pol(r1,g1,HP)],(0,1,2),'terrazzoalto')],'terrazzoalto')
+            else: quad(P,'terrazzoalto',pol(r0,g0,HP),pol(r1,g0,HP),pol(r1,g1,HP),pol(r0,g1,HP))
+        if g1<=S0 or g0>=S1:
+            for z0,z1_,m in ((0,.3,'azulvinho'),(.3,.92,'azulejo'),(.92,HP-.05,'azulvinho')): e=ESC.get(m,1.);L0,L1=R0*math.radians(g0),R0*math.radians(g1);quad(P,m,pol(R0,g0,z0),pol(R0,g1,z0),pol(R0,g1,z1_),pol(R0,g0,z1_),[(L0/e,z0/e),(L1/e,z0/e),(L1/e,z1_/e),(L0/e,z1_/e)])
+    for x in (PC[0]-R0,PC[0]+R0): 
+        for z0,z1_,m in ((0,.3,'azulvinho'),(.3,.92,'azulejo'),(.92,HP,'azulvinho')): quad(P,m,*([(x,0,z0),(x,0,z1_),(x,1.0,z1_),(x,1.0,z0)] if x<8 else [(x,0,z0),(x,1.0,z0),(x,1.0,z1_),(x,0,z1_)]))
+    quad(P,'terrazzoalto',(PC[0]-R0,0,HP),(PC[0]+R0,0,HP),(PC[0]+R0,1.0,HP),(PC[0]-R0,1.0,HP))
+    tubo(P,'tampo',[(PC[0]-R0-.01,0,HP-.03)]+[pol(R0+.01,180-180*k/48,HP-.03) for k in range(49)]+[(PC[0]+R0+.01,0,HP-.03)],.038,8,curva=.01,seg=1)
+    NG=14;gr=[S0+(S1-S0)*k/NG for k in range(NG+1)]
+    for k in range(NS):   # cada degrau e um arco, com bocel redondo e passadeira no meio
+        ra=R0+k*DG;z=HP*(NS-1-k)/NS;zc=z+HP/NS;rb=ra+DG
+        for i in range(NG):
+            g0,g1=gr[i],gr[i+1];tap=5<=i<9;m='tapete' if tap else 'marmore';v=ra*.9
+            uq=lambda a,b:[((g0-gr[5])/(gr[9]-gr[5]),a),((g1-gr[5])/(gr[9]-gr[5]),a),((g1-gr[5])/(gr[9]-gr[5]),b),((g0-gr[5])/(gr[9]-gr[5]),b)]
+            quad(P,m,pol(ra,g0,z),pol(ra,g1,z),pol(ra,g1,zc),pol(ra,g0,zc),uq(v,v-.15) if tap else None)
+            if z>0: quad(P,m,pol(ra,g0,z),pol(rb+.005,g0,z),pol(rb+.005,g1,z),pol(ra,g1,z),[uq(v,v+.3)[q_] for q_ in (0,3,2,1)] if tap else None)
+            elif tap: quad(P,m,pol(ra,g0,.006),pol(ra+1.2,g0,.006),pol(ra+1.2,g1,.006),pol(ra,g1,.006),[uq(v,v+1.2)[q_] for q_ in (0,3,2,1)])
+        if k: tubo(P,'marmore',[pol(ra+.006,g,zc-.016) for g in gr[:6]],.017,8,curva=.01,seg=1);tubo(P,'marmore',[pol(ra+.006,g,zc-.016) for g in gr[9:]],.017,8,curva=.01,seg=1);tubo(P,'tapete',[pol(ra+.006,g,zc-.016) for g in gr[5:10]],.018,8,curva=.01,seg=1);tubo(P,'latao',[pol(ra+.012,g,z+.02) for g in gr[5:10]],.008,6,curva=.01,seg=1)
+    for i in range(4):   # passadeira no palco ate a porta
+        g0,g1=gr[5+i],gr[6+i];u0,u1=i/4,(i+1)/4;X0,X1=8.3+1.05*(1-2*u0),8.3+1.05*(1-2*u1);quad(P,'tapete',(X0,.02,HP+.006),pol(R0+.01,g0,HP+.006),pol(R0+.01,g1,HP+.006),(X1,.02,HP+.006),[(u0,-.6),(u0,5.0),(u1,5.0),(u1,-.6)])
+    def corrimao(pts,zs):   # balaustrada que acompanha qualquer curva
+        tubo(P,'latao',[(x,y,z+1.0) for (x,y),z in zip(pts,zs)],.027,10,curva=.02,seg=2);tubo(P,'latao',[(x,y,z+.12) for (x,y),z in zip(pts,zs)],.012,6,curva=.01,seg=1)
+        for i,((x,y),z) in enumerate(zip(pts,zs)):
+            torno(P,'latao',[(.014,0),(.02,.03),(.009,.08),(.009,.40),(.02,.46),(.024,.50),(.02,.54),(.009,.60),(.009,.94),(.014,1.0)],7,T(x,y,z))
+    def poste(x,y,z): cil(P,'vinho',.10,z,z+1.04,16,T(x,y,0),b=.01);torno(P,'latao',[(0,.24),(.05,.23),(.088,.18),(.094,.13),(.075,.08),(.045,.05),(.12,.035),(.12,0),(.10,0)],18,T(x,y,z+1.04));torno(P,'latao',[(.10,0),(.115,0),(.115,.10),(.10,.12)],18,T(x,y,z))
+    for ga,gb in ((3,S0-2),(S1+2,177)): n_=round(math.radians(gb-ga)*R0/.17);gs=[ga+(gb-ga)*k/n_ for k in range(n_+1)];pp=[pol(R0-.07,g,0)[:2] for g in gs];ex=[(PC[0]+(R0-.07)*(1 if ga<9 else -1),y) for y in (.05,.24,.42,.60,.78,.96,1.13)];pp=ex+pp if ga<9 else pp+ex[::-1];corrimao(pp,[HP]*len(pp))
+    for g,sg in ((S0,-1),(S1,1)):   # muro lateral da escada
+        for a,b in ((-.9,.9),):
+            w_=lambda r,o,z:(PC[0]+r*math.cos(math.radians(g))-o*math.sin(math.radians(g)),PC[1]+r*math.sin(math.radians(g))+o*math.cos(math.radians(g)),z)
+            r1=R0+NS*DG;vs=[w_(R0,-.08,0),w_(R0,.08,0),w_(r1,.08,0),w_(r1,-.08,0),w_(R0,-.08,HP+.06),w_(R0,.08,HP+.06),w_(r1,.08,.2),w_(r1,-.08,.2)];fs=[(3,7,4,0),(1,5,6,2),(2,6,7,3),(4,7,6,5)];P.add(vs,fs,[uvcaixa(vs,f,'azulvinho') for f in fs],'azulvinho')
+            tubo(P,'tampo',[w_(R0-.05,0,HP+.08),w_(r1+.04,0,.22)],.095,10)
+            n_=15;rs=[R0+(r1-R0)*k/n_ for k in range(n_+1)];corrimao([w_(r,0,0)[:2] for r in rs],[HP+.12-(HP-.14)*k/n_ for k in range(n_+1)]);poste(*w_(R0-.07,0,HP));poste(*w_(r1+.14,0,0))
     # teto com rombo
-    bm=bmesh.new();n=26;rg=random.Random(4);H=[];cx,cy=7.6,5.4
+    bm=bmesh.new();n=26;rg=random.Random(4);H=[];cx,cy=7.9,3.9
     for k in range(n):
         a=2*math.pi*k/n;r=(1.75+.35*math.sin(2*a+1)+rg.uniform(-.22,.22));H.append((cx+r*1.15*math.cos(a),cy+r*math.sin(a)))
-    ext=[(0,0),(18,0),(18,13.5)]+arco(15.5,13.5,2.5,0,90)[1:]+[(2.5,16)]+arco(2.5,13.5,2.5,90,180)[1:]
-    ve=[bm.verts.new((*p,4)) for p in ext];vh=[bm.verts.new((*p,4)) for p in H];ed=[]
+    ext=per[:-1]
+    ve=[bm.verts.new((*p,TT)) for p in ext];vh=[bm.verts.new((*p,TT)) for p in H];ed=[]
     for V in (ve,vh):
         for i in range(len(V)): ed.append(bm.edges.new((V[i],V[(i+1)%len(V)])))
     bmesh.ops.triangle_fill(bm,use_beauty=True,use_dissolve=False,edges=ed);bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
@@ -44,58 +95,97 @@ def monta():
     import geo;geo._bm(P,bm,'concreto',None)
     for k in range(n):  # borda quebrada da laje (.45m), com camadas
         a,b=H[k],H[(k+1)%n];ex=lambda p,z,q:(cx+(p[0]-cx)*q,cy+(p[1]-cy)*q,z)
-        quad(P,'concreto',ex(a,4,1),ex(b,4,1),ex(b,4.2,1.07),ex(a,4.2,1.07));quad(P,'tijolo',ex(a,4.2,1.07),ex(b,4.2,1.07),ex(b,4.45,.99),ex(a,4.45,.99))
-        quad(P,'azulejo',ex(a,4.45,.99),ex(b,4.45,.99),ex(b,4.47,1.25),ex(a,4.47,1.25))
+        quad(P,'concreto',ex(a,5,1),ex(b,5,1),ex(b,5.2,1.07),ex(a,5.2,1.07));quad(P,'tijolo',ex(a,5.2,1.07),ex(b,5.2,1.07),ex(b,5.45,.99),ex(a,5.45,.99))
+        quad(P,'azulejo',ex(a,5.45,.99),ex(b,5.45,.99),ex(b,5.47,1.25),ex(a,5.47,1.25))
     sala=[(cx-3.4,cy-3),(cx+3.4,cy-3),(cx+3.4,cy+3),(cx-3.4,cy+3)]
-    for i in range(4): a,b=sala[i],sala[(i+1)%4];quad(P,'reboco',(*b,4.45),(*a,4.45),(*a,7.6),(*b,7.6))
-    quad(P,'azulejo',(cx-3.4,cy-3,4.46),(cx-2.2,cy-3,4.46),(cx-2.2,cy+3,4.46),(cx-3.4,cy+3,4.46));quad(P,'azulejo',(cx+2.3,cy-3,4.46),(cx+3.4,cy-3,4.46),(cx+3.4,cy+3,4.46),(cx+2.3,cy+3,4.46))
-    for k in range(15):  # vergalhoes
+    for i in range(4): a,b=sala[i],sala[(i+1)%4];quad(P,'reboco',(*b,5.45),(*a,5.45),(*a,8.6),(*b,8.6))
+    quad(P,'azulejo',(cx-3.4,cy-3,5.46),(cx-2.2,cy-3,5.46),(cx-2.2,cy+3,5.46),(cx-3.4,cy+3,5.46));quad(P,'azulejo',(cx+2.3,cy-3,5.46),(cx+3.4,cy-3,5.46),(cx+3.4,cy+3,5.46),(cx+2.3,cy+3,5.46))
+    for k in range(30):  # vergalhoes
         a=rg.uniform(0,6.28);r=1.9;x,y=cx+r*1.12*math.cos(a),cy+r*math.sin(a);d=rg.uniform(.25,.95);q=rg.uniform(.05,.4)
-        tubo(P,'ferro',[(x+.2*math.cos(a),y+.2*math.sin(a),4.1),(x-q*.6*math.cos(a),y-q*.6*math.sin(a),4.05),(x-q*math.cos(a+.6),y-q*math.sin(a+.6),4.05-d*.5),(x-q*1.3*math.cos(a+.3),y-q*1.3*math.sin(a+.3),4.0-d)],.011,6,curva=.15)
-    # entulho sob o rombo
+        tubo(P,'ferro',[(x+.2*math.cos(a),y+.2*math.sin(a),5.1),(x-q*.6*math.cos(a),y-q*.6*math.sin(a),5.05),(x-q*math.cos(a+.6),y-q*math.sin(a+.6),5.05-d*.5),(x-q*1.3*math.cos(a+.3),y-q*1.3*math.sin(a+.3),5.0-d)],.011,6,curva=.15)
+    for k in range(420):  # hera na beirada do rombo
+        a=rg.uniform(0,6.28);q=rg.random()**2;r=1.95+rg.uniform(-.2,.35)-q*.1;x,y=cx+r*1.13*math.cos(a),cy+r*math.sin(a);z=5.5+rg.uniform(-.05,.12)-q*rg.choice((.25,.5,1.3))*(1 if math.sin(a*3+1)>-.1 else .2);l=rg.uniform(.05,.11);M=T(x,y,z)@R('Z',rg.uniform(0,360))@R('X',rg.uniform(20,110));vs=[tuple(M@Vector(v)) for v in ((0,0,0),(l*.42,l*.35,.01),(l*.3,l*.8,0),(0,l*1.25,-.012),(-l*.3,l*.8,0),(-l*.42,l*.35,.01))]
+        for f in ((0,1,2,3,4,5),(5,4,3,2,1,0)): P.add([vs[i] for i in f],[(0,1,2,3,4,5)],[[(vs[i][0]*3,vs[i][1]*3) for i in f]],'folha')
+    # entulho sob o rombo (em cima do patamar)
+    P_=Peca()
     lj=[(7.0,5.0,.18,1.9,1.35,.26),(8.6,4.3,.16,1.3,1.0,.24),(6.0,6.0,.14,1.05,.8,.22),(8.3,6.3,.12,.8,.6,.2)]
-    for i,(x,y,z,a,b,c) in enumerate(lj): pedra(P,'concreto',x,y,z,a,b,c,100+i,22)
-    monte(P,'concreto',7.4,5.1,1.75,.34,3,28,7)
+    for i,(x,y,z,a,b,c) in enumerate(lj): pedra(P_,'concreto',x,y,z,a,b,c,100+i,22)
+    monte(P_,'concreto',7.4,5.1,1.75,.34,3,28,7)
     for i in range(85):
-        a=rg.uniform(0,6.28);r=abs(rg.gauss(0,1.15))+.3;s=max(.05,rg.uniform(.07,.34)*(1.3-r*.28));pedra(P,rg.choice(['concreto','concreto','tijolo','azulejo']),7.4+r*1.15*math.cos(a),5.2+r*math.sin(a),s*.28+max(0,.24-r*.13),s,s*rg.uniform(.6,1),s*rg.uniform(.4,.8),200+i,12)
-    for i in range(7): x,y=7.4+rg.uniform(-1.4,1.4),5.2+rg.uniform(-1.2,1.2);tubo(P,'ferro',[(x,y,.1),(x+rg.uniform(-.5,.5),y+rg.uniform(-.5,.5),.5+rg.random()*.35),(x+rg.uniform(-.9,.9),y+rg.uniform(-.9,.9),.22)],.011,6,curva=.3)
+        a=rg.uniform(0,6.28);r=abs(rg.gauss(0,1.15))+.3;s=max(.05,rg.uniform(.07,.34)*(1.3-r*.28));pedra(P_,rg.choice(['concreto','concreto','tijolo','azulejo']),7.4+r*1.15*math.cos(a),5.2+r*math.sin(a),s*.28+max(0,.24-r*.13),s,s*rg.uniform(.6,1),s*rg.uniform(.4,.8),200+i,12)
+    for i in range(7): x,y=7.4+rg.uniform(-1.4,1.4),5.2+rg.uniform(-1.2,1.2);tubo(P_,'ferro',[(x,y,.1),(x+rg.uniform(-.5,.5),y+rg.uniform(-.5,.5),.5+rg.random()*.35),(x+rg.uniform(-.9,.9),y+rg.uniform(-.9,.9),.22)],.011,6,curva=.3)
+    P.une(P_,T(.35,-1.45,HP))
+    for i in range(30):   # cacos que rolaram escada abaixo
+        k=rg.randrange(8);g=90+rg.gauss(4,14);q_=rg.uniform(.03,.11);x,y,z=pol(R0+k*DG+rg.uniform(.10,.25),g,HP*(7-k)/8)
+        if S0+4<g<S1-4: pedra(P,rg.choice(['concreto','tijolo','concreto']),x,y,z+q_*.3,q_,q_*.8,q_*.7,900+i,12)
+    for i in range(70):   # folhas secas
+        x,y=rg.uniform(1,17),rg.uniform(.6,11.8);
+        dd=math.dist((x,y),PC)
+        if R0-.2<dd<R0+NS*DG+.2 or min(x-.2,17.8-x)<0: continue
+        z=(HP if dd<R0 else 0)+.012;l=rg.uniform(.05,.10);M=T(x,y,z)@R('Z',rg.uniform(0,360))@R('X',rg.uniform(-9,9));vs=[tuple(M@Vector(v)) for v in ((0,0,0),(l*.4,l*.4,.012),(l*.28,l*.9,.004),(0,l*1.3,.014),(-l*.28,l*.9,.004),(-l*.4,l*.4,.012))];P.add(vs,[(0,1,2,3,4,5)],[[(v[0]*4,v[1]*4) for v in vs]],'folhaseca')
     # balcao art deco: caminho arredondado, frente voltada para -y
-    B=lambda o:[(5.2+o,14.3)]+[(5.2+o,13.25-0)]+[(p[0],p[1]) for p in arco(6.2,13.25,1.0-o,180,270,7)][1:]+arco(11.8,13.25,1.0-o,270,360,7)+[(12.8-o,14.3)]
+    RB=4.9;CB=(9.,17.2);lat=lambda sg:[(9+sg*x,y) for x,y in ((3.72,14.62),(3.74,14.3),(3.70,14.0),(3.58,13.72),(3.38,13.5),(3.10,13.40-.05))]
+    base=lat(-1)+arco(*CB,RB,236,304,20)+lat(1)[::-1];B=lambda o:desloca(base,o);yb=lambda x:CB[1]-math.sqrt(RB*RB-(x-9)**2)
+    def abaula(Q_): Q_.v=[(x,y+yb(x)-(CB[1]-RB),z) for x,y,z in Q_.v];P.une(Q_)
     def saia(o,z0,z1,mat):
         p=B(o);acc=0;e=ESC[mat]
         for i in range(len(p)-1): d=math.dist(p[i],p[i+1]);quad(P,mat,(*p[i],z0),(*p[i+1],z0),(*p[i+1],z1),(*p[i],z1),[(acc/e,z0/e),((acc+d)/e,z0/e),((acc+d)/e,z1/e),(acc/e,z1/e)]);acc+=d
-    saia(.07,0,.14,'granito');saia(.05,.14,.98,'marfim')
+    saia(.07,0,.14,'tampo');saia(.05,.14,.98,'marfim')
     for z in (.15,.62,.72,.82,.95): tubo(P,'latao',[(*p,z) for p in B(.045)],.011 if z>.2 else .018,6,curva=.01,seg=1)
-    saia(-.03,.98,1.05,'granito')
+    saia(-.03,1.0,1.045,'tampo');saia(.0,.98,1.0,'latao')
+    tubo(P,'tampo',[(*p,1.0295) for p in B(-.03)],.0205,8,curva=.01,seg=1)
     q=B(-.03);w=B(.55)
-    for i in range(len(q)-1): quad(P,'granito',(*q[i],1.05),(*q[i+1],1.05),(*w[i+1],1.05),(*w[i],1.05));quad(P,'marfim',(*w[i],1.05),(*w[i+1],1.05),(*w[i+1],0),(*w[i],0))
-    caixa(P,'vinho',7.5,12.27,.17,10.5,12.32,.92,.02);leque(P,'latao',1.7,T(9,12.268,.24)@R('X',90),esp=.022)
-    for x in (7.5,10.5): cil(P,'latao',.02,.15,.94,8,T(x,12.27,0))
+    for i in range(len(q)-1): quad(P,'tampo',(*q[i],1.05),(*q[i+1],1.05),(*w[i+1],1.05),(*w[i],1.05));quad(P,'madeira',(*w[i],1.05),(*w[i+1],1.05),(*w[i+1],0),(*w[i],0))
+    F_=Peca();fx_=[7.5+3*k/12 for k in range(13)]
+    for k in range(12): quad(F_,'vinho',(fx_[k],12.27,.17),(fx_[k+1],12.27,.17),(fx_[k+1],12.27,.92),(fx_[k],12.27,.92))
+    for a in (0,.06): tubo(F_,'latao',[(7.5-a,12.262,.16)]+[(x,12.262,.93+a*.6) for x in [7.5-a]+fx_[1:-1]+[10.5+a]]+[(10.5+a,12.262,.16)],.014,8,curva=.05)
+    leque(F_,'latao',1.34,T(9,12.266,.21)@R('X',90),esp=.035);abaula(F_)
+    for i in range(3,len(base)-4): p0,p1=B(.6)[i],B(.6)[i+1];P.add([(*p0,.5),(*p1,.5),(*B(1.0)[i+1],.5),(*B(1.0)[i],.5)],[(0,1,2,3)],[uvcaixa([(*p0,.5),(*p1,.5),(*B(1.0)[i+1],.5),(*B(1.0)[i],.5)],(0,1,2,3),'madeira')],'madeira')
+    O_=Peca()
+    # telefone de disco
+    M=T(7.35,12.72,1.05)@R('Z',14);caixa(O_,'borracha',-.11,-.09,0,.11,.10,.035,.014,2,M);torno(O_,'borracha',[(.095,.03),(.085,.07),(.055,.105),(.045,.12),(0,.122)],20,M@S(1,.9,1));torno(O_,'latao',[(.052,0),(.052,.008),(.018,.012),(0,.012)],20,M@T(0,-.062,.075)@R('X',62));
+    for k in range(10): a=math.radians(30*k);cil(O_,'marfim',.0075,0,.011,8,M@T(0,-.062,.075)@R('X',62)@T(.038*math.cos(a),.038*math.sin(a),0))
+    for sx in (-.045,.045): tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((sx,.0,.11),(sx,.0,.14))],.012,8)
+    tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((-.085,0,.165),(0,0,.172),(.085,0,.165))],.014,10,curva=.05)
+    for sx in (-1,1): torno(O_,'borracha',[(0,-.03),(.03,-.03),(.033,-.022),(.02,.005),(0,.008)],14,M@T(sx*.088,0,.16))
+    tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((.10,.05,.02),(.18,.1,.006),(.30,.02,.006),(.4,.12,.006))],.004,6)
+    # microfone do guia
+    M=T(9.05,12.66,1.05);torno(O_,'latao',[(0,.03),(.02,.03),(.05,.022),(.062,.008),(.062,0)],22,M);cil(O_,'latao',.008,.02,.17,10,M);torno(O_,'latao',[(0,.33),(.022,.327),(.036,.305),(.038,.27),(.038,.215),(.03,.19),(.012,.172),(0,.17)],20,M)
+    for z in (.205,.225,.245,.265,.285,.303): torno(O_,'borracha',[(.0385,z),(.041,z+.003),(.041,z+.008),(.0385,z+.011)],20,M)
+    for k in range(6): a=math.pi/3*k;tubo(O_,'latao',[tuple(M@Vector((.041*math.cos(a),.041*math.sin(a),z))) for z in (.19,.31)],.003,5)
+    # produtos da casa
+    def prod(x,y,z,k,rz,e=1.):
+        u0,v0,u1,v1,w_,h_,d_=[(0,0,.5,.375,.20,.145,.05),(.5,0,1,.375,.18,.14,.045),(0,.375,.5,.656,.22,.125,.05),(.5,.375,.84375,.875,.16,.235,.08),(0,.656,.5,.9375,.15,.08,.02)][k];w_*=e;h_*=e;d_*=e;M=T(x,y,z)@R('Z',rz);caixa(O_,['vinho','azulejo','amarelo','vermelho','chiclete'][k],-w_/2,-d_/2,0,w_/2,d_/2,h_,.002,1,M)
+        vs=[tuple(M@Vector(v)) for v in ((-w_/2,-d_/2-.0008,0),(w_/2,-d_/2-.0008,0),(w_/2,-d_/2-.0008,h_),(-w_/2,-d_/2-.0008,h_))];O_.add(vs,[(0,1,2,3)],[[(u0+.004,1-v1+.004),(u1-.004,1-v1+.004),(u1-.004,1-v0-.004),(u0+.004,1-v0-.004)]],'art_caixas')
+    for x,y,z,k,r_ in ((11.55,12.72,1.05,0,-12),(11.57,12.73,1.195,0,-4),(11.85,12.9,1.05,2,-38),(5.98,12.72,1.05,1,-20),(6.15,12.86,1.05,3,-8),(8.62,12.85,1.05,4,10)): prod(x,y,z,k,r_)
     # sobre o balcao
-    cil(P,'latao',.1,1.05,1.075,20,T(6.5,12.75,0),b=.008);tubo(P,'latao',[(6.5,12.75,1.07),(6.5,12.75,1.42),(6.62,12.68,1.52),(6.74,12.6,1.5)],.011,8,curva=.08)
-    torno(P,'latao',[(.02,.13),(.09,.11),(.155,.03),(.16,0),(.15,.0),(.085,.095),(0,.11)],20,T(6.76,12.6,1.40));torno(P,'lampada',[(.03,.07),(.04,.03),(.03,-.005),(0,-.012)],10,T(6.76,12.6,1.42));L['A'].append(((6.76,12.6,1.37),6,.04,QUE))
-    caixa(P,'madeira',8.0,12.55,1.05,8.36,12.8,1.075,.004);caixa(P,'marfim',8.02,12.57,1.075,8.34,12.78,1.095,.003)
-    torno(P,'latao',[(0,.075),(.012,.075),(.014,.06),(.045,.052),(.06,.03),(.064,.012),(.07,.01),(.07,0),(0,0)],20,T(10.05,12.55,1.05))
+    cil(O_,'latao',.1,1.05,1.075,20,T(6.5,12.75,0),b=.008);tubo(O_,'latao',[(6.5,12.75,1.07),(6.5,12.75,1.42),(6.62,12.68,1.52),(6.74,12.6,1.5)],.011,8,curva=.08)
+    torno(O_,'latao',[(.02,.13),(.09,.11),(.155,.03),(.16,0),(.15,.0),(.085,.095),(0,.11)],20,T(6.76,12.6,1.40));torno(O_,'lampada',[(.03,.07),(.04,.03),(.03,-.005),(0,-.012)],10,T(6.76,12.6,1.42));L['A'].append(((6.76,12.6+yb(6.76)-12.3,1.37),9,.03,QUE))
+    caixa(O_,'madeira',8.0,12.55,1.05,8.36,12.8,1.075,.004);caixa(O_,'marfim',8.02,12.57,1.075,8.34,12.78,1.095,.003)
+    torno(O_,'latao',[(0,.075),(.012,.075),(.014,.06),(.045,.052),(.06,.03),(.064,.012),(.07,.01),(.07,0),(0,0)],20,T(10.05,12.55,1.05))
     # validador/impressora de bilhete
-    M=T(11.0,12.75,1.05);caixa(P,'vinho',-.19,-.15,0,.19,.17,.05,.012,2,M)
+    M=T(11.0,12.75,1.05);caixa(O_,'vinho',-.19,-.15,0,.19,.17,.05,.012,2,M)
     vs=[];nn=9
     for sx in (-.16,.16):
         for k in range(nn+1): a=math.pi*k/nn;vs.append((sx,-.0+.14*-math.cos(a),.2+.13*math.sin(a)))
         vs+=[(sx,.14,.05),(sx,-.14,.05)]
-    N=nn+3;fs=[(i,(i+1)%N,N+(i+1)%N,N+i) for i in range(N)]+[tuple(range(N))[::-1],tuple(range(N,2*N))];vw=[tuple(M@Vector(v)) for v in vs];P.add(vw,fs,[uvcaixa(vw,f,'vinho') for f in fs],'vinho')
-    for sx in (-.165,.165): tubo(P,'latao',[tuple(M@Vector((sx,.14*-math.cos(math.pi*k/9),.2+.13*math.sin(math.pi*k/9)))) for k in range(10)],.012,6,curva=.01,seg=1)
-    caixa(P,'latao',-.09,-.165,.11,.09,-.13,.17,.006,1,M);caixa(P,'borracha',-.065,-.168,.132,.065,-.15,.148,0,1,M);cil(P,'latao',.045,0,.03,14,M@T(.17,0,.2)@R('Y',90));tubo(P,'latao',[tuple(M@Vector(v)) for v in ((.2,0,.2),(.2,-.1,.26))],.01,6);cil(P,'marfim',.02,0,.07,10,M@T(.2,-.1,.26)@R('Y',90))
+    N=nn+3;fs=[(i,(i+1)%N,N+(i+1)%N,N+i) for i in range(N)]+[tuple(range(N))[::-1],tuple(range(N,2*N))];fs=[f[::-1] for f in fs];vw=[tuple(M@Vector(v)) for v in vs];O_.add(vw,fs,[uvcaixa(vw,f,'vinho') for f in fs],'vinho')
+    for sx in (-.165,.165): tubo(O_,'latao',[tuple(M@Vector((sx,.14*-math.cos(math.pi*k/9),.2+.13*math.sin(math.pi*k/9)))) for k in range(10)],.012,6,curva=.01,seg=1)
+    caixa(O_,'latao',-.09,-.165,.11,.09,-.13,.17,.006,1,M);caixa(O_,'borracha',-.065,-.168,.132,.065,-.15,.148,0,1,M);cil(O_,'latao',.045,0,.03,14,M@T(.17,0,.2)@R('Y',90));tubo(O_,'latao',[tuple(M@Vector(v)) for v in ((.2,0,.2),(.2,-.1,.26))],.01,6);cil(O_,'marfim',.02,0,.07,10,M@T(.2,-.1,.26)@R('Y',90))
+    abaula(O_);O_=None
     # escaninho atras do balcao
+    W_=Peca();O_=W_
     M=T(5.98,15.72,1.55)
-    for k in range(6): caixa(P,'madeira',k*.36-.015,0,0,k*.36+.015,.27,1.1,.004,1,M)
-    for k in range(5): caixa(P,'madeira',0,0,k*.27,1.8,.27,k*.27+.025,.004,1,M)
-    quad(P,'madeira',*[tuple(M@Vector(v)) for v in ((0,.26,0),(1.8,.26,0),(1.8,.26,1.1),(0,.26,1.1))])
-    for k in range(9): a,b=rg.randrange(5),rg.randrange(4);caixa(P,'marfim',a*.36+.05,.04,b*.27+.025,a*.36+.05+rg.uniform(.1,.24),.2,b*.27+.03+rg.uniform(.01,.06),.002,1,M)
+    for k in range(6): caixa(W_,'madeira',k*.36-.015,0,0,k*.36+.015,.27,1.1,.004,1,M)
+    for k in range(5): caixa(W_,'madeira',0,0,k*.27,1.8,.27,k*.27+.025,.004,1,M)
+    quad(W_,'madeira',*[tuple(M@Vector(v)) for v in ((0,.26,0),(1.8,.26,0),(1.8,.26,1.1),(0,.26,1.1))])
+    for k in range(9): a,b=rg.randrange(5),rg.randrange(4);caixa(W_,'marfim',a*.36+.05,.04,b*.27+.025,a*.36+.05+rg.uniform(.1,.24),.2,b*.27+.03+rg.uniform(.01,.06),.002,1,M)
+    for a,b,k in ((0,1,0),(1,2,1),(2,0,3),(3,1,2),(4,3,0),(4,2,4),(0,3,2),(2,3,1)): prod(5.98+a*.36+.18,15.84,1.58+b*.27,k,rg.uniform(-10,10),.95 if k!=3 else .9)
     # sol, murais, cornetas
-    M=T(9,15.985,2.5)@R('X',90);torno(P,'latao',[(1.02,.0),(1.02,.06),(.98,.07),(.955,.05)],48,M)
+    M=T(9,15.985,3.02)@R('X',90)@S(1.18,1.18,1.18);torno(W_,'latao',[(1.02,.0),(1.02,.06),(.98,.07),(.955,.05)],48,M)
     n=48;vs=[(0,0,.045)];uv=[]
     for k in range(n): a=2*math.pi*k/n;vs.append((.96*math.cos(a),.96*math.sin(a),.045))
-    U=lambda v:(.5+v[0]/2.0,.5+v[1]/2.0);fs=[(0,1+k,1+(k+1)%n) for k in range(n)];P.add(vs,fs,[[U(vs[i]) for i in f] for f in fs],'art_sol',M)
+    U=lambda v:(.5+v[0]/2.0,.5+v[1]/2.0);fs=[(0,1+k,1+(k+1)%n) for k in range(n)];W_.add(vs,fs,[[U(vs[i]) for i in f] for f in fs],'art_sol',M)
     n=36;m=12;vs=[(0,0,.29)]
     for i in range(1,m+1):
         t=i/m*math.pi/2
@@ -104,19 +194,23 @@ def monta():
             g=lambda x0,y0,sx,sy:math.exp(-((x-x0)/sx)**2-((y-y0)/sy)**2)
             z+=.075*g(0,-.0,.055,.13)+.03*(g(-.24,-.03,.11,.09)+g(.24,-.03,.11,.09))-.022*(g(-.18,.09,.09,.04)+g(.18,.09,.09,.04))-.035*g(0,-.235,.16,.035)+.02*g(0,-.33,.12,.05);vs.append((x,y,z))
     fs=[(0,1+k,1+(k+1)%n) for k in range(n)]+[(1+i*n+k,1+(i+1)*n+k,1+(i+1)*n+(k+1)%n,1+i*n+(k+1)%n) for i in range(m-1) for k in range(n)]
-    P.add(vs,fs,[[U(vs[i]) for i in f] for f in fs],'art_sol',M)
+    W_.add(vs,fs,[[U(vs[i]) for i in f] for f in fs],'art_sol',M)
     def painel(mat,x0,x1,z0,z1,y=15.985):
-        quad(P,mat,(x0,y,z0),(x1,y,z0),(x1,y,z1),(x0,y,z1),[(0,0),(1,0),(1,1),(0,1)])
-        for a,b in (((x0,z0),(x1,z0)),((x1,z0),(x1,z1)),((x1,z1),(x0,z1)),((x0,z1),(x0,z0))): tubo(P,'latao',[(a[0],y,a[1]),(b[0],y,b[1])],.018,6)
-    painel('art_mural_cacau',3.0,5.9,1.55,3.4);painel('art_mural_choco',12.2,14.1,1.55,3.4)
-    for x,s in ((7.25,-1),(10.75,1)): tubo(P,'latao',[(x,15.98,2.85),(x,15.7,2.85),(x,15.6,3.0)],.022,8);cil(P,'latao',.07,0,.03,14,T(x,15.98,2.85)@R('X',90));corneta(P,x,15.5,3.08,(s*.45,-1,-.12))
+        n_=14
+        for k in range(n_): xa,xb=x0+(x1-x0)*k/n_,x0+(x1-x0)*(k+1)/n_;quad(W_,mat,(xa,y,z0),(xb,y,z0),(xb,y,z1),(xa,y,z1),[(k/n_,0),((k+1)/n_,0),((k+1)/n_,1),(k/n_,1)])
+        xs=[x0+(x1-x0)*k/n_ for k in range(n_+1)]
+        for z in (z0,z1): tubo(W_,'latao',[(x,y,z) for x in xs],.02,6,curva=.01,seg=1)
+        for x in (x0,x1): tubo(W_,'latao',[(x,y,z0),(x,y,z1)],.02,6)
+    painel('art_mural_cacau',2.55,5.85,1.62,3.75);painel('art_mural_choco',12.0,14.15,1.62,3.75)
+    for x,s in ((6.95,-1),(11.05,1)): tubo(W_,'latao',[(x,15.98,3.35),(x,15.7,3.35),(x,15.6,3.5)],.022,8);cil(W_,'latao',.07,0,.03,14,T(x,15.98,3.35)@R('X',90));corneta(W_,x,15.5,3.58,(s*.45,-1,-.12))
+    norte(W_)
     # caixa da alavanca na parede oeste
     caixa(P,'vinho',.0,9.35,1.0,.26,10.25,2.05,.045,3);caixa(P,'vinho',.25,9.43,1.08,.275,10.17,1.97,.012,2);caixa(P,'latao',.27,9.71,1.4,.295,9.89,1.72,.006,1)
     leque(P,'latao',.36,T(.277,9.8,1.77)@R('Z',90)@R('X',90),esp=.012)
     for y in (9.47,10.13):
         for z in (1.12,1.93): cil(P,'latao',.018,0,.012,10,T(.274,y,z)@R('Y',90))
     for y in (9.55,9.8,10.05):
-        for z0,z1 in ((0,1.02),(2.03,4)): tubo(P,'vinho',[(.12,y,z0),(.12,y,z1)],.055,12);torno(P,'latao',[(.06,-.04),(.07,-.04),(.07,.04),(.06,.04)],14,T(.12,y,.5 if z0==0 else 2.35))
+        for z0,z1 in ((0,1.02),(2.03,TT)): tubo(P,'vinho',[(.12,y,z0),(.12,y,z1)],.055,12);torno(P,'latao',[(.06,-.04),(.07,-.04),(.07,.04),(.06,.04)],14,T(.12,y,.5 if z0==0 else 2.35))
     Q=Peca();cil(Q,'latao',.05,-.0,.07,14,T(.0,0,0)@R('Y',90));caixa(Q,'latao',.04,-.022,-.32,.07,.022,.02,.008,1);cil(Q,'marfim',.034,-.13,.13,14,T(.075,0,-.32)@R('X',90),b=.018);movel('alavanca',(.292,9.8,1.56),Q)
     # catracas e guarda-corpo
     def catraca(x,y):
@@ -128,25 +222,70 @@ def monta():
     movel('catraca1',(15.4,9.02,.88),catraca(15.4,9.02));movel('catraca2',(15.4,7.95,.88),catraca(15.4,7.95))
     for y0,y1 in ((0.0,6.9),(9.2,13.4)): grade(P,'latao',15.4,y0 if y0 else 3.2,15.4,y1,0,1.02,1.1)
     grade(P,'latao',15.4,3.2,17.9,3.2,0,1.02,1.2)
-    # porta trancada (sul) soterrada
-    caixa(P,'ferro',7.8,.0,0,10.2,.08,2.45,.02);
-    for k in range(2): x=7.95+k*1.07;caixa(P,'petroleo',x,.05,.05,x+1.02,.13,2.35,.015);caixa(P,'latao',x+(.9 if k==0 else .04),.13,1.0,x+(.98 if k==0 else .12),.17,1.25,.01)
-    for i in range(16): s=rg.uniform(.2,.75);pedra(P,rg.choice(['concreto','tijolo','concreto']),9+rg.gauss(0,.75),.45+rg.random()*.5,s*.3+rg.random()*.35,s,s*.8,s*.6,400+i,14)
+    # porta dos visitantes, atras de quem cai: folhas vinho, grade sanfonada fechada, corrente e cadeado
+    for q_ in (((a0,0),(a0,-.5)),((a1,-.5),(a1,0))): quad(P,'azulvinho',(*q_[0],HP),(*q_[1],HP),(*q_[1],z1),(*q_[0],z1))
+    quad(P,'azulvinho',(a0,0,z1),(a1,0,z1),(a1,-.5,z1),(a0,-.5,z1));quad(P,'tampo',(a0,-.5,HP),(a1,-.5,HP),(a1,0,HP),(a0,0,HP));quad(P,'borracha',(a1,-.52,HP),(a0,-.52,HP),(a0,-.52,z1),(a1,-.52,z1))
+    for k in range(2):
+        x=a0+.02+k*1.39
+        for b_ in ((x,HP+.01,x+1.37,HP+.34),(x,HP+1.0,x+1.37,HP+1.16),(x,z1-.18,x+1.37,z1-.02),(x,HP,x+.15,z1-.02),(x+1.22,HP,x+1.37,z1-.02)): caixa(P,'vinho',b_[0],-.46,b_[1],b_[2],-.40,b_[3],.008)
+        caixa(P,'vinho',x+.14,-.445,HP+.33,x+1.23,-.42,HP+1.01,.01);caixa(P,'vinho',x+.28,-.425,HP+.45,x+1.09,-.405,HP+.89,.012)
+        quad(P,'petroleo',(x+1.23,-.435,HP+1.15),(x+.14,-.435,HP+1.15),(x+.14,-.435,z1-.17),(x+1.23,-.435,z1-.17))
+        for q_ in (1,2): caixa(P,'vinho',x+.14+q_*.363-.015,-.45,HP+1.15,x+.14+q_*.363+.015,-.41,z1-.17,.004);zz=HP+1.16+q_*.455;caixa(P,'vinho',x+.14,-.45,zz-.015,x+1.23,-.41,zz+.015,.004)
+        xm=x+(1.295 if k==0 else .075);caixa(P,'latao',xm-.04,-.40,HP+.85,xm+.04,-.385,HP+1.35,.006);tubo(P,'latao',[(xm,-.39,HP+.92),(xm,-.33,HP+.95),(xm,-.33,HP+1.25),(xm,-.39,HP+1.28)],.013,8,curva=.04)
+    nv=15;dx=(a1-a0-.08)/nv
+    for k in range(nv+1): x=a0+.04+k*dx;caixa(P,'latao',x-.014,-.175,HP+.03,x+.014,-.145,z1-.06,.003)
+    for k in range(nv):
+        x=a0+.04+k*dx
+        for q_ in range(8):
+            z=HP+.08+q_*.315;za,zb=(z,z+.30) if (k+q_)%2 else (z+.30,z);yy=-.135 if (k+q_)%2 else -.185;tubo(P,'latao',[(x,yy,za),(x+dx,yy,zb)],.011,5,tampa=False)
+    for z in (HP+.012,z1-.03): caixa(P,'latao',a0,-.20,z-.012,a1,-.12,z+.02,.004)
+    xc=(a0+a1)/2
+    for k in range(13): torno(P,'ferro',[(.019,0),(.0225,.0035),(.026,0),(.0225,-.0035),(.019,0)],8,T(xc-.21+k*.035,-.105+.014*math.sin(k),HP+1.12-.055*math.sin(math.pi*k/12))@R('Z',20*k)@R('X',90 if k%2 else 25)@S(1.25,.8,1))
+    caixa(P,'latao',xc-.04,-.125,HP+.93,xc+.04,-.09,HP+1.01,.008,2);tubo(P,'ferro',[(xc-.024,-.107,HP+1.0),(xc-.024,-.107,HP+1.06),(xc+.024,-.107,HP+1.06),(xc+.024,-.107,HP+1.0)],.007,8,curva=.022)
+    for x0,x1,y_ in ((a0-.16,a0,.06),(a1,a1+.16,.06)): caixa(P,'azulvinho',x0,-.02,HP,x1,y_,z1+.16,.03,2)
+    caixa(P,'azulvinho',a0-.16,-.02,z1,a1+.16,.06,z1+.16,.03,2);quad(P,'art_placa_entrada',(a1-.3,.03,z1+.19),(a0+.3,.03,z1+.19),(a0+.3,.03,z1+.19+.55),(a1-.3,.03,z1+.19+.55),[(0,0),(1,0),(1,1),(0,1)]);caixa(P,'latao',a0+.27,.0,z1+.17,a1-.27,.025,z1+.76,.01)
+    # cartazes da epoca (do pacote D) em moldura
+    def cartaz(mat,x,z,w=.95):
+        h=w*1.3;quad(P,mat,(x+w/2,.022,z),(x-w/2,.022,z),(x-w/2,.022,z+h),(x+w/2,.022,z+h),[(0,0),(1,0),(1,1),(0,1)])
+        for b_ in ((x-w/2-.05,z-.05,x+w/2+.05,z),(x-w/2-.05,z+h,x+w/2+.05,z+h+.05),(x-w/2-.05,z,x-w/2,z+h),(x+w/2,z,x+w/2+.05,z+h)): caixa(P,'madeira',b_[0],.0,b_[1],b_[2],.045,b_[3],.008)
+    cartaz('art_cartaz_menta',4.9,HP+.95);cartaz('art_cartaz_cafe',11.6,HP+.95)
+    w=.95;h=w*1.3;y=7.85;z=1.72;quad(P,'art_cartaz_caramelo',(.022,y-w/2,z),(.022,y+w/2,z),(.022,y+w/2,z+h),(.022,y-w/2,z+h),[(0,0),(1,0),(1,1),(0,1)])
+    for b_ in ((y-w/2-.05,z-.05,y+w/2+.05,z),(y-w/2-.05,z+h,y+w/2+.05,z+h+.05),(y-w/2-.05,z,y-w/2,z+h),(y+w/2,z,y+w/2+.05,z+h)): caixa(P,'madeira',.0,b_[0],b_[1],.045,b_[2],b_[3],.008)
     # bancos, lixeiras, estante, malas
+    P_=Peca()
     for x in (2.2,): 
-        for k in range(5): caixa(P,'madeira',1.2,1.2+k*.1,.44,3.4,1.28+k*.1,.475,.006)
-        for k in range(3): caixa(P,'madeira',1.2,1.06,.58+k*.12,3.4,1.09,.67+k*.12,.006)
-        for xx in (1.4,3.2): tubo(P,'ferro',[(xx,1.1,0),(xx,1.07,.95)],.02,8);tubo(P,'ferro',[(xx,1.65,0),(xx,1.65,.44),(xx,1.1,.44)],.02,8)
-    for x,y in ((4.55,13.9),(13.6,14.6)): torno(P,'vinho',[(0,.02),(.2,.0),(.23,.04),(.26,.72),(.28,.74),(.28,.77),(.24,.77),(.22,.1),(0,.09)],20,T(x,y,0))
+        for k in range(5): caixa(P_,'madeira',1.2,1.2+k*.1,.44,3.4,1.28+k*.1,.475,.006)
+        for k in range(3): caixa(P_,'madeira',1.2,1.06,.58+k*.12,3.4,1.09,.67+k*.12,.006)
+        for xx in (1.4,3.2): tubo(P_,'ferro',[(xx,1.1,0),(xx,1.07,.95)],.02,8);tubo(P_,'ferro',[(xx,1.65,0),(xx,1.65,.44),(xx,1.1,.44)],.02,8)
+    P.une(P_,T(.62,4.6,0)@R('Z',90)@T(-2.3,-1.375,0))
+    for x,y in ((4.5,13.6),(13.5,13.6)): torno(P,'vinho',[(0,.02),(.2,.0),(.23,.04),(.26,.72),(.28,.74),(.28,.77),(.24,.77),(.22,.1),(0,.09)],20,T(x,y,0))
     # tubulacao no teto ate o corredor
-    for k,(r,m) in enumerate(((.05,'vinho'),(.035,'latao'),(.06,'vinho'),(.03,'ferro'),(.045,'petroleo'))): y=9.75+k*.15;tubo(P,m,[(.12,9.8,3.86-.0*k),(1.2,y,3.8),(17.6,y,3.8),(18.2,8.6+k*.12,2.86 if 0 else 3.8)],r,10,curva=.25)
-    for x in range(2,18,2): caixa(P,'ferro',x-.02,9.6,3.7,x+.02,10.5,3.725,.004);tubo(P,'ferro',[(x,9.62,3.7),(x,9.62,4)],.01,5);tubo(P,'ferro',[(x,10.48,3.7),(x,10.48,4)],.01,5)
+    trilha=[(1.0,10.0),(2.4,10.3),(4.2,11.0),(6.4,11.55),(9,11.7),(11.4,11.3),(13.6,10.2),(15.4,9.2),(17,8.75),(18.25,8.7)]
+    cat=[];n_=8
+    for i in range(len(trilha)-1):
+        p0,p1,p2,p3=(trilha[min(max(q_,0),len(trilha)-1)] for q_ in (i-1,i,i+1,i+2))
+        for k in range(n_): u=k/n_;cat.append(tuple(.5*(2*p1[c]+(p2[c]-p0[c])*u+(2*p0[c]-5*p1[c]+4*p2[c]-p3[c])*u*u+(3*p1[c]-p0[c]-3*p2[c]+p3[c])*u**3) for c in (0,1)))
+    cat.append(trilha[-1])
+    for k,(r,m) in enumerate(((.05,'vinho'),(.035,'latao'),(.06,'vinho'),(.03,'ferro'),(.045,'petroleo'))): tubo(P,m,[(.12,9.55+k*.12,4.9),(.5,9.7+k*.13,4.78)]+[(*p,4.78) for p in desloca(cat,.3-k*.15)],r,10,curva=.05,seg=1)
+    a,b=desloca(cat,-.5),desloca(cat,-.95)
+    for i in range(len(cat)-1): quad(P,'xadrez',(*b[i],4.66),(*a[i],4.66),(*a[i+1],4.66),(*b[i+1],4.66)) if 0 else quad(P,'xadrez',(*a[i],4.66),(*b[i],4.66),(*b[i+1],4.66),(*a[i+1],4.66))
+    for q_ in (a,b): tubo(P,'ferro',[(*p,4.68) for p in q_],.018,6,curva=.01,seg=1)
+    for k in range(5): tubo(P,'borracha',[(*p,4.70+.012*((i//5+k)%2)) for i,p in enumerate(desloca(cat,-.56-k*.07))],.016,6,curva=.01,seg=1)
+    for i in range(4,len(cat),9):
+        p,q_=desloca(cat,.42)[i],desloca(cat,-1.0)[i];tubo(P,'ferro',[(*p,TT),(*p,4.64),(*q_,4.64),(*q_,TT)],.014,6,curva=.03)
     # luzes
-    for x,y in ((11.8,8.0),(5.0,11.4),(13.4,12.4)): luminaria(P,P,x,y,3.79);L['A'].append(((x,y,3.55),34,.09,AMB))
-    for x,y,nx,ny in ((.0,3.4,1,0),(.0,12.2,1,0),(17.98,12.0,-1,0),(17.98,4.6,-1,0)): luminaria(P,P,x,y,2.35,(nx,ny));L['A'].append(((x+nx*.2,y+ny*.2,2.33),10,.06,AMB))
+    for x,y,w_ in ((13.6,11.6,60),(4.4,9.6,46),(9.0,10.6,44)): luminaria(P,P,x,y,4.4,None,1.25);tubo(P,'ferro',[(x,y,4.6),(x,y,TT)],.014,6);L['A'].append(((x,y,4.1),w_,.07,AMB))
+    for x,y,nx,ny,z,w_ in ((3.26,13.18,.707,-.707,2.5,20),(14.74,13.18,-.707,-.707,2.5,22),(.0,4.2,1,0,2.45,20),(18,4.4,-1,0,2.45,22),(6.2,.0,0,1,3.35,18),(10.4,.0,0,1,3.35,18),(17.1,12.72,-.707,-.707,2.5,16)): luminaria(P,P,x,y,z,(nx,ny),1.15);L['A'].append(((x+nx*.27,y+ny*.27,z-.02),w_,.05,AMB))
     # moldura do vao em azulejo
     for y in (6.5,9.5): caixa(P,'azulvinho',17.86,y-.16,0,18.3,y+.16,3.16,.05,3)
     caixa(P,'azulvinho',17.861,6.34,2.98,18.299,9.66,3.3,.05,3)
+    for yc,sg in ((6.5,1),(9.5,-1)):   # cantos do arco
+        r_=.75;n_=8;A_=[(yc+sg*(r_-r_*math.cos(math.pi/2*k/n_)),3.0-r_+r_*math.sin(math.pi/2*k/n_)) for k in range(n_+1)]
+        for k in range(n_):
+            (ya,za),(yb,zb)=A_[k],A_[k+1]
+            for x_,inv in ((17.87,0),(18.29,1)):
+                f=[(x_,yc,3.0),(x_,ya,za),(x_,yb,zb)];f=f if (sg>0)==(inv==1) else f[::-1];P.add(f,[(0,1,2)],[uvcaixa(f,(0,1,2),'azulvinho')],'azulvinho')
+            q_=[(17.87,ya,za),(18.29,ya,za),(18.29,yb,zb),(17.87,yb,zb)];q_=q_ if sg<0 else q_[::-1];quad(P,'azulvinho',*q_)
     painelplaca=lambda mat,a,b,c,d:quad(P,mat,a,b,c,d,[(0,0),(1,0),(1,1),(0,1)])
     painelplaca('art_placa_cacau',(17.85,8.85,3.36),(17.85,7.15,3.36),(17.85,7.15,3.95),(17.85,8.85,3.95))
     # ------------------------------------------------ CORREDOR x18..26
@@ -158,7 +297,7 @@ def monta():
             for k in range(4): quad(P,mt[i],(18+k*2,a,0),(20+k*2,a,0),(20+k*2,b,0),(18+k*2,b,0))
     for k in range(4): quad(P,'concreto',(18+k*2,9.5,3),(20+k*2,9.5,3),(20+k*2,6.5,3),(18+k*2,6.5,3))
     for k,(r,m) in enumerate(((.06,'vinho'),(.04,'latao'),(.07,'vinho'),(.04,'petroleo'))): tubo(P,m,[(18.1,8.6+k*.17,2.84),(26.3,8.6+k*.17,2.84)],r,10)
-    for x in (20.5,23.6): luminaria(P,P,x,7.4,2.82);L['A'].append(((x,7.4,2.58),13,.08,AMB))
+    for x in (20.5,23.6): luminaria(P,P,x,7.4,2.82);L['A'].append(((x,7.4,2.58),22,.06,AMB))
     for i,(mat,x) in enumerate((('art_cartaz29',19.6),('art_retrato',21.9),('art_mapa',24.2))):
         w=.42 if i!=2 else .5;y=9.485;quad(P,mat,(x-w,y,1.2),(x+w,y,1.2),(x+w,y,1.2+2*w*1.38),(x-w,y,1.2+2*w*1.38),[(0,0),(1,0),(1,1),(0,1)])
         for a,b in (((x-w,1.2),(x+w,1.2)),((x+w,1.2),(x+w,1.2+2.76*w)),((x+w,1.2+2.76*w),(x-w,1.2+2.76*w)),((x-w,1.2+2.76*w),(x-w,1.2))): tubo(P,'madeira',[(a[0],y,a[1]),(b[0],y,b[1])],.024,6)

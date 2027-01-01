@@ -3,7 +3,7 @@ import math,random,numpy as np,bmesh,bpy
 from mathutils import Matrix,Vector
 # metros por repeticao da textura
 ESC=dict(azulejo=1.2,azulvinho=1.2,terrazzo=1.6,terracreme=1.6,granito=1.2,vinho=1.1,concreto=2.6,reboco=2.4,latao=.8,ferro=1.,xadrez=1.,
- tijolo=1.5,cacau=1.1,borracha=.5,chiclete=1.6,turquesa=1.3,petroleo=2.2,vermelho=.9,amarelo=1.2,marfim=1.3,madeira=1.,juta=.35)
+ tijolo=1.5,cacau=1.1,borracha=.5,chiclete=1.6,turquesa=1.3,petroleo=2.2,vermelho=.9,amarelo=1.2,marfim=1.3,madeira=1.,juta=.35,terrazzoalto=1.6,pisoxadrez=1.6,pisoalto=1.6,marmore=1.5,tampo=1.1,azulcreme=1.2,azulverde=1.2,tapete=1.,folha=1.,folhaseca=1.)
 class Peca:
     def __init__(s): s.v=[];s.f=[];s.uv=[];s.m=[]
     def add(s,vs,fs,uvs,mat,M=None):
@@ -46,6 +46,8 @@ def caixa(P,mat,x0,y0,z0,x1,y1,z1,b=.012,seg=1,M=None,sem=()):
     bm.verts.index_update();_bm(P,bm,mat,M)
 def torno(P,mat,perfil,n=20,M=None,fecha=False,ang=360):
     """perfil [(r,z)] girado em Z"""
+    perfil=list(perfil);q=perfil+perfil[:1]   # perfil desenhado de cima para baixo sairia do avesso
+    if sum(q[i][0]*q[i+1][1]-q[i+1][0]*q[i][1] for i in range(len(perfil)))<-1e-9: perfil=perfil[::-1]
     vs=[];fs=[];uv=[];e=ESC.get(mat,1.);tot=ang>=360;N=n if tot else n+1;L=[0]
     for i in range(1,len(perfil)): L.append(L[-1]+math.dist(perfil[i],perfil[i-1]))
     for r,z in perfil:
@@ -184,7 +186,7 @@ def cone_ind(P,E,x,y,z,zt,s=1.):
     torno(P,'petroleo',[(.05*s,.3*s),(.06*s,.18*s),(.12*s,.14*s),(.27*s,.02*s),(.28*s,0),(.26*s,.0),(.11*s,.11*s),(0,.13*s)],22,T(x,y,z));torno(E,'lampada',[(.05*s,.1*s),(.075*s,.04*s),(.05*s,-.02*s),(0,-.035*s)],12,T(x,y,z))
 def corneta(P,x,y,z,dir,s=1.):
     M=T(x,y,z)@Vector(dir).to_track_quat('Z','Y').to_matrix().to_4x4()@S(s,s,s)
-    torno(P,'latao',[(0,-.24),(.07,-.24),(.075,-.1),(.085,-.02),(.11,.1),(.17,.24),(.27,.34),(.285,.345),(.28,.33),(.18,.215),(.1,.08),(.06,.0),(0,0)],24,M);torno(P,'latao',[(.045,0),(.045,.2),(.03,.22),(0,.22)],12,M)
+    torno(P,'latao',[(0,-.24),(.07,-.24),(.075,-.1),(.085,-.02),(.11,.1),(.17,.24),(.27,.34),(.285,.345),(.272,.332),(.16,.238),(.098,.1),(.06,.0),(0,0)],24,M);torno(P,'latao',[(.045,0),(.045,.2),(.03,.22),(0,.22)],12,M)
 def malha(nome,P,mats,ang=38):
     me=bpy.data.meshes.new(nome);me.from_pydata(P.v,[],P.f);usados=sorted(set(P.m))
     for m in usados: me.materials.append(mats[m])

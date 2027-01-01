@@ -41,6 +41,6 @@ def luzes(L,sala,lamp,ceu):
             for i,(p,w,r,c) in enumerate(L[k]):
                 l=bpy.data.lights.new('l','POINT');l.energy=w*5*lamp;l.shadow_soft_size=r;l.color=c;o=bpy.data.objects.new('l',l);bpy.context.scene.collection.objects.link(o);o.location=p
         if ceu and k=='A':
-            area('ceu',(7.6,5.4,7.5),(0,0,0),5,4.6,420*ceu,(.62,.8,1.));l=bpy.data.lights.new('sol','SPOT');l.energy=5200*ceu;l.spot_size=math.radians(28);l.spot_blend=.6;l.shadow_soft_size=.12;l.color=(1,.93,.8);o=bpy.data.objects.new('sol',l);bpy.context.scene.collection.objects.link(o);o.location=(5.9,4.6,7.55);o.rotation_euler=(math.radians(9),math.radians(-17),0)
+            area('ceu',(7.9,3.9,8.5),(0,0,0),5,4.6,620*ceu,(.62,.8,1.));l=bpy.data.lights.new('sol','SPOT');l.energy=11000*ceu;l.spot_size=math.radians(28);l.spot_blend=.6;l.shadow_soft_size=.12;l.color=(1,.93,.8);o=bpy.data.objects.new('sol',l);bpy.context.scene.collection.objects.link(o);o.location=(6.05,3.0,8.5);o.rotation_euler=(math.radians(9),math.radians(-17),0)
         if ceu and k=='B':
             for j in range(6): area('jan',(26+4.7+j*4.4,15.98,5.2),(math.radians(-62),0,0),3.3,3.2,260*ceu,(.42,.72,.9))

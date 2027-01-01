@@ -1,12 +1,15 @@
 // Colisao e alturas. Coordenadas da planta: x leste, y norte, z altura. No three: (x, z, -y).
 export const P3=(x,y,z=0)=>[x,z,-y];
 const SET={1:{B:[],C:[]},2:{B:[],C:[]}}; let B=SET[1].B,C=SET[1].C; export let caixas=B; export function usa(n){ B=caixas=SET[n].B; C=SET[n].C; } export const cx=(x0,y0,x1,y1,z0=0,z1=9,o={})=>{const b={x0,y0,x1,y1,z0,z1,on:true,...o};B.push(b);return b;};export const ci=(x,y,r,z0=0,z1=9)=>C.push({x,y,r,z0,z1});
-// recepcao
+// recepcao: paredes em arco, palco de meia-lua (1,2 m) com escadaria em leque, balcao abaulado
+export const PALCO={x:8.3,y:1,r:5.6,h:1.2,a0:55,a1:125,fim:7.85};
+const arcoC=(x,y,r,g0,g1,rc,z0,z1,p=.3)=>{const n=Math.ceil(Math.abs(g1-g0)*Math.PI/180*r/p);for(let i=0;i<=n;i++){const t=(g0+(g1-g0)*i/n)*Math.PI/180;ci(x+r*Math.cos(t),y+r*Math.sin(t),rc,z0,z1);}};
 cx(-1,-1,0,17);cx(-1,-1,18.3,0);cx(-1,16,18.3,17);cx(18,-1,18.3,6.5);cx(18,9.5,18.3,17);cx(17.85,6.3,18.35,6.68);cx(17.85,9.32,18.35,9.7);
-for(const [a,b] of [[0,13.5],[18,13.5]]) for(let i=0;i<=6;i++){const t=(a?0:90)+15*i,r=Math.PI/180*t,X=(a?15.5:2.5)+3.3*Math.cos(r),Y=13.5+3.3*Math.sin(r);ci(X,Y,.8);}
-cx(5.2,12.25,12.8,15);cx(0,9.35,.3,10.25);cx(5.9,15.6,8.3,16);
-cx(7.7,0,10.3,.7);ci(8.9,.8,.55);ci(7,5,.85,0,.5);ci(8.6,4.3,.55,0,.5);ci(6,6,.45,0,.5);ci(7.4,5.1,.8,0,.5);
-cx(1.2,1,3.4,1.75);ci(4.55,13.9,.3);ci(13.6,14.6,.3);cx(15.33,3.2,15.47,6.9);cx(15.33,9.2,15.47,13.4);cx(15.4,3.13,18,3.27);
+arcoC(16,2,3,-90,0,1);arcoC(2,2,3,180,270,1);arcoC(3,10.6,4,90,180,1);arcoC(15,10.6,4,0,90,1);arcoC(9,8.593,8.407,38.5,141.5,1);ci(3.02,13.42,.34);ci(14.98,13.42,.34);
+{const p=PALCO,z=p.h+1.1;arcoC(p.x,p.y,p.r-.07,0,p.a0,.1,0,z,.15);arcoC(p.x,p.y,p.r-.07,p.a1,180,.1,0,z,.15);cx(2.67,0,2.87,1,0,z,{vaza:1});cx(13.73,0,13.93,1,0,z,{vaza:1});for(const g of[p.a0,p.a1])for(let r=p.r;r<=8.16;r+=.15){const t=g*Math.PI/180;ci(p.x+r*Math.cos(t),p.y+r*Math.sin(t),.12,0,z);}}
+arcoC(9,17.2,4.52,236,304,.38);ci(5.66,13.98,.38);ci(12.34,13.98,.38);ci(5.66,14.5,.38);ci(12.34,14.5,.38);ci(6.05,13.62,.4);ci(11.95,13.62,.4);cx(5.6,13.9,12.4,15.9);cx(0,9.35,.3,10.25);
+ci(7.35,3.55,.8,1.2,1.7);ci(8.95,2.85,.5,1.2,1.7);ci(6.35,4.55,.42,1.2,1.7);ci(7.75,3.65,.75,1.2,1.7);
+cx(.2,3.5,1.0,5.7);ci(4.5,13.6,.3);ci(13.5,13.6,.3);cx(15.33,3.2,15.47,6.9,0,9,{vaza:1});cx(15.33,9.2,15.47,13.4,0,9,{vaza:1});cx(15.4,3.13,18,3.27,0,9,{vaza:1});
 cx(15.2,7.8,15.6,8.1);cx(15.2,8.88,15.6,9.2);export const cat1=cx(15.3,8.05,15.5,8.9),cat2=cx(15.3,6.85,15.5,7.82);
 // corredor
 cx(18.3,6.2,26,6.5);cx(18.3,9.5,26,9.8);cx(22.28,6.5,23.12,7.08);
@@ -23,11 +26,11 @@ for(const [x,y,h] of [[30.6,14.9,4],[36,11.9,5],[35.6,3.4,5],[46.6,11.2,5],[47.2
 for(const [x,y] of [[31.45,14.4],[36.9,12.5],[47.4,10.5]]) ci(x,y,.3,0,.8);
 for(const [x,y] of [[27,5.4],[27,4.6],[48.9,14.9],[55.2,4.5],[55.3,5.4],[43.6,.8]]) ci(x,y,.33,0,.95);
 cx(53.5,2,55.1,3.8);cx(55.84,4.9,56,6);
-export function chao(x,y,z){ let h=0; if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return x>56.2?0:h; }
-export const metal=(x,y,z)=>z>.15;
-export function move(p,dx,dy,r=.3,alt=1.7){ const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.1)); for(let i=0;i<n;i++){ p.x+=dx/n;p.y+=dy/n; for(let k=0;k<3;k++){ let mexeu=false; for(const b of B){ if(!b.on||b.z1<p.z+.3||b.z0>p.z+alt) continue; if(b.escada&&p.y>.3&&p.y<1.8&&(p.z>.5||p.x<46.9)) continue; const qx=Math.min(Math.max(p.x,b.x0),b.x1),qy=Math.min(Math.max(p.y,b.y0),b.y1); let ex=p.x-qx,ey=p.y-qy,d=Math.hypot(ex,ey); if(d<r){ if(d<1e-5){ const a=[p.x-b.x0,b.x1-p.x,p.y-b.y0,b.y1-p.y],j=a.indexOf(Math.min(...a)); if(j===0)p.x=b.x0-r; else if(j===1)p.x=b.x1+r; else if(j===2)p.y=b.y0-r; else p.y=b.y1+r; } else { p.x=qx+ex/d*r;p.y=qy+ey/d*r; } mexeu=true; } }
-  for(const c of C){ if(c.z1<p.z+.3||c.z0>p.z+alt) continue; const ex=p.x-c.x,ey=p.y-c.y,d=Math.hypot(ex,ey)||1e-4; if(d<r+c.r){ p.x=c.x+ex/d*(r+c.r);p.y=c.y+ey/d*(r+c.r);mexeu=true; } } if(!mexeu) break; } } }
-export function ve(x0,y0,z0,x1,y1,z1){ const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.2); for(let i=1;i<n;i++){ const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t,z=z0+(z1-z0)*t; for(const b of B) if(b.on&&!b.escada&&x>b.x0&&x<b.x1&&y>b.y0&&y<b.y1&&z>b.z0&&z<b.z1) return false; } return true; }
+export function chao(x,y,z){ let h=0; if(x<15){ const p=PALCO,d=y<p.y?Math.abs(x-p.x):Math.hypot(x-p.x,y-p.y),g=Math.atan2(y-p.y,x-p.x)*180/Math.PI; if(d<p.r) return p.h; if(d<p.fim&&g>p.a0-2&&g<p.a1+2) return Math.min(p.h,Math.max(0,1.05-.5*(d-5.75))); return 0; } if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return x>56.2?0:h; }
+export const metal=(x,y,z)=>x>26&&z>.15;
+export function move(p,dx,dy,r=.3,alt=1.7){ const PZ=p.zs??p.z; const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.1)); for(let i=0;i<n;i++){ p.x+=dx/n;p.y+=dy/n; for(let k=0;k<3;k++){ let mexeu=false; for(const b of B){ if(!b.on||b.z1<PZ+.3||b.z0>PZ+alt) continue; if(b.escada&&p.y>.3&&p.y<1.8&&(PZ>.5||p.x<46.9)) continue; const qx=Math.min(Math.max(p.x,b.x0),b.x1),qy=Math.min(Math.max(p.y,b.y0),b.y1); let ex=p.x-qx,ey=p.y-qy,d=Math.hypot(ex,ey); if(d<r){ if(d<1e-5){ const a=[p.x-b.x0,b.x1-p.x,p.y-b.y0,b.y1-p.y],j=a.indexOf(Math.min(...a)); if(j===0)p.x=b.x0-r; else if(j===1)p.x=b.x1+r; else if(j===2)p.y=b.y0-r; else p.y=b.y1+r; } else { p.x=qx+ex/d*r;p.y=qy+ey/d*r; } mexeu=true; } }
+  for(const c of C){ if(c.z1<PZ+.3||c.z0>PZ+alt) continue; const ex=p.x-c.x,ey=p.y-c.y,d=Math.hypot(ex,ey)||1e-4; if(d<r+c.r){ p.x=c.x+ex/d*(r+c.r);p.y=c.y+ey/d*(r+c.r);mexeu=true; } } if(!mexeu) break; } } }
+export function ve(x0,y0,z0,x1,y1,z1){ const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.2); for(let i=1;i<n;i++){ const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t,z=z0+(z1-z0)*t; for(const b of B) if(b.on&&!b.escada&&!b.vaza&&x>b.x0&&x<b.x1&&y>b.y0&&y<b.y1&&z>b.z0&&z<b.z1) return false; } return true; }
 // malha de navegacao do monstro (peneira)
 const G=.5,NX=60,NY=32,X0=26; let grade=null;
 export function prepNav(r=1.0){ grade=new Uint8Array(NX*NY); for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){ const x=X0+(i+.5)*G,y=(j+.5)*G; let l=x>26+r&&x<56-r&&y>r&&y<16-r?1:0; for(const b of B) if(l&&b.z0<1.5&&(b.on||b===porta3)){ const ex=x-Math.min(Math.max(x,b.x0),b.x1),ey=y-Math.min(Math.max(y,b.y0),b.y1); if(ex*ex+ey*ey<r*r) l=0; } for(const c of C) if(l&&c.z0<1.5&&Math.hypot(x-c.x,y-c.y)<r+c.r) l=0; if(l&&x>43.9&&x<50.4&&y<2.9) l=0; grade[j*NX+i]=l; } }
