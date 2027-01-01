@@ -1,0 +1,4 @@
+[
+  {"id":"choccofun","nome":"ChoccoFun","pasta":"choccofun/","situacao":"Em desenvolvimento","resumo":"Terror em primeira pessoa. A fábrica fechou há décadas, mas a visita guiada ainda espera por você.","suporte":["PC","Celular","Controle"],"fundo":"img/choccofun-homem.webp","marca":"img/choccofun-titulo.webp","alt":"Homem sorrindo no escuro, com olhos negros"},
+  {"id":"ouro-truck","nome":"Ouro Truck","pasta":"","situacao":"Em produção","resumo":"","suporte":[],"fundo":"","marca":"img/ouro-truck.webp","alt":""}
+]
