@@ -1,0 +1,159 @@
+{
+ "escorado": {
+  "laco": true,
+  "nota": "costas num encosto inclinado 12 graus; pes na origem",
+  "duracao_s": 5.0,
+  "quadril_final": [
+   0.0,
+   0.925,
+   -0.203
+  ]
+ },
+ "desperta": {
+  "laco": false,
+  "vidro_z": 0.19,
+  "mao": "esquerda",
+  "toque_s": 2.82,
+  "duracao_s": 4.5,
+  "quadril_final": [
+   0.004,
+   0.929,
+   -0.178
+  ]
+ },
+ "cambaleia": {
+  "laco": false,
+  "comeca": "fim de desperta",
+  "apoio": [
+   -0.36,
+   1.0,
+   1.16
+  ],
+  "mao": "direita",
+  "toque_s": 2.12,
+  "passos_s": [
+   0.95,
+   1.8
+  ],
+  "duracao_s": 4.0,
+  "quadril_final": [
+   -0.055,
+   0.807,
+   0.832
+  ]
+ },
+ "ajoelha": {
+  "laco": false,
+  "joelhos_s": [
+   1.22,
+   1.8
+  ],
+  "duracao_s": 3.0,
+  "quadril_final": [
+   0.0,
+   0.499,
+   -0.018
+  ]
+ },
+ "olha_maleta": {
+  "laco": false,
+  "maleta": {
+   "fechos": [
+    [
+     0.135,
+     0.985,
+     0.375
+    ],
+    [
+     -0.135,
+     0.985,
+     0.375
+    ]
+   ],
+   "tampa_aberta": [
+    [
+     0.15,
+     1.225,
+     0.5
+    ],
+    [
+     -0.15,
+     1.225,
+     0.5
+    ]
+   ]
+  },
+  "abre_s": [
+   1.5,
+   2.35
+  ],
+  "duracao_s": 5.4,
+  "quadril_final": [
+   0.0,
+   0.951,
+   0.012
+  ]
+ },
+ "leva_pancada": {
+  "laco": false,
+  "impacto_s": 0.13,
+  "bate_no_chao_s": 1.2,
+  "cai": "lado esquerdo dele (+x)",
+  "duracao_s": 2.2,
+  "quadril_final": [
+   0.42,
+   0.2,
+   0.032
+  ]
+ },
+ "caido": {
+  "laco": true,
+  "comeca": "fim de leva_pancada, mesmo ponto de origem",
+  "duracao_s": 4.0,
+  "quadril_final": [
+   0.42,
+   0.201,
+   0.032
+  ]
+ },
+ "levanta_furia": {
+  "laco": false,
+  "comeca": "caido",
+  "em_pe_s": 1.34,
+  "fim_em": [
+   0.44,
+   0,
+   0
+  ],
+  "duracao_s": 2.7,
+  "quadril_final": [
+   0.44,
+   0.916,
+   0.057
+  ]
+ },
+ "grita": {
+  "laco": false,
+  "grito_s": [
+   0.6,
+   1.8
+  ],
+  "duracao_s": 2.8,
+  "quadril_final": [
+   0.0,
+   0.92,
+   0.012
+  ]
+ },
+ "anda_pesado": {
+  "laco": true,
+  "velocidade_m_s": 0.923,
+  "nota": "anda no lugar: mova o personagem para +z nessa velocidade e o pe nao escorrega",
+  "duracao_s": 1.3,
+  "quadril_final": [
+   0.016,
+   0.883,
+   0.012
+  ]
+ }
+}
