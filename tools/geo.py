@@ -5,7 +5,7 @@ from mathutils import Matrix,Vector
 ESC=dict(azulejo=1.2,azulvinho=1.2,terrazzo=1.6,terracreme=1.6,granito=1.2,vinho=1.1,concreto=2.6,reboco=2.4,latao=.8,ferro=1.,xadrez=1.,
  tijolo=1.5,cacau=1.1,borracha=.5,chiclete=1.6,turquesa=1.3,petroleo=2.2,vermelho=.9,amarelo=1.2,marfim=1.3,madeira=1.,juta=.35,terrazzoalto=1.6,pisoxadrez=1.6,pisoalto=1.6,marmore=1.5,tampo=1.1,azulcreme=1.2,azulverde=1.2,tapete=1.,folha=1.,folhaseca=1.)
 class Peca:
-    def __init__(s): s.v=[];s.f=[];s.uv=[];s.m=[]
+    def __init__(s): s.v=[];s.f=[];s.uv=[];s.m=[];s.tb=[];s.solto=0   # tb: canos, para o chumbador
     def add(s,vs,fs,uvs,mat,M=None):
         o=len(s.v)
         for p in vs: s.v.append(tuple(M@Vector(p)) if M else tuple(p))
@@ -86,7 +86,7 @@ def tubo(P,mat,pts,r,n=10,curva=None,seg=5,tampa=True):
     if tampa:
         for i,rv in ((0,1),(len(W)-1,0)):
             f=[i*n+k for k in range(n)];f=f[::-1] if rv else f;fs.append(tuple(f));uv.append(uvcaixa(vs,f,mat))
-    P.add(vs,fs,uv,mat)
+    k=len(P.f);P.add(vs,fs,uv,mat);P.tb.append(dict(w=W,r=r,m=mat,f=(k,len(P.f)),solto=P.solto))
 def flange(P,mat,p,dir,r,esp=.05,paraf=6):
     d=Vector(dir).normalized();M=T(*p)@d.to_track_quat('Z','Y').to_matrix().to_4x4();cil(P,mat,r,-esp/2,esp/2,16,M,b=.008)
     for k in range(paraf):
@@ -165,13 +165,14 @@ def leque(P,mat,w,M,n=9,esp=.015):
     cil(P,mat,.085*w,0,esp*1.6,14,M)
 def grade(P,mat,x0,y0,x1,y1,z,h=1.05,postes=1.5):
     """guarda-corpo tubular"""
-    L=math.dist((x0,y0),(x1,y1));n=max(1,round(L/postes))
+    an=P.solto;P.solto=1;L=math.dist((x0,y0),(x1,y1));n=max(1,round(L/postes))
     for zz,r in ((h,.022),(h*.55,.014),(.1,.014)): tubo(P,mat,[(x0,y0,z+zz),(x1,y1,z+zz)],r,8)
     for i in range(n+1):
-        t=i/n;x,y=x0+(x1-x0)*t,y0+(y1-y0)*t;cil(P,mat,.02,z,z+h,8,T(x,y,0));cil(P,mat,.045,z,z+.02,8,T(x,y,0))
+        t=i/n;x,y=x0+(x1-x0)*t,y0+(y1-y0)*t;cil(P,mat,.02,z,z+h,8,T(x,y,0));torno(P,mat,[(.055,z),(.055,z+.006),(.048,z+.010),(.030,z+.020),(.026,z+.034),(.019,z+.035)],14,T(x,y,0))
+    P.solto=an
 def luminaria(P,E,x,y,z,parede=None,s=1.):
     """luminaria de grade: corpo latao + vidro emissivo. parede=(nx,ny) para arandela"""
-    M=T(x,y,z)
+    an=P.solto;P.solto=2;M=T(x,y,z)
     if parede: 
         nx,ny=parede;tubo(P,'latao',[(x,y,z+.2*s),(x+nx*.13*s,y+ny*.13*s,z+.2*s),(x+nx*.13*s,y+ny*.13*s,z+.1*s)],.016*s,8);cil(P,'latao',.06*s,0,.025,12,T(x,y,z+.2*s)@Vector((nx,ny,0)).to_track_quat('Z','Y').to_matrix().to_4x4());M=T(x+nx*.13*s,y+ny*.13*s,z)
     q=1. if parede else 1.6;q*=s
@@ -180,6 +181,7 @@ def luminaria(P,E,x,y,z,parede=None,s=1.):
     for k in range(6):
         a=math.pi/3*k;c,s_=math.cos(a),math.sin(a);tubo(P,'latao',[(M@Vector((.082*q*c,.082*q*s_,.07*q))),(M@Vector((.082*q*c,.082*q*s_,-.075*q))),(M@Vector((0,0,-.125*q)))],.006*q,5,curva=.04*q,seg=3)
     for zz in (.02,-.05): torno(P,'latao',[((.084-.005)*q,zz*q),((.084+.004)*q,zz*q),((.084+.004)*q,zz*q+.008*q),((.084-.005)*q,zz*q+.008*q),((.084-.005)*q,zz*q)],16,M)
+    P.solto=an
 def cone_ind(P,E,x,y,z,zt,s=1.):
     """refletor industrial pendente"""
     tubo(P,'ferro',[(x,y,zt),(x,y,z+.28*s)],.012,6)

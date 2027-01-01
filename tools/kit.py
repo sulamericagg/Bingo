@@ -194,7 +194,7 @@ def prateleira(Q,w=1.3,d=.42,h=1.95,n=5):
 @faz
 def entulho(Q,r=.8,tipo=0,seed=0):
     """tipo 0 tijolo+concreto, 1 laje com vergalhao, 2 azulejo, 3 po, 4 reboco pintado"""
-    g=random.Random(seed+tipo*77);H=r*(.34 if tipo==3 else .27);monte(Q,'concreto',0,0,r,H,seed+3,30,8);alt=lambda x,y:H*max(0,1-math.hypot(x,y)/r)**1.35
+    g=random.Random(seed+tipo*77);H=0 if tipo==5 else r*(.34 if tipo==3 else .27);H and monte(Q,'concreto',0,0,r,H,seed+3,30,8);alt=lambda x,y:H*max(0,1-math.hypot(x,y)/r)**1.35
     def pos(a=.9): t,d=g.uniform(0,2*pi),r*a*g.random()**.55;return d*math.cos(t),d*math.sin(t)
     for k in range(int(34+30*r)): x,y=pos(1.08);s=g.uniform(.025,.085);pedra(Q,g.choice(['concreto','concreto','tijolo','reboco']),x,y,alt(x,y)+s*.18,s*1.3,s,s*.8,seed*99+k,8)
     def tij(n,a=.75):
@@ -208,6 +208,7 @@ def entulho(Q,r=.8,tipo=0,seed=0):
         for k in range(3): x,y=pos(.4);t=g.uniform(0,6.28);c,s=cs(t);z=alt(x,y);tubo(Q,'ferro',[(x,y,z),(x+.03*c,y+.03*s,z+.30*r),(x+.16*c,y+.16*s,z+.40*r),(x+.30*c,y+.30*s,z+.22*r)],.008,6,.1,5)
     elif tipo==2: laje(6,'azulcreme',.24,.02,.7);laje(4,'azulejo',.22,.02,.7);tij(4)
     elif tipo==3: tij(2)
+    elif tipo==5: tij(3);laje(2,'reboco',.3*r,.03,.5)   # so cacos soltos, para piso limpo
     else: tij(6);laje(2,'turquesa',.44*r,.10,.4)
 def dentada(r,n,esp=.1,raios=6,furo=.18,mat='ferro'):
     """engrenagem de verdade: dentes no contorno, aro, raios e cubo"""
@@ -275,13 +276,13 @@ def sacos(Q,nome='cheio',seed=0,derrama=False):
     Z=_sacos(nome);g=random.Random(seed);F=Z['f'];B=Z['b']
     for i,v in enumerate(Z['v']):
         ou,ov=g.random(),g.random();Q.add([tuple(map(float,p)) for p in v],[tuple(map(int,q)) for q in F],[[(float(a)*2+ou,float(b)*2+ov) for a,b in q] for q in Z['uv']],'sacaria')
-        L=[Vector(map(float,v[k])) for k in B];n=len(L);c=sum(L,Vector())/n;fora=[((p-c)*Vector((1,1,.3))).normalized()*.004 for p in L];C=[p+o for p,o in zip(L,fora)];tubo(Q,'cordao',C+[C[0]],.0055,5,0,1)
+        L=[Vector(map(float,v[k])) for k in B];n=len(L);c=sum(L,Vector())/n;fora=[((p-c)*Vector((1,1,.3))).normalized()*.004 for p in L];C=[p+o for p,o in zip(L,fora)];tubo(Q,'palha',C+[C[0]],.0055,5,0,1)
         for k in range(0,n,2):   # ponto da costura: laco curto atravessado
-            p=C[k];d=(C[(k+1)%n]-C[k-1]).normalized();o=fora[k].normalized();u=o.cross(d);a=[p-o*.026+u*.006+d*.008,p+u*.010,p+o*.007,p-u*.010,p-o*.026-u*.006-d*.008];tubo(Q,'cordao',a,.0026,4,0,1)
+            p=C[k];d=(C[(k+1)%n]-C[k-1]).normalized();o=fora[k].normalized();u=o.cross(d);a=[p-o*.026+u*.006+d*.008,p+u*.010,p+o*.007,p-u*.010,p-o*.026-u*.006-d*.008];tubo(Q,'palha',a,.0026,4,0,1)
         for k in (0,22,36,58):   # quatro cantos: orelha franzida com no
             if g.random()<.25: continue
-            p=L[k];o=((p-c)*Vector((1,1,.2))).normalized();M=T(*(p-o*.012))@o.to_track_quat('Z','Y').to_matrix().to_4x4();torno(Q,'sacaria',[(.030,-.018),(.015,.0),(.012,.008),(.018,.020),(.027,.038),(.018,.040),(.002,.022)],9,M@S(1,.6,1));torno(Q,'cordao',[(.013,-.001),(.019,.002),(.019,.009),(.013,.012)],9,M)
-            a=p+o*.010;z=max(.006,a.z-.07);tubo(Q,'cordao',[a,a+o*.022+Vector((0,0,-.012)),Vector((a.x+o.x*.030,a.y+o.y*.030,z))],.003,4,.01,2)
+            p=L[k];o=((p-c)*Vector((1,1,.2))).normalized();M=T(*(p-o*.012))@o.to_track_quat('Z','Y').to_matrix().to_4x4();torno(Q,'sacaria',[(.030,-.018),(.015,.0),(.012,.008),(.018,.020),(.027,.038),(.018,.040),(.002,.022)],9,M@S(1,.6,1));torno(Q,'palha',[(.013,-.001),(.019,.002),(.019,.009),(.013,.012)],9,M)
+            a=p+o*.010;z=max(.006,a.z-.07);tubo(Q,'palha',[a,a+o*.022+Vector((0,0,-.012)),Vector((a.x+o.x*.030,a.y+o.y*.030,z))],.003,4,.01,2)
     if derrama: graos(Q,.46,.02,.26,46,seed,dx=.5)
 @faz
 def sacoempe(Q,h=.58,cheio=.8,seed=0):
@@ -297,6 +298,6 @@ def sacoempe(Q,h=.58,cheio=.8,seed=0):
         for i in range(len(R)-1):
             for k in range(n): m=(k+1)%n;q=[i*n+k,i*n+m,(i+1)*n+m,(i+1)*n+k];u=[(k/n*2.2,i*.055),((k+1)/n*2.2,i*.055),((k+1)/n*2.2,(i+1)*.055),(k/n*2.2,(i+1)*.055)];f.append(q[::-1] if inv else q);uv.append(u[::-1] if inv else u)
         Q.add(v,f,uv,'sacaria')
-    casca(A,False);casca([A[16]]+I,True);tubo(Q,'cordao',[Vector(p)+Vector((0,-.004 if p[1]<0 else .004,0)) for p in [A[i][0] for i in range(1,17)]],.005,5,0,1)
+    casca(A,False);casca([A[16]]+I,True);tubo(Q,'palha',[Vector(p)+Vector((0,-.004 if p[1]<0 else .004,0)) for p in [A[i][0] for i in range(1,17)]],.005,5,0,1)
     z=h*cheio*.93;v=[(0,0,z+.015)]+[(x*.98,y*.98,z-.01) for x,y,_ in [pt(2*pi*k/n,z/h,-.004) for k in range(n)]];f=[(0,1+k,1+(k+1)%n) for k in range(n)];Q.add(v,f,[uvcaixa(v,q,'cacau') for q in f],'cacau')
     for k in range(46): t,d=g.uniform(0,6.28),g.random()**.5;Q.une(grao(seed+k%5),T(d*.17*math.cos(t),d*.105*math.sin(t),z+.012+.012*(1-d))@R('Z',g.uniform(0,360))@R('X',g.uniform(-30,30)))

@@ -45,7 +45,7 @@ const CX={corpo:[972,0,700,941],logo:[0,440,1260,460],braco:[150,270,800,370],ma
 const carrega=s=>new Promise((ok,er)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=er;i.src='assets/menu/'+s;});
 export async function inicia(c){ cv=c; const g=c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false}); if(!g) return false;
  const sh=(t,s)=>{const o=g.createShader(t);g.shaderSource(o,s);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(o));return o;};
- const im=await Promise.all(['corpo.webp','palpebra.png','braco.webp','manga.webp','logo.webp','chiclete.webp'].map(carrega));
+ const im=await Promise.all(['corpo.webp','palpebra.png','braco.webp','manga.webp','logo.webp','palpebra.png'].map(carrega));
  const monta=()=>{ pr=g.createProgram();g.attachShader(pr,sh(g.VERTEX_SHADER,VS));g.attachShader(pr,sh(g.FRAGMENT_SHADER,FS));g.linkProgram(pr);if(!g.getProgramParameter(pr,g.LINK_STATUS)) throw Error(g.getProgramInfoLog(pr)); g.useProgram(pr); u={};
   for(const n of ['uCx','uOlha','uMao','uSom','uLev','uLado','uT','uMenu','uBoca','uResp','uTipo','uTex','uPal','uAlfa','uPisca','uBrilho','uSombra','uPup','uPainel','uCorte']) u[n]=g.getUniformLocation(pr,n);
   ['corpo','pal','braco','manga','logo','chic'].forEach((n,i)=>{ const t=tex[n]=g.createTexture(); g.bindTexture(g.TEXTURE_2D,t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,im[i]); g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,n==='pal'?g.LINEAR:g.LINEAR_MIPMAP_LINEAR); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE); });

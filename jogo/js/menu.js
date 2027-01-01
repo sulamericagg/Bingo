@@ -8,16 +8,22 @@ function painel(){ const a=$('palco').getBoundingClientRect(),b=$('painel').getB
 addEventListener('resize',mede); mede();
 const vai=(a,b)=>{ a.classList.add('some'); b.hidden=false; b.classList.remove('some'); setTimeout(()=>a.hidden=true,600); };
 $('b_reduz').onclick=()=>{muda('clarões',!op['clarões']);$('b_reduz').classList.toggle('forte',op['clarões']);$('b_reduz').textContent=op['clarões']?'Clarões reduzidos':'Reduzir clarões';};
-{ let n=4; const b=$('b_ok'),c=()=>{ if(n>0){ b.textContent='Leia o aviso ('+n+')'; n--; setTimeout(c,1000); } else { b.disabled=false; b.textContent='Entendi'; } }; c(); }
-$('b_ok').onclick=()=>{ S.liga(); aplica(); S.toca('clique',{v:.5}); S.carrega('menu','musica'); document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{}); $('i_brilho').value=op.brilho; vai($('avisos'),$('ficcao')); };
-$('b_ficcao').onclick=()=>{ S.toca('clique',{v:.5}); vai($('ficcao'),$('calibra')); };
+// o aviso e o ajuste de brilho aparecem so na primeira vez; depois os dois ficam nas configuracoes
+const guarda=(k,v)=>{ try{ if(v) localStorage.setItem(k,v); return localStorage.getItem(k); }catch{ return null; } }; let primeira=!guarda('choccofun.avisou');
+const acorda=()=>{ S.liga(); aplica(); S.carrega('menu','musica'); document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{}); if(!menu.hidden) S.musica('menu',.85,1.5); }; addEventListener('pointerdown',acorda,{once:true}); addEventListener('keydown',acorda,{once:true});
+setTimeout(()=>{ $('b_ok').disabled=false; },1500); $('i_brilho').value=op.brilho;
+$('b_ok').onclick=()=>{ S.toca('clique',{v:.5}); guarda('choccofun.avisou','1'); ficcao($('avisos')); };
+// a ficcao passa sozinha; um toque adianta
+function ficcao(de){ const s=primeira?7:5,f=$('ficcao'); f.style.setProperty('--dur',s+'s'); let foi=0; const t0=performance.now(),segue=()=>{ if(foi++) return; if(primeira) vai(f,$('calibra')); else abertura(f); }; if(de) vai(de,f); else f.hidden=false; setTimeout(segue,s*1000); f.onclick=()=>{ if(performance.now()-t0>1200) segue(); }; }
+if(!primeira){ S.liga(); S.carrega('menu','musica'); $('avisos').hidden=true; ficcao(null); }
 $('i_brilho').oninput=e=>muda('brilho',+e.target.value);
-let acabou=false; const titulo=()=>{ if(acabou) return; acabou=true; $('v').pause(); menu.classList.add('entrada'); vai($('video'),menu); S.musica('menu',.85,1.5); $('toque').focus({preventScroll:true}); };
-$('b_brilho').onclick=()=>{ S.toca('clique',{v:.5}); vai($('calibra'),$('video')); const v=$('v'); v.onended=titulo; v.onerror=titulo; v.play().catch(titulo); setTimeout(()=>$('video').classList.add('pode'),1500); };
+let acabou=false,tTit=0; function titulo(){ if(acabou) return; acabou=true; tTit=performance.now(); $('v').pause(); menu.classList.add('entrada'); vai($('video'),menu); S.musica('menu',.85,1.5); $('toque').focus({preventScroll:true}); }
+$('b_brilho').onclick=()=>{ S.toca('clique',{v:.5}); abertura($('calibra')); };
+function abertura(de){ vai(de,$('video')); const v=$('v'); v.onended=titulo; v.onerror=titulo; v.play().catch(titulo); setTimeout(()=>$('video').classList.add('pode'),1500); }
 $('b_pula').onclick=titulo;
-function mostra(i){ cap=i; const c=CAPITULOS[i]; J.style.setProperty('--cor',c.cor); J.style.setProperty('--fundo',c.fundo); menu.classList.remove('pronto'); F.modo({homem:c.mao?1:0,chic:c.mao?0:1}); const a=$('arte'),im=new Image; im.onload=()=>setTimeout(()=>{ a.src=im.src; menu.classList.toggle('silhueta',!c.mao); menu.classList.toggle('comhao',c.mao); menu.classList.add('pronto'); },350); im.src='assets/menu/'+c.arte+(c.arte==='homem'?'.jpg':'.webp'); $('c_num').textContent='Capítulo '+c.n; $('c_tit').textContent=c.titulo; $('c_txt').textContent=c.texto; $('b_prev').textContent=`Ver menu do capítulo ${CAPITULOS[(i+1)%CAPITULOS.length].n}`; if(S.ok()) S.musica(c.musica,.85,2); }
+function mostra(i){ cap=i; const c=CAPITULOS[i]; J.style.setProperty('--cor',c.cor); J.style.setProperty('--fundo',c.fundo); menu.classList.remove('pronto'); F.modo({homem:c.mao?1:0,chic:c.mao?0:1}); const a=$('arte'),im=new Image; im.onload=()=>setTimeout(()=>{ a.src=im.src; menu.classList.toggle('silhueta',!c.mao); menu.classList.toggle('comhao',c.mao); menu.classList.add('pronto'); },350); im.src='assets/menu/'+c.arte+(c.arte==='homem'?'.jpg':'.webp'); $('c_num').textContent='Capítulo '+c.n; $('c_tit').textContent=c.titulo; $('c_txt').textContent=c.texto; $('b_prev').textContent=`Ir para o capítulo ${CAPITULOS[(i+1)%CAPITULOS.length].n}`; if(S.ok()) S.musica(c.musica,.85,2); }
 mostra(salvo?.cap===2?1:0); document.querySelector('[data-a=continuar]').disabled=!salvo;
-const entra=()=>{ if(!menu.classList.contains('entrada')) return; S.toca('pancada',{v:.7}); menu.classList.remove('entrada'); F.modo({zmenu:1}); painel(); };
+const entra=()=>{ if(!menu.classList.contains('entrada')||performance.now()-tTit<1500) return; S.toca('pancada',{v:.7}); menu.classList.remove('entrada'); F.modo({zmenu:1}); painel(); };
 $('palco').addEventListener('click',entra);
 const pont=e=>{ const a=$('palco').getBoundingClientRect(); if(a.width) F.ponteiro((e.clientX-a.left)/a.width,(e.clientY-a.top)/a.height); }; addEventListener('pointermove',pont); addEventListener('pointerdown',e=>{pont(e); if(!menu.hidden&&$('folha').hidden) F.toca();});
 F.quandoBate(()=>{ if(!menu.hidden&&!menu.classList.contains('entrada')&&$('folha').hidden&&CAPITULOS[cap].mao) S.toca('ui',{v:.16,eco:0}); });

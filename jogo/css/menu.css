@@ -32,3 +32,7 @@ input[type=range]{width:min(320px,70vw);height:44px;accent-color:#d8a45c;backgro
 .leg_am{position:sticky;top:0;z-index:1;height:92px;margin-bottom:8px;background:url(../assets/telas/recepcao27.jpg) center/cover;border-radius:6px;overflow:hidden}#legenda_am{position:absolute!important;inset:auto 0 8px!important;width:auto!important;transform:none!important}
 .dif{display:grid;gap:4px;width:100%;text-align:left;padding:14px 18px;margin:0 0 10px;white-space:normal}.dif b{font-size:1.15em}.dif span{opacity:.75;font-weight:400}.mini{font-size:.82em;opacity:.6}
 .missoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.missoes .dif{margin:0}#f_corpo h3{margin:16px 0 8px;font-size:1.1em}
+
+.aviso .nota{font-size:clamp(13px,3.6vh,16px);color:#a99a86;margin:min(14px,2.4vh) 0 0}
+#ficcao{cursor:pointer}#ficcao .aviso{animation:surge 1.2s ease both}#ficcao .tempo{display:block;width:120px;height:2px;margin:26px auto 0;background:#d8a45c33;overflow:hidden}#ficcao .tempo::after{content:"";display:block;height:100%;background:#d8a45c;transform-origin:0 50%;animation:corre var(--dur,6s) linear both}@keyframes corre{from{transform:scaleX(0)}}@keyframes surge{from{opacity:0}}
+.entrada #toque{animation:surge 1.4s 3.6s ease both,pisca 3s 5s ease-in-out infinite}
