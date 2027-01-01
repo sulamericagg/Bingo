@@ -2,10 +2,13 @@
 // Deixe nome:'' enquanto nao decidiram. Aparece o "sem" no lugar.
 // segredo:true => o nome NUNCA aparece na tela, mesmo preenchido, ate a historia revelar (revela('guia')).
 export const NOMES={
- protagonista:{nome:'',sem:''},                       // quem joga
+ protagonista:{nome:'Nathan',completo:'Nathan Collins',sem:''},                     // quem joga
  comprador:{nome:'',sem:'Telefone'},                  // o do audio no comeco
  guia:{nome:'',sem:'Alto-falante',segredo:true},      // voz do passeio. Ninguem sabe quem e
- fundador:{nome:'',sem:'o fundador',segredo:true},
+ // familia dona da fabrica: so aparece na tela quando a historia revelar
+ fundador:{nome:'Victor Blackwood',sem:'o fundador',segredo:true},
+ esposa:{nome:'Eleanor Blackwood',sem:'a esposa',segredo:true},
+ filho:{nome:'Oliver Blackwood',sem:'o filho',segredo:true},
  cacau:{nome:'',sem:'a coisa de cacau'},
  chiclete:{nome:'',sem:'a coisa rosa'},
 };
