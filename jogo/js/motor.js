@@ -69,6 +69,9 @@ ${LUZ}
 #ifdef MONSTRO
 uniform float uMolha; uniform vec3 uAmb;
 #endif
+#ifdef FIO
+uniform sampler2D uEm; uniform float uK,uRep;
+#endif
 vec2 eq(vec3 d){ return vec2(atan(d.x,-d.z)*.15915494+.5,acos(clamp(d.y,-1.,1.))*.31830989); }
 vec3 dec(vec3 c,float m){ return pow(c,vec3(2.2))*m; }
 void main(){
@@ -91,7 +94,11 @@ void main(){
 #else
  vec4 tc=texture2D(uC,U0); vec3 nr=texture2D(uN,U0).xyz;
 #endif
- vec3 alb=tc.rgb*uTin; float ro=clamp(nr.z*uRo,.05,1.);
+ vec3 alb=tc.rgb*uTin; float ro=clamp(nr.z*uRo,.05,1.),me=uMet;
+#ifdef FIO
+ vec3 fe=texture2D(uEm,U0).rgb; me=max(me,fe.r);
+#endif
+
  vec2 nx=(nr.xy*2.-1.)*uNf; vec3 n=normalize(N+Tg*im*nx.x-Bt*im*nx.y);
 #ifndef MONSTRO
  vec3 aN=abs(N); vec2 g=aN.y>.6?vP.xz:(aN.x>aN.z?vP.zy:vP.xy); vec3 sj=texture2D(uSuj,g*.11).rgb; vec3 sk=texture2D(uSuj,g*.43+.37).rgb;
@@ -112,7 +119,7 @@ void main(){
 #endif
  vec3 luz=uAmb*(.45+.55*n.y)*(.5+.5*smoothstep(0.,1.2,vP.y)); ro=mix(ro,.2,uMolha); alb*=mix(1.,.42,uMolha); 
 #endif
- vec3 v=normalize(cameraPosition-vP); vec3 f0=mix(vec3(.04),alb,uMet); vec3 dif=alb*(1.-uMet*.92); float nv=max(dot(n,v),0.);
+ vec3 v=normalize(cameraPosition-vP); vec3 f0=mix(vec3(.04),alb,me); vec3 dif=alb*(1.-me*.92); float nv=max(dot(n,v),0.);
  vec3 r=reflect(-v,n); vec3 a=(uBx-vP)/r,b=(uBm-vP)/r; vec3 mx=max(a,b); float ds=min(min(mx.x,mx.y),mx.z); vec3 rd=normalize(vP+r*max(ds,0.)-uBp); vec2 e=eq(rd); float lod=ro*6.2;
  vec3 F=f0+(max(vec3(1.-ro),f0)-f0)*pow(1.-nv,5.); float lu=dot(luz,vec3(.33)); float oc=clamp(lu*7.+.12,0.,1.);
  vec3 en=dec(textureLod(uEa,e,lod).rgb,6.)*sa+dec(textureLod(uEc,e,lod).rgb,8.)*sc;
@@ -123,6 +130,9 @@ void main(){
  c+=lanterna(vP,n,v,dif,ro,f0)+ponto(vP,n,dif);
 #ifdef MONSTRO
  c+=dif*vA*.0;
+#endif
+#ifdef FIO
+ { float s=vU.y/uRep,on=smoothstep(0.,.012,uK-s),fr=exp(-max(uK-s,0.)*14.)*step(uK,1.3); float t=.72+.28*sin(uT*7.+s*90.)*sin(uT*3.1-s*41.); c+=vec3(.10,.48,1.)*pow(fe.g,1.3)*on*(3.2*t+9.*fr)+vec3(.55,.75,1.)*smoothstep(.72,1.,fe.g)*on*(.7*t+3.*fr); }
 #endif
  gl_FragColor=vec4(neblina(c,vP),1.); }`;
 const cache={},tl=new THREE.TextureLoader();
