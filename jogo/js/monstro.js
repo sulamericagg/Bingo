@@ -35,6 +35,7 @@ export class Monstro{
       case 'golpe': alvo=[j.x,j.y]; giro=5; if(this.t>.42&&!this.deu){ this.deu=1; this.som('pancada',1); if(dj<1.95&&!alto) this.acerta(); } if(this.t>1.5) this.muda('caca'); break;
       case 'procura': vel=1.5; if(this.t>this.prox){ this.vai(this.x+(Math.random()-.5)*7,this.y+(Math.random()-.5)*7); this.prox=this.t+2.6; } if((vendo||ouve)&&this.t>.8) this.nota(j); if(this.t>8) this.muda('ronda'); break;
       case 'sino': vel=2.9; if(Math.hypot(this.x-41,this.y-8)<.7){ this.rota=[]; vel=0; this.noCirc=(this.noCirc||0)+dt; if(this.noCirc>7.5&&!this.banho) this.muda('procura'); } else if(!this.rota.length) this.vai(41,8); break;
+      case 'cego': vel=0; if(this.t>2.6) this.muda('procura'); break;
       case 'banho': break;
       case 'caindo': this.cai=Math.min(1,this.cai+dt/3.4); break; }
     if(this.banho>0&&this.est!=='caindo'){ this.molha=Math.min(1,this.molha+dt/2.6); if(this.est!=='banho') this.muda('banho'); if(this.molha>=1){ this.muda('caindo'); this.som('desmancha',1); this.caiu?.(); } } else if(this.est==='banho'){ this.muda('ronda'); } else if(this.est!=='caindo') this.molha=Math.max(0,this.molha-dt*.05);
@@ -49,6 +50,7 @@ export class Monstro{
   bate(){ this.som('pancada',1); this.treme?.(.5); this.soco=1; }
   vai(x,y){ this.rota=M.rota(this.x,this.y,x,y).slice(1); }
   chama(){ if(['dormindo','formando','caindo','banho'].includes(this.est)) return; this.muda('sino'); this.som('rosnado1',1); this.vai(41,8); }
+  cega(){ if(!['caca','aviso','ronda','procura'].includes(this.est)) return false; this.muda('cego'); this.som('rosnado2',1); return true; }
   anda(dt,T){ const o=this.os,ix=this.ix; const ciclo=cl(.62-this.v*.085,.26,.62); this.soco=Math.max(0,(this.soco||0)-dt*2.2); // passos
     const gr=[[0,3],[1,2]]; const algum=this.patas.some(q=>q.t<1); this.g.updateMatrixWorld(); const fx=Math.sin(this.dir)*this.v,fz=-Math.cos(this.dir)*this.v;
     if(!algum){ let pior=-1,pv=this.v>.3?.16:.3; gr.forEach((g,k)=>{ const e=Math.max(...g.map(i=>{const q=this.patas[i],m=this.mundo(q.b);return Math.hypot(m.x-q.p.x,m.z-q.p.z);})); if(e>pv&&(k!==this.ultG||e>pv*1.6)){pv=e;pior=k;} }); if(pior>=0){ this.ultG=pior; for(const i of gr[pior]){ const q=this.patas[i],m=this.mundo(q.b); q.a.copy(q.p); q.d.set(m.x+fx*ciclo*1.05,q.b.y,m.z+fz*ciclo*1.05); q.t=0; } } }

@@ -29,7 +29,9 @@ void main(){ vec3 transformed=position; vec3 objectNormal=normal; vU=uv; vL=uv1;
  transformed=mix(mt,transformed,k);
  float q=smoothstep(0.,1.,clamp(uCai*1.7-(1.-h)*.7+(rr.b-.5)*.2,0.,1.));
  transformed=mix(transformed,vec3(transformed.x*1.3,.03+.13*rr.g*h,transformed.z*1.25),q);
+ #ifndef SOLTO
  transformed+=objectNormal*(sin(uT*2.1+position.y*7.)*.006+(rr.r-.5)*.018*sin(uT*5.+rr.g*20.));
+ #endif
  vA=max(1.-k,q);
 #endif
  vec4 w=modelMatrix*vec4(transformed,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*objectNormal);
@@ -119,14 +121,14 @@ export class Motor{
     this.sc=new THREE.PerspectiveCamera(72,1,.12,26); this.dm=new THREE.MeshBasicMaterial({colorWrite:false}); this.pos={exp:1,preto:0,dano:0,abb:0,tom:1,sat:1,branco:0,brilho:1}; this.cfg={esc:1,aa:'msaa2',sombra:1,reflexo:0,bloom:1,grao:1,vinheta:1,abb:1,sharp:0};
     const t=v=>({value:v}); this.mB=passe(`uniform sampler2D a; uniform vec2 p; uniform float lim; void main(){ vec3 c=(texture2D(a,u+p*vec2(-1.,-1.)).rgb+texture2D(a,u+p*vec2(1.,-1.)).rgb+texture2D(a,u+p*vec2(-1.,1.)).rgb+texture2D(a,u+p).rgb)*.25; if(lim>0.){ c=min(c,vec3(12.)); float l=max(c.r,max(c.g,c.b)); c*=max(l-lim,0.)/max(l,1e-4); } gl_FragColor=vec4(c,1.); }`,{a:t(null),p:t(new V2),lim:t(0)});
     this.mU=passe(`uniform sampler2D a,b; uniform vec2 p; void main(){ vec3 c=texture2D(a,u).rgb*4.; c+=(texture2D(a,u+vec2(p.x,0.)).rgb+texture2D(a,u-vec2(p.x,0.)).rgb+texture2D(a,u+vec2(0.,p.y)).rgb+texture2D(a,u-vec2(0.,p.y)).rgb)*2.; c+=texture2D(a,u+p).rgb+texture2D(a,u-p).rgb+texture2D(a,u+vec2(p.x,-p.y)).rgb+texture2D(a,u+vec2(-p.x,p.y)).rgb; gl_FragColor=vec4(texture2D(b,u).rgb+c/16.*.85,1.); }`,{a:t(null),b:t(null),p:t(new V2)});
-    this.mF=passe(`uniform sampler2D a,b; uniform float exp_,preto,dano,abb,tom,sat,branco,t,grao,vin,blo,brilho; uniform vec2 px;
+    this.mF=passe(`uniform sampler2D a,b; uniform float velho,exp_,preto,dano,abb,tom,sat,branco,t,grao,vin,blo,brilho; uniform vec2 px;
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       void main(){ vec2 d=u-.5; float r2=dot(d,d); vec3 c; if(abb>0.){ vec2 o=d*r2*abb; c=vec3(texture2D(a,u+o).r,texture2D(a,u).g,texture2D(a,u-o).b); } else c=texture2D(a,u).rgb; c+=texture2D(b,u).rgb*blo;
         c*=exp_; vec3 k=mix(clamp(c,0.,1.),aces(c*.95),tom); float l=dot(k,vec3(.3,.59,.11)); k=mix(vec3(l),k,sat); k=pow(max(k,0.),vec3(.4545)); 
-        if(tom>.5){ k=k*vec3(1.02,1.,.97)+vec3(.004,.009,.011)*(1.-l); }
+        if(velho>0.){ float y=dot(k,vec3(.3,.59,.11)); k=mix(k,mix(vec3(y),vec3(y)*vec3(1.16,.98,.70)+vec3(.05,.025,.0),.62),velho); } if(tom>.5){ k=k*vec3(1.02,1.,.97)+vec3(.004,.009,.011)*(1.-l); }
         k*=1.-vin*smoothstep(.12,.62,r2)*.85; k=mix(k,vec3(.32,.02,.015)*(.4+l),dano*smoothstep(.05,.45,r2)); k=pow(k,vec3(1./brilho)); k=mix(k,vec3(1.),branco); k*=1.-preto;
-        k+=(h(gl_FragCoord.xy+fract(t)*517.)-.5)*(grao*(.055-.03*l)+.004); gl_FragColor=vec4(k,1.); }`,{a:t(null),b:t(null),exp_:t(1),preto:t(0),dano:t(0),abb:t(0),tom:t(1),sat:t(1),branco:t(0),t:t(0),grao:t(1),vin:t(1),blo:t(.5),brilho:t(1),px:t(new V2)});
+        k+=(h(gl_FragCoord.xy+fract(t)*517.)-.5)*(grao*(.055-.03*l)+.004); gl_FragColor=vec4(k,1.); }`,{a:t(null),b:t(null),velho:t(0),exp_:t(1),preto:t(0),dano:t(0),abb:t(0),tom:t(1),sat:t(1),branco:t(0),t:t(0),grao:t(1),vin:t(1),blo:t(.5),brilho:t(1),px:t(new V2)});
     this.mX=passe(`uniform sampler2D a; uniform vec2 px; uniform float fx,sh; float L(vec3 c){return dot(c,vec3(.299,.587,.114));} void main(){ vec3 m=texture2D(a,u).rgb; vec3 o=m; if(fx>.5){ float nw=L(texture2D(a,u+px*vec2(-1.,-1.)).rgb),ne=L(texture2D(a,u+px*vec2(1.,-1.)).rgb),sw=L(texture2D(a,u+px*vec2(-1.,1.)).rgb),se=L(texture2D(a,u+px).rgb),mm=L(m); float mi=min(mm,min(min(nw,ne),min(sw,se))),ma=max(mm,max(max(nw,ne),max(sw,se))); if(ma-mi>max(.03,ma*.1)){ vec2 d=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se)); float rd=max((nw+ne+sw+se)*.03125,.0078); float ri=1./(min(abs(d.x),abs(d.y))+rd); d=clamp(d*ri,-8.,8.)*px; vec3 A=.5*(texture2D(a,u+d*(1./3.-.5)).rgb+texture2D(a,u+d*(2./3.-.5)).rgb); vec3 B=A*.5+.25*(texture2D(a,u-d*.5).rgb+texture2D(a,u+d*.5).rgb); float lb=L(B); o=(lb<mi||lb>ma)?A:B; } }
       if(sh>0.){ vec3 b=(texture2D(a,u+vec2(px.x,0.)).rgb+texture2D(a,u-vec2(px.x,0.)).rgb+texture2D(a,u+vec2(0.,px.y)).rgb+texture2D(a,u-vec2(0.,px.y)).rgb)*.25; o+=(o-b)*sh; } gl_FragColor=vec4(o,1.); }`,{a:t(null),px:t(new V2),fx:t(1),sh:t(0)});
     this.preparaRefl(); this.din=1; this.monta(); }
@@ -147,7 +149,7 @@ export class Motor{
       const vis=[]; this.cena.traverse(o=>{ if((o.userData.semReflexo||o.userData.piso)&&o.visible){ o.visible=false; vis.push(o); } }); const li=U.uLi.value; const old=U.uRef.value; U.uRef.value=null; this.inverte(true); r.setRenderTarget(this.R); r.setClearColor(0,1); r.clear(); r.render(this.cena,k); this.inverte(false); U.uRef.value=old; for(const o of vis) o.visible=true; }
     r.setRenderTarget(this.A); r.setClearColor(this.fundo||0,1); r.clear(true,true,false); r.render(this.cena,this.cam); if(this.maoCena.children.length&&!this.semMao){ r.clearDepth(); r.render(this.maoCena,this.maoCam); }
     let bl=null; if(this.D.length){ let s=this.A; this.D.forEach((d,i)=>{ const u=this.mB.uniforms; u.a.value=s.texture; u.p.value.set(.5/s.width,.5/s.height); u.lim.value=i===0?.55:0; this.q(this.mB,d); s=d; }); for(let i=3;i>=0;i--){ const u=this.mU.uniforms; u.a.value=s.texture; u.b.value=this.D[i].texture; u.p.value.set(1/s.width,1/s.height); this.q(this.mU,this.Up[i]); s=this.Up[i]; } bl=s.texture; }
-    const f=this.mF.uniforms; f.a.value=this.A.texture; f.b.value=bl; f.blo.value=bl?.16*(p.bloom??1):0; f.exp_.value=p.exp; f.preto.value=p.preto; f.dano.value=p.dano; f.abb.value=c.abb?(.035+p.abb):0; f.tom.value=p.tom; f.sat.value=p.sat; f.branco.value=p.branco; f.t.value=t; f.grao.value=c.grao; f.vin.value=c.vinheta; f.brilho.value=p.brilho;
+    const f=this.mF.uniforms; f.a.value=this.A.texture; f.b.value=bl; f.blo.value=bl?.16*(p.bloom??1):0; f.exp_.value=p.exp; f.velho.value=p.velho||0; f.preto.value=p.preto; f.dano.value=p.dano; f.abb.value=c.abb?(.007+p.abb*.3):0; f.tom.value=p.tom; f.sat.value=p.sat; f.branco.value=p.branco; f.t.value=t; f.grao.value=c.grao; f.vin.value=c.vinheta; f.brilho.value=p.brilho;
     const fx=c.aa==='fxaa',sh=c.sharp||(c.esc*this.din<.9?.18:0); this.q(this.mF,this.L); const x=this.mX.uniforms; x.a.value=this.L.texture; x.px.value.set(1/this.w,1/this.h); x.fx.value=fx?1:0; x.sh.value=sh; this.q(this.mX,null); }
   inverte(on){ // reflexo inverte a ordem dos vertices: troca o lado desenhado
     this.cena.traverse(o=>{ if(o.isMesh){ const m=o.material; if(Array.isArray(m)) return; if(on){ if(m.side===THREE.FrontSide){ m.side=THREE.BackSide; m.userData.inv=1; } } else if(m.userData.inv){ m.side=THREE.FrontSide; m.userData.inv=0; } } }); }
