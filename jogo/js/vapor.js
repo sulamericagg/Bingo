@@ -70,12 +70,12 @@ export async function cria(c){ const {j,ef,lig,it,dep,espera,fala,obje,salva,obj
  // ---------- estado
  function monta(cp,n){ const G_=g(); T=c.T(); corta(); const nv={recepcao:0,energia:0,corredor:0,vapor:1,forca:2}[cp]??3; Object.assign(G_,{pv:[0,0,0],ps:sortP(),qc:sortC(),filme:null,vz:nv>=1?1:0,vap:nv>=1?1:0,limpo:nv>=1?1:0,jFim:nv>=1?1:0,lP:nv>=1?1:0,lE:nv>=2?1:0,forca:nv>=2?1:0,girou:nv>=2?1:0,cabo:nv>=2?1:0,cabF:nv>=2?1:0,abriu:nv>=3?1:0}); if(nv>=1) G_.pv=[...G_.ps]; if(nv>=2) G_.qc.l=31; G_.an=[0,0,0]; G_.cv=[...G_.qc.c]; for(const k of soltos){ o[k].position.copy(o[k].userData.p0);o[k].rotation.set(0,0,0);o[k].visible=true; } o.cabo.visible=nv<2; enc.visible=nv>=2; fu.visible=nv<1; fu.material.uniforms.uK.value=0; jc.on=false; S.ambiente('vap',null); S.ambiente('cald',null); if(nv<3){ M.portaA.on=true; o.portaA.visible=true; o.portaA.position.y=0; } o.cabo.position.y=1.5; if(nv===2) lig.z=.12; G_.mus=nv===1; }
  // ---------- por quadro
- function passo(dt){ T=c.T(); const G_=g(); if(G_.entrou){ SD.visible=SE.visible=G.visible=false; S.ambiente('vap',null); S.ambiente('cald',null); return; } G.visible=j.x>10; SD.visible=SE.visible=G.visible; if(!G.visible) return;
+ function passo(dt){ T=c.T(); const G_=g(); if(G_.entrou){ SD.visible=SE.visible=G.visible=false; S.ambiente('vap',null); S.ambiente('cald',null); return; } G.visible=j.x>10||(18-j.x)*Math.sin(j.a)+(8-j.y)*Math.cos(j.a)>-1; /* liga e desliga sempre fora da vista */ SD.visible=SE.visible=G.visible; if(!G.visible) return; if(j.x<=10){ U.uSD.value.y=U.uSE.value.y=1; return; }
   if(G_.mus){ G_.mus=0; S.musica('cortina',.45,3); }
   if(!G_.vz&&G_.pass&&j.x>18.95&&j.y>6.6){ estoura(); }
   if(G_.vz&&!G_.vap&&jc.on&&Math.abs(j.x-20)<1.08&&j.y<7.72&&T>(G_.qT||0)&&!G_.filme){ G_.qT=T+1.4; c.fere(); j.vy+=4; treme(.5); S.toca('alivio',{v:.7}); H.aviso('O vapor queima. Corte na casa da caldeira'); }
-  if(j.y>10.2&&!G_.dD){ G_.dD=1; fala('p_acesa'); S.ambiente('cald','zumbido',.25,{p:[21,14,.5]}); } if(j.y>12.6&&!G_.vap&&!G_.dR){ G_.dR=1; fala('p_relogio'); obje('Deixe os três relógios no verde'); }
-  if(j.y>10&&!G_.vap&&(G_.knT=(G_.knT??7)-dt)<0){ G_.knT=9+Math.random()*8; S.toca('pancada',{v:.35,r:.6,p:[20,14,.5],alc:6}); }
+  if(j.x>18.3&&j.y>10.2&&!G_.dD){ G_.dD=1; fala('p_acesa'); S.ambiente('cald','zumbido',.25,{p:[21,14,.5]}); } if(j.x>18.3&&j.y>12.6&&!G_.vap&&!G_.dR){ G_.dR=1; fala('p_relogio'); obje('Deixe os três relógios no verde'); }
+  if(j.x>18.3&&j.y>10&&!G_.vap&&(G_.knT=(G_.knT??7)-dt)<0){ G_.knT=9+Math.random()*8; S.toca('pancada',{v:.35,r:.6,p:[20,14,.5],alc:6}); }
   if(j.y<6&&G_.vap&&!G_.dE){ G_.dE=1; fala('g_torra'); if(!G_.forca) obje('Ligue as cinco lâmpadas do quadro'); }
   // ponteiros com inercia e um tremidinho de vapor
   const s=soma(G_.pv),t=soma(G_.ps); for(let i=0;i<3;i++){ const d=s[i]-t[i],al=d===0?108:d>0?119:Math.max(3,108-17*-d); G_.an[i]+=(al-G_.an[i])*(1-Math.exp(-dt*2.6)); o['agu'+(i+1)].rotation.z=agulha(G_.an[i]+Math.sin(T*(23+i*3))*(d>0?.9:.18)); }

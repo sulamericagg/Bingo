@@ -4,7 +4,10 @@ export const FALAS={
  p_caiu:['protagonista','Ah... onde eu caí?'],
  p_ligar:['protagonista','Calma. Vou ligar pra alguém.'],
  p_sinal:['protagonista','Sem sinal. Claro que não tem sinal.'],
- p_camera:['protagonista','A câmera... isso não é a mesma sala.'],
+ p_camera:['protagonista','Olha só. No celular aparece um desenho.'],
+ p_caixa:['protagonista','Preciso de energia. Será que essa caixa ainda funciona?'],
+ p_simb:['protagonista','Três desenhos. Tá, e onde é que eles estão?'],
+ p_marca:['protagonista','Essa mancha redonda. Vou olhar isso pelo celular.'],
  p_gente:['protagonista','Tem gente na foto. Não tem ninguém aqui.'],
  p_lembranca:['protagonista','Opa, saiu o meu ingresso. Tá bom, vou entrar na brincadeira.'],
  p_catraca:['protagonista','Com licença. Um visitante.'],
@@ -12,9 +15,9 @@ export const FALAS={
  p_vulto:['protagonista','Oi? Tem alguém aí?'],
  p_tonel:['protagonista','Tem alguma coisa batendo lá dentro.'],
  p_remonta:['protagonista','Ele tá se juntando de novo. Sai, sai, sai!'],
- p_pilha:['protagonista','Pilha de mil novecentos e trinta. Vai ter que servir.'],
+ p_pilha:['protagonista','Pilha velha. Vai ter que servir.'],
  p_parei:['protagonista','Tá bom. Parei.'],
- p_mudo:['protagonista','Mudo. Também, desde mil novecentos e trinta.'],
+ p_mudo:['protagonista','Mudo. Claro que tá mudo.'],
  p_som:['protagonista','Alô? Som. Um, dois.'],
  p_bala:['protagonista','Ainda tem bala aqui dentro. Não vou provar.'],
  p_energia:['protagonista','Tem energia aqui?'],
@@ -55,4 +58,4 @@ export const FALAS={
  g_torra:['guia','Aqui o cacau dança no calor. Por favor, não abram o tambor.'],
  g_mao:['guia','Segurem bem a mão de quem veio com vocês.'],
 };
-export const GRAVADAS=new Set(['p_vapor','p_acesa','p_relogio','p_pegada','p_cabo','p_tranco','p_tambor','p_porta','g_caldeira','g_torra','p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);
+export const GRAVADAS=new Set(['p_caixa','p_simb','p_marca','p_vapor','p_acesa','p_relogio','p_pegada','p_cabo','p_tranco','p_tambor','p_porta','g_caldeira','g_torra','p_lembranca','p_catraca','p_fechou','p_vulto','p_tonel','p_remonta','p_pilha','p_parei','p_mudo','p_som','p_bala','p_camera','p_seco','c_audio','p_caiu','p_ligar','p_sinal','p_energia','p_radio','p_coisa','p_meio','p_agua','g_bemvindo','g_guarde','g_catraca','g_caminho','g_circulo','g_reservatorio','g_campainha','g_mao','g2_sala','g2_fios','g2_sente','g2_esteira','g2_corram','g2_wafer','p2_solta','p2_fusivel','p2_alto','p2_teto','p2_cega','p2_corre','p2_apagou']);

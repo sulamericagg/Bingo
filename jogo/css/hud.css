@@ -47,3 +47,5 @@
 #melado.sai{animation:gsai 1.25s ease-in both}@keyframes gsai{from{transform:none;opacity:1}to{transform:translateY(16%) scaleY(1.16);opacity:0}}
 .pt.br::before{content:'';position:absolute;inset:-17px;border-radius:50%;background:radial-gradient(closest-side,#ffd98acc,#ffb84a55 45%,#ffb84a00);animation:pbr 1.5s ease-in-out infinite}@keyframes pbr{0%,100%{transform:scale(.75);opacity:.55}50%{transform:scale(1.35);opacity:1}}
 #jogar.filme #ci_pula{bottom:max(6px,calc(5.25% - 22px))}
+.exp.mancha{display:flex;align-items:center;gap:14px;text-align:left}.exp.mancha canvas{width:84px;height:84px;flex:none;background:#8d8a63;border-radius:8px;border:0;box-shadow:none}
+@media (max-height:430px){.exp.mancha{gap:10px;font-size:14px;line-height:1.25}.exp.mancha canvas{width:46px;height:46px}.cofre>div>canvas{width:60px;height:60px}.cofre button{min-height:30px;padding:2px 0}.cofre .ft{width:38px;height:38px}.cofre .ft canvas{width:32px;height:32px}.pj{gap:5px}}
