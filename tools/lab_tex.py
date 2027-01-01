@@ -141,3 +141,27 @@ def hexa():
     ro=np.clip(70+110*m+60*(1-b)+40*f*(1-m),0,255);hb=cv2.GaussianBlur(h.astype(np.float32),(0,0),1.1);gx=cv2.Sobel(hb,5,1,0,ksize=3)/8*.09;gy=cv2.Sobel(hb,5,0,1,ksize=3)/8*.09;l=1/np.sqrt(gx*gx+gy*gy+1);R2=lambda a:cv2.resize(a.astype(np.float32),(1024,1024),interpolation=cv2.INTER_AREA)
     w('hexa',R2(c),R2(np.dstack([ro,(gy*l*.5+.5)*255,(-gx*l*.5+.5)*255])).astype(np.uint8),R2(h*2.2));print('hexa')
 hexa()
+
+# ---------- folha de mostradores: 12 relogios diferentes sem ponteiro (o ponteiro e peca) e 16 etiquetas gravadas
+def mostradores():
+    from PIL import Image,ImageDraw,ImageFont
+    S=2048;im=Image.new('RGB',(S,S),(30,30,28));d=ImageDraw.Draw(im);rg=np.random.default_rng(11)
+    F=lambda t:ImageFont.truetype(FONTE,t)
+    nomes=['PRESSÃO','VOLTS','AMPÈRES','NÍVEL','CICLOS','TEMP.','VÁCUO','OXIGÊNIO','PULSO','CARGA','VAZÃO','ANOS'];esc=[10,300,60,100,120,90,76,100,180,10,40,30]
+    for k in range(12):
+        cx,cy=(k%4)*512+256,(k//4)*512+256;base=(226,214,184) if k%5!=3 else (34,33,30);tin=(28,25,22) if k%5!=3 else (222,206,160);d.rectangle([cx-256,cy-256,cx+256,cy+256],fill=base);d.ellipse([cx-238,cy-238,cx+238,cy+238],outline=tin,width=3)
+        a0,a1=-225,45;n=[5,6,6,5,6,9,4,5,6,5,4,3][k]*10
+        for i in range(n+1):
+            a=math.radians(a0+(a1-a0)*i/n);g=i%10==0;m=i%5==0;r0=178 if g else 196 if m else 207;d.line([cx+r0*math.cos(a),cy+r0*math.sin(a),cx+222*math.cos(a),cy+222*math.sin(a)],fill=tin,width=8 if g else 5 if m else 3)
+            if g: s=str(round(esc[k]*i/n));d.text((cx+148*math.cos(a),cy+148*math.sin(a)),s,font=F(38),fill=tin,anchor='mm')
+        b0=[.72,.8,.78,0,.85,.7,.8,0,.75,.8,.82,.9][k];b1=b0+.2 if b0 else .22;d.arc([cx-226,cy-226,cx+226,cy+226],a0+(a1-a0)*b0,a0+(a1-a0)*min(b1,1),fill=(168,34,26),width=14)
+        d.text((cx,cy+78),nomes[k],font=F(40),fill=tin,anchor='mm');d.text((cx,cy+196),'BLACKWOOD',font=F(20),fill=tin,anchor='mm')
+    for k,s in enumerate(['CÂMARA 1','CÂMARA 2','CÂMARA 3','SEL. GERAL','BOMBA A','BOMBA B','GEL','RETORNO','VENTILAÇÃO','ALARME','RESERVA','RELÓGIO','LUZ','PORTAS','DRENO','ABERTURA']):
+        x,y=(k%4)*512,1536+(k//4)*128;d.rectangle([x,y,x+512,y+128],fill=(24,23,21));d.rectangle([x+8,y+8,x+504,y+120],outline=(196,176,120),width=4);d.text((x+256,y+64),s,font=F(62),fill=(222,206,160),anchor='mm')
+    a=np.asarray(im)[...,::-1].astype(np.float32);m=np.clip((ruido(S,5,21)-.45)*2.2,0,1)[...,None];f=ruido(S,60,22)[...,None]
+    y,x=np.mgrid[0:S,0:S];r=np.hypot((x%512)-256,(y%512)-256);bo=(np.clip((r-150)/95,0,1)**2*(y<1536))[...,None]
+    a=a*(.90+.16*f);a=a*(1-.42*m)+np.array([38,70,104],np.float32)*.42*m*(a/255);a=a*(1-.45*bo)+np.array([30,54,80],np.float32)*.45*bo*(.4+.6*f)
+    cv2.imwrite('jogo/assets/art/mostradores.jpg',cv2.resize(a.clip(0,255).astype(np.uint8),(1024,1024),interpolation=cv2.INTER_AREA),[1,90]);print('mostradores')
+
+FONTE=FT
+if __name__=='__main__': mostradores()

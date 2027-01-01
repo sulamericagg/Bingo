@@ -5,6 +5,7 @@ from geo import *
 import geo,kit as K,abandono as AB
 ERA=int(os.environ.get('ERA','2027'))
 import escritorio as E
+import pecas_final as PF
 ESC.update(chapateto=1.7,concretoform=2.3,azulejolongo=1.5,chapaverde=1.25,paine_a=1.,paine_b=1.,paine_c=1.,paine_d=1.,hexa=1.15)
 AQ=os.path.dirname(os.path.abspath(__file__));LP=json.load(open(AQ+'/arte/paineis.json'))
 Z=-4.8;CX,CY=113.4,3.3;RA=5.1;HP=3.1;HD=2.8;RO=1.05;XE=118.92
@@ -88,6 +89,12 @@ def armario(P,M,w,h,d,frente,rg):
     for k in range(6): caixa(P,'ferro',-w/2+.12,-d-.012,.16+.03*k,w/2-.12,-d+.01,.175+.03*k,.003,1,M)
 def manometro(P,M,r=.11,mat='art_manometro'):   # de frente para -y
     torno(P,'latao',[(r*.98,0),(r*1.16,.004),(r*1.18,.03),(r*1.04,.045),(r*.98,.040)],26,M@R('X',90));v=[(r*c_(15*k),-.030,r*s_(15*k)) for k in range(24)];P.add(v,[tuple(range(24))],[[(.5+.5*a/r,.5+.5*c/r) for a,_,c in v]],mat,M)
+def relog(P,M,r,k,ang,n=18):   # relogio de painel, de frente para -y: aro fundido, mostrador da folha, ponteiro solto
+    Q=M@R('X',90);torno(P,'latao',[(r*1.20,0),(r*1.20,r*.10),(r*1.10,r*.26),(r*.98,r*.24),(r*.97,r*.05)],n,Q);u0,v0=(k%4)*.25+.125,1-(k//4)*.25-.125;m=24
+    v=[(r*.99*c_(360*i/m),-r*.05,r*.99*s_(360*i/m)) for i in range(m)];P.add(v,[tuple(range(m))],[[(u0+.1225*a/r,v0+.1225*c/r) for a,_,c in v]],'art_mostradores',M)
+    N=M@R('Y',-ang);v=[(-r*.035,-r*.12,-r*.20),(r*.035,-r*.12,-r*.20),(r*.012,-r*.12,r*.80),(-r*.012,-r*.12,r*.80)];P.add(v,[(0,1,2,3)],[[(0,0),(.1,0),(.1,.1),(0,.1)]],'borracha',N);torno(P,'borracha',[(r*.09,r*.06),(r*.09,r*.15),(0,r*.17)],8,Q)
+def etiq(P,M,k,w=.075):   # plaqueta gravada, de frente para -y
+    h=w*.25;u,v=(k%4)*.25,1-.75-(k//4)*.0625;caixa(P,'latao',-w/2-.003,-.003,-h/2-.003,w/2+.003,.001,h/2+.003,.001,1,M);quad_M(P,'art_mostradores',M,[(-w/2,-.0035,-h/2),(w/2,-.0035,-h/2),(w/2,-.0035,h/2),(-w/2,-.0035,h/2)],[(u+.002,v-.0605),(u+.248,v-.0605),(u+.248,v-.002),(u+.002,v-.002)])
 def alavanca(P,M,ang,l=.20,cor='vermelho'):   # alavanca de punho redondo; base na chapa, z para fora da chapa
     caixa(P,'ferro',-.022,-.07,0,.022,.07,.016,.005,1,M);Q=M@R('X',ang);cil(P,'aco',.008,0,l,8,Q,b=.002);torno(P,cor,[(0,l-.022),(.018,l-.014),(.024,l),(.018,l+.016),(0,l+.024)],12,Q)
 def botoneira(P,M,rg,nx,ny,px,r=.011):
@@ -96,7 +103,7 @@ def botoneira(P,M,rg,nx,ny,px,r=.011):
 def central(P,rg,movel):
     """ferradura: tampo inclinado a 22 graus, visor que cresce para os lados"""
     global Z
-    Z0=Z;Z=Z0+FU;hx,hy=114.55,CY;a0,a1=75,285;n=28;r0,rb,r1=.80,1.03,1.20;zt=lambda r:.950+(r-rb)*math.tan(math.radians(22));viso=lambda a:1.20+.62*E.sm((abs(a-180)-34)/40)
+    Z0=Z;Z=Z0+FU;hx,hy=114.55,CY;a0,a1=75,285;n=28;r0,rb,r1=.80,1.03,1.20;zt=lambda r:.950+(r-rb)*math.tan(math.radians(22));viso=lambda a:1.20+.62*E.sm((abs(a-180)-34)/40)*(1-.50*E.sm((abs(a-180)-82)/23))
     def tira_(mat,f,n_=n,A=a0,B_=a1,esc=None): # f(a)-> lista de (r,z)
         g=[[(hx+r*c_(a),hy+r*s_(a),Z+z) for r,z in f(a)] for a in [A+(B_-A)*i/n_ for i in range(n_+1)]]
         if not esc: E.sup(P,mat,g,inv=True);return
@@ -104,25 +111,91 @@ def central(P,rg,movel):
         for i in range(n_):
             for j in range(len(g[0])-1):
                 l=lambda i,j:(u0-math.radians((B_-A)*i/n_)*1.02/e,v0+(0 if j==0 else math.dist(g[i][0],g[i][j]))/e);q=[(i,j),(i,j+1),(i+1,j+1),(i+1,j)];quad(P,mat,*[g[x][y] for x,y in q],[l(x,y) for x,y in q])
-    tira_('nogueira',lambda a:[(r0+.10,.0),(r0+.10,.12),(r0+.04,.14),(r0+.04,.70),(r0-.02,.76)]);[tira_('latao',lambda a:[(r1+.24,z_),(r1+.255,z_+.008),(r1+.255,z_+.03),(r1+.24,z_+.038)][::-1]) for z_ in (.30,1.02)];tira_('latao',lambda a:[(r0-.02,.76),(r0-.035,.80),(r0-.035,zt(r0)-.012),(r0-.02,zt(r0)),(r0,zt(r0))])
-    for A,B_,m,u0,v0 in ((a0,163,'paine_d',.04,.02),(197,a1,'paine_d',.35,.34)): tira_(m,lambda a:[(r0,zt(r0)),(r1,zt(r1))],12,A,B_,(.62,u0,v0))
-    tira_('aco',lambda a:[(r0,zt(r0)),(r1,zt(r1))],5,163,197)
-    for A,B_,m,u0,v0 in ((a0,150,'paine_b',.02,.02),(210,a1,'paine_b',.5,.30)): tira_(m,lambda a:[(r1,zt(r1)),(r1+.03+.05*(viso(a)-1.2),viso(a)-.03)],10,A,B_,(.66,u0,v0))
-    tira_('paine_a',lambda a:[(r1,zt(r1)),(r1+.03+.05*(viso(a)-1.2),viso(a)-.03)],8,150,210,(.50,.02,.02))
-    tira_('latao',lambda a:[(r1+.03+.05*(viso(a)-1.2),viso(a)-.03),(r1-.03+.05*(viso(a)-1.2),viso(a)-.02),(r1-.03+.05*(viso(a)-1.2),viso(a)+.01),(r1+.03,viso(a)+.03)]);tira_('nogueira',lambda a:[(r1+.03,viso(a)+.03),(r1+.20,viso(a)+.03),(r1+.24,viso(a)-.01),(r1+.24,.14),(r1+.28,.12),(r1+.28,0)])
-    for a,s in ((a0,1),(a1,-1)):   # testeiras
-        zz=viso(a);v=[(hx+r*c_(a),hy+r*s_(a),Z+z) for r,z in ((r0+.06,0),(r1+.26,0),(r1+.24,zz),(r1+.02,zz),(r1,zt(r1)),(r0-.03,zt(r0)),(r0-.03,.77),(r0+.05,.72))];f=tuple(range(8)) if s>0 else tuple(range(7,-1,-1));P.add(v,[f],[uvcaixa(v,f,'nogueira')],'nogueira')
+    tira_('ferro',lambda a:[(r0+.10,.0),(r0+.10,.12),(r0+.04,.14)]);tira_('chapaverde',lambda a:[(r0+.04,.14),(r0+.04,.70),(r0-.02,.76)]);[tira_('latao',lambda a:[(r1+.24,z_),(r1+.255,z_+.008),(r1+.255,z_+.03),(r1+.24,z_+.038)][::-1]) for z_ in (.13,)];tira_('latao',lambda a:[(r0-.02,.76),(r0-.035,.80),(r0-.035,zt(r0)-.012),(r0-.02,zt(r0)),(r0,zt(r0))])
+    tira_('chapateto',lambda a:[(r0,zt(r0)),(r1,zt(r1))])
+    tira_('chapaverde',lambda a:[(r1,zt(r1)),(r1+.03+.05*(viso(a)-1.2),viso(a)-.03)],26)
+    tira_('latao',lambda a:[(r1+.03+.05*(viso(a)-1.2),viso(a)-.03),(r1-.03+.05*(viso(a)-1.2),viso(a)-.02),(r1-.03+.05*(viso(a)-1.2),viso(a)+.01),(r1+.03,viso(a)+.03)]);nn=42;pr=[(.022,.028),(.030,.040),(.055,.048),(.175,.048),(.215,.038),(.238,.014),(.240,-.016),(.222,-.045)];g=[[(hx+(r1+q)*c_(a),hy+(r1+q)*s_(a),Z+viso(a)+z) for q,z in pr] for a in [a0+(a1-a0)*i/nn for i in range(nn+1)]];U=[0];VV=[0]
+    for i in range(nn): U.append(U[-1]+math.dist(g[i][3],g[i+1][3]))
+    for j in range(7): VV.append(VV[-1]+math.dist(pr[j],pr[j+1]))
+    for i in range(nn):
+        for j in range(7): quad(P,'nobre',g[i][j],g[i][j+1],g[i+1][j+1],g[i+1][j],[(U[i]/.9,VV[j]/.9),(U[i]/.9,VV[j+1]/.9),(U[i+1]/.9,VV[j+1]/.9),(U[i+1]/.9,VV[j]/.9)])
+    for a in (a0,a1): i=0 if a==a0 else nn;v=g[i]+[(hx+(r1+.03)*c_(a),hy+(r1+.03)*s_(a),Z+viso(a)-.045)];f=tuple(range(9)) if a==a0 else tuple(range(8,-1,-1));P.add(v,[f],[uvcaixa(v,f,'nobre')],'nobre')
+    # costas do painel: gabinete de chapa esmaltada, uma portinhola por gomo, grelha de ar, trinco e rebites
+    RB=r1+.20;tira_('chapaverde',lambda a:[(RB+.025,viso(a)-.045),(RB,viso(a)-.05),(RB,.16)]);tira_('ferro',lambda a:[(RB,.16),(RB+.03,.13),(RB+.03,0)]);tira_('latao',lambda a:[(RB+.001,viso(a)-.085),(RB+.014,viso(a)-.082),(RB+.014,viso(a)-.062),(RB+.001,viso(a)-.058)][::-1])
+    def chapa(mat,A,B_,z0_,z1_,r_,e=.012,bz=.010,n_=6):   # chapa curva chanfrada, encostada no gabinete
+        da=math.degrees(bz/r_);g=[]
+        for k,(a,dr) in enumerate([(A,0),(A+da,e)]+[(A+da+(B_-A-2*da)*i/n_,e) for i in range(1,n_)]+[(B_-da,e),(B_,0)]):
+            zt_=(lambda a:z1_(a)) if callable(z1_) else (lambda a:z1_);g.append([(hx+(r_+(0 if q in(0,3) else dr))*c_(a),hy+(r_+(0 if q in(0,3) else dr))*s_(a),Z+z) for q,z in enumerate((zt_(a),zt_(a)-bz,z0_+bz,z0_))])
+        E.sup(P,mat,g,inv=True)
+    N=11;L=(a1-a0)/N
+    for i in range(N):
+        A,B_=a0+L*i+1.4,a0+L*(i+1)-1.4;m_=(A+B_)/2;up=lambda a:viso(a)-.125;chapa('chapaverde',A,B_,.21,up,RB);X=lambda a,z,d=.012:T(hx+(RB+d)*c_(a),hy+(RB+d)*s_(a),Z+z)@R('Z',a+90)   # -y local aponta para fora
+        for a in (A+1.,B_-1.):
+            for z in (.235,(up(a)+.21)/2,up(a)-.025): rebites(P,X(a,z),[(0,0,0)],.007,'latao')
+        if i%2==0:
+            for k in range(7): chapa('ferro',A+2.2,B_-2.2,.30+.040*k,.322+.040*k,RB+.010,.010,.008,4)
+            caixa(P,'latao',-.055,-.004,-.016,.055,.002,.016,.001,1,X(m_,min(up(m_)-.12,.80)))
+        else:
+            chapa('chapateto',A+2.0,B_-2.0,.30,min(up(m_)-.10,.86),RB+.010,.010,.010,5);q=X(B_-4.,.58,.022);torno(P,'latao',[(.020,0),(.020,.006),(.008,.010),(.008,.020),(0,.021)],12,q@R('X',90));caixa(P,'latao',-.006,-.028,-.036,.006,-.018,.012,.002,1,q)
+            for z in (.38,.76): cil(P,'ferro',.008,z-.03,z+.03,8,T(hx+(RB+.022)*c_(A+2.2),hy+(RB+.022)*s_(A+2.2),Z))
+    for a,s in ((a0,1),(a1,-1)):   # testeiras: moldura de ferro, tampa esmaltada aparafusada e filete de latao
+        zz=viso(a);C0=[(r0+.06,0),(RB+.03,0),(RB+.03,.13),(RB,.16),(RB+.02,zz-.045),(RB+.03,zz-.01),(r1+.02,zz-.01),(r1,zt(r1)),(r0-.03,zt(r0)),(r0-.03,.77),(r0+.05,.72)]
+        ux,uy=s_(a)*s,-c_(a)*s;V3=lambda r,z,d:(hx+r*c_(a)+ux*d,hy+r*s_(a)+uy*d,Z+z)
+        def face(mt,C,d,fundo=0.):
+            v=[V3(r,z,d) for r,z in C];f=tuple(range(len(C))) if s>0 else tuple(range(len(C)-1,-1,-1));P.add(v,[f],[uvcaixa(v,f,mt)],mt)
+            for k in range(len(C)):
+                u=(k+1)%len(C);q=[V3(*C[k],fundo),V3(*C[u],fundo),V3(*C[u],d),V3(*C[k],d)];quad(P,mt,*(q if s>0 else q[::-1]))
+        enc=lambda C,e:(lambda cx,cz:[(r+(cx-r)*e/max(abs(cx-r),.05),z+(cz-z)*e/max(abs(cz-z),.05)) for r,z in C])(sum(r for r,_ in C)/len(C),sum(z for _,z in C)/len(C))
+        face('ferro',C0,.006);face('latao',enc(C0,.040),.010,.006);C2=enc(C0,.050);face('chapaverde',C2,.014,.006)
+        W_=lambda r,z,d=.014:T(*V3(r,z,d))@R('Z',a if s>0 else a+180)   # -y local aponta para fora da testeira
+        for r,z in ((r0+.14,.07),(RB-.05,.07),(RB-.05,zz-.11),(r1+.06,zz-.11),(r0+.05,.70)): rebites(P,W_(r,z),[(0,0,0)],.009,'latao')
+        rm=(r0+RB)/2+.03
+        for k in range(6): caixa(P,'ferro',-.13,-.012,-.008,.13,.004,.008,.003,1,W_(rm,.26+.038*k)@R('X',18))
+        manometro(P,W_(rm+.02,.66),.085);tubo(P,'latao',[tuple(W_(rm+.02,.57)@Vector(p)) for p in ((0,-.012,0),(0,-.020,-.03),(.0,-.016,-.07))],.007,6,curva=.01)
     # chapa do tampo num ponto: x para a direita de quem opera, y para o fundo, z para fora
     D=lambda a,r:T(hx+r*c_(a),hy+r*s_(a),Z+zt(r))@R('Z',a-90)@R('X',22)
-    F=lambda a,z:T(hx+(r1+.012+.05*(viso(a)-1.2)*min(1,(z-1.0)/(viso(a)-1.0)))*c_(a),hy+(r1+.012+.05*(viso(a)-1.2)*min(1,(z-1.0)/(viso(a)-1.0)))*s_(a),Z+z)@R('Z',a-90)
-    M=T(hx-rb,CY,Z+.95)@R('Z',90)@R('X',22);torno(P,'latao',[(.058,.003),(.060,.022),(.074,.026),(.080,.018),(.082,.001)],32,M);torno(P,'amarelo',[(.084,.0015),(.116,.0015)],32,M)
+    def F(a,z):   # ponto na chapa do visor, ja com a inclinacao dela
+        hv=viso(a)-.03-zt(r1);ab=.03+.05*(viso(a)-1.2);r=r1+ab*(z-zt(r1))/hv-.004;return T(hx+r*c_(a),hy+r*s_(a),Z+z)@R('Z',a-90)@R('X',-math.degrees(math.atan2(ab,hv)))
+    M=T(hx-rb,CY,Z+.95)@R('Z',90)@R('X',22);torno(P,'latao',[(.058,.003),(.060,.022),(.074,.026),(.080,.018),(.082,.001)],32,M);torno(P,'ferro',[(.120,-.012),(.118,.006),(.112,.009),(.084,.009),(.080,.004)],36,M)
     for s in (-1,1):
         q=M@T(.165*s,-.02,0);torno(P,'latao',[(0,.012),(.016,.012),(.021,.006),(.022,0)],14,q);caixa(P,'aco',-.003,-.012,.01,.003,.012,.034,.001,1,q);alavanca(P,M@T(.24*s,.02,0),-14*s,.15,'marfim')
         for k in range(3): torno(P,'latao',[(.013,0),(.014,.008),(.010,.012)],10,M@T(.11*s+.0,.085+.0*k,0)@T(.032*(k-1),0,0))
     q=Peca();torno(q,'vermelho',[(0,.008),(.030,.007),(.048,-.002),(.053,-.018)],32,R('Z',90)@R('X',22));movel('botl',tuple(M@Vector((0,0,.030))),q)
-    for a,an in ((139,18),(133,-16),(127,22),(229,-20),(235,14)): alavanca(P,D(a,1.10),an,.19)
-    for a,r in ((108,1.04),(252,1.04)): botoneira(P,D(a,r),rg,7,5,.034)
-    for a,z,r in ((104,1.52,.105),(92,1.50,.085),(256,1.52,.105),(268,1.50,.085),(116,1.50,.075),(244,1.50,.075)): manometro(P,F(a,z)@T(0,-.004,0),r)
+    [alavanca(P,D(a,1.155),an,.13) for a,an in ((149.2,18),(137,-16),(222.8,-20),(211,14))]
+    # relogios de verdade nos dois lados do visor, em fileiras; cada um com plaqueta, e luz piloto na fileira de baixo
+    k=0
+    for sg in (1,-1):
+        for z,r,pas,de in ((1.115,.040,5.4,80),(1.262,.056,7.3,81.5),(1.435,.078,9.6,84),(1.615,.060,7.6,97)):
+            a=de
+            while a<147:
+                aa=a if sg>0 else 360-a
+                if viso(a)>z+r*1.25+.045 and not(z==1.435 and abs(a-122)<9.5) and not(abs(z-1.435)>.01 and math.hypot((a-122)*.0213,z-1.435)<.118+r*1.2):
+                    relog(P,F(aa,z)@T(0,-.002,0),r,(k*7+k//5)%12,rg.uniform(-125,120) if rg.random()<.4 else -132);k+=1
+                    if r<.05:
+                        q=F(aa-pas/2*sg,z)@T(0,-.002,0);torno(P,'latao',[(.011,0),(.011,.005),(.008,.008)],8,q@R('X',90));torno(P,'vermelho' if k%3 else 'amarelo',[(.008,.004),(.007,.011),(0,.014)],8,q@R('X',90));p=q@Vector((0,-.016,0));n_=(q.to_3x3()@Vector((0,-1,0)));LUZ.append([round(float(v),4) for v in (*p,*n_)]+[(k%3+1)%3,.008])
+                a+=pas
+    # frente do visor baixo: fileira de chaves de duas posicoes com plaqueta
+    for a in [152+2.55*i for i in range(23)]:
+        q=F(a,1.10);torno(P,'latao',[(.012,0),(.012,.004),(.007,.008)],8,q@R('X',90));b=q@R('X',90)@R('X',rg.choice((-24,24,24)));cil(P,'aco',.0035,.004,.034,6,b,b=0)
+    for i,a in enumerate((157,169,191,203)): etiq(P,F(a,1.146)@T(0,-.002,0),(3,0,2,9)[i],.085)
+    # tampo: modulos encaixados, cada um com uma peca diferente
+    def modulo(a,tp,k):
+        q=D(a,1.005);w,h=.196,.150;caixa(P,'aco' if tp%2 else 'chapaverde',-w/2,-h/2-.005,0,w/2,h/2+.03,.007,.004,1,q);[torno(P,'latao',[(.005,.007),(.004,.0095),(0,.010)],6,q@T(x,y,0)) for x in (-w/2+.009,w/2-.009) for y in (-h/2+.004,h/2+.021)]
+        etiq(P,q@T(0,h/2+.010,.0075)@R('X',-90),k,.070);b=q@T(0,-.012,.007)
+        if tp==0:     # botoes redondos
+            for i in range(5):
+                for j in range(4): c=b@T((i-2)*.034,(j-1.5)*.030,0);mt=rg.choice(('vermelho','marfim','marfim','borracha','amarelo'));torno(P,'latao',[(.0135,0),(.0125,.004),(.0095,.004)],8,c);torno(P,mt,[(.0092,0),(.0088,.009),(0,.011)],8,c)
+        elif tp==1:   # botoes de girar com escala
+            for i in range(3):
+                for j in range(2): c=b@T((i-1)*.056,(j-.5)*.058,0);torno(P,'marfim',[(.024,0),(.024,.0012),(0,.0013)],16,c);torno(P,'borracha',[(.017,.001),(.016,.015),(.0135,.018),(0,.018)],12,c);caixa(P,'marfim',-.0011,.003,.0178,.0011,.0155,.0187,.0002,1,c@R('Z',rg.uniform(-120,120)))
+        elif tp==2:   # teclas de balanco
+            for i in range(6):
+                for j in range(3): c=b@T((i-2.5)*.029,(j-1)*.042,0);caixa(P,'borracha',-.0115,-.018,0,.0115,.018,.004,.001,1,c);caixa(P,rg.choice(('marfim','marfim','vermelho','amarelo')),-.0085,-.0145,.001,.0085,.0145,.0095,.002,1,c@R('X',rg.choice((-9,9))))
+        else:         # mostrador com quatro lampadas
+            relog(P,b@T(-.036,.0,0)@R('X',-90),.050,(k*5)%12,rg.uniform(-120,60),16)
+            for j in range(4): c=b@T(.056,(j-1.5)*.030,0);torno(P,'latao',[(.0125,0),(.0125,.005),(.009,.008)],8,c);torno(P,('vermelho','amarelo','petroleo','petroleo')[j],[(.009,.005),(.008,.012),(0,.015)],8,c);p=c@Vector((0,0,.017));n_=c.to_3x3()@Vector((0,0,1));LUZ.append([round(float(v),4) for v in (*p,*n_)]+[(0,1,2,2)[j],.009])
+    for i in range(6):
+        for sg in (1,-1): a=82+12.2*i;modulo(a if sg>0 else 360-a,(0,3,2,1,0,2)[i] if sg>0 else (2,1,0,3,2,0)[i],(4,0,8,6,12,13,5,1,9,7,14,2)[i+(0 if sg>0 else 6)])
     for a in (122,238):    # osciloscopios redondos
         m=F(a,1.43);torno(P,'ferro',[(.088,0),(.112,.01),(.114,.05),(.094,.072),(.086,.05)],28,m@R('X',90));v=[(.088*c_(15*k),-.028-.016*(1 if 0 else 0),.088*s_(15*k)) for k in range(24)]+[(0,-.046,0)];P.add(v,[(k,(k+1)%24,24) for k in range(24)],[[(.5,.5)]*3]*24,'vidro',m)
     tubo(P,'latao',[tuple(D(150,1.16)@Vector(p)) for p in ((0,0,0),(0,0,.16),(.03,-.10,.30),(.05,-.20,.27))],.006,8,curva=.08,seg=7);torno(P,'ferro',[(0,-.03),(.016,-.026),(.022,0),(.016,.03),(0,.034)],12,D(150,1.16)@T(.05,-.215,.262)@R('X',60))
@@ -210,32 +283,14 @@ def monta():
     for x in (-.9,-.3,.3,.9): COL.append([*[round(v,3) for v in (m@Vector((x,-.32,0)))[:2]],.36])
     K_=K.banqueta(1) if 0 else None
     # vao 270: cofre no recuo, com painel por cima
-    yc=ys(.98)+.75;m=mC@T(0,yc,0);cw=.52
-    caixa(P,'petroleo',-cw,-.64,.16,cw,0,.30,.02,2,m);caixa(P,'ferro',-.48,-.62,.30,-.37,0,1.44,.02,2,m);caixa(P,'ferro',.37,-.62,.30,.48,0,1.44,.02,2,m);caixa(P,'ferro',-.38,-.62,.30,.38,0,.41,.02,2,m);caixa(P,'ferro',-.38,-.62,1.33,.38,0,1.44,.02,2,m);caixa(P,'aco',-.375,-.12,.40,.375,-.05,1.34,.002,1,m);caixa(P,'aco',-.37,-.56,.78,.37,-.10,.80,.003,1,m)
-    for x0_,x1_ in ((-.372,-.360),(.360,.372)): caixa(P,'aco',x0_,-.60,.41,x1_,-.10,1.33,.001,1,m)
-    for k in range(5): AB.folha(P,*(m@Vector((rg.uniform(-.2,.2),-.33+rg.uniform(-.1,.1),0)))[:2],Z+.413+.002*k,rg)
-    q=Peca();w_,d_,h_=.46,.32,.105;caixa(q,'couro',-w_/2,-d_/2,0,w_/2,d_/2,.006,.002,1)
-    for a_ in ((-w_/2,-d_/2,-w_/2+.008,d_/2),(w_/2-.008,-d_/2,w_/2,d_/2),(-w_/2,-d_/2,w_/2,-d_/2+.008),(-w_/2,d_/2-.008,w_/2,d_/2)): caixa(q,'couro',a_[0],a_[1],0,a_[2],a_[3],h_,.003,1)
-    for sx in (-1,1):
-        for sy in (-1,1): caixa(q,'latao',min(sx*w_/2,sx*(w_/2-.035))-.002,min(sy*d_/2,sy*(d_/2-.035))-.002,-.002,max(sx*w_/2,sx*(w_/2-.035))+.002,max(sy*d_/2,sy*(d_/2-.035))+.002,.03,.002,1)
-    for sx in (-.13,.13): caixa(q,'latao',sx-.018,-d_/2-.006,.07,sx+.018,-d_/2+.001,.108,.002,1)
-    if ERA>1930: geo.monte(q,'reboco',0,0,.19,.055,4,18,6,.006);AB.cacos(q,0,0,.045,rg,.16,46,'marfim',.0012,.006,.030)
-    else:
-        for i in range(4):
-            for j in range(3): caixa(q,'marfim',-.215+.108*i,-.146+.098*j,.008,-.215+.108*i+.100,-.146+.098*j+.090,.085,.003,1);caixa(q,'vinho',-.215+.108*i+.036,-.147+.098*j,.0075,-.215+.108*i+.064,-.146+.098*j+.091,.0858,.002,1)
-    p=m@Vector((0,-.34,.80));O['maleta']=(E.vira(q,R('Z',180)),tuple(p));q=Peca();caixa(q,'couro',-w_/2,-d_,.0,w_/2,0,.030,.008,2)
-    for sx in (-1,1): caixa(q,'latao',min(sx*w_/2,sx*(w_/2-.035))-.002,-d_-.002,-.001,max(sx*w_/2,sx*(w_/2-.035))+.002,-d_+.035,.032,.002,1)
-    tubo(q,'couro',[(-.07,-d_-.002,.012),(-.06,-d_-.040,.012),(.06,-d_-.040,.012),(.07,-d_-.002,.012)],.010,8,curva=.02);p=m@Vector((0,-.18,.905));O['maletat']=(E.vira(q,R('Z',180)),tuple(p))
+    yc=ys(.98)+.75;m=mC@T(0,yc,0);mc=m@T(0,-.05,.16);PF.cofre(P,mc);gira=R('Z',180)      # mC vira a peca de frente para o salao
+    for n_,q_,p_ in (('cofre',PF.porta(),(PF.DOB[0],PF.DOB[1],0)),('volante',PF.volante(),PF.VOL),('maleta',PF.maleta(rg),(0,-.36,.863)),('maletat',PF.maletat(rg),(0,-.36+PF.MD/2,.863+PF.MT))): O[n_]=(E.vira(q_,gira),tuple(mc@Vector(p_)))
+    p=m@Vector((0,-.3,0));COL.append([p[0]-.9,p[1]-.5,p[0]+.9,p[1]+.24,Z,Z+2.2])
     tela(P,m@T(0,-.015,0),-.74,.74,1.50,2.02,'paine_a',.74,.0,.34,rg)
-    q=Peca();caixa(q,'ferro',0,-.05,-.50,.84,.05,.50,.02,3);caixa(q,'aco',.07,-.062,-.43,.77,-.05,.43,.01,1);torno(q,'latao',[(0,.0),(.07,0),(.075,.012),(.06,.03),(0,.032)],26,T(.42,-.055,.08)@R('X',90))
-    for k in range(4): a=math.pi/2*k+.5;tubo(q,'latao',[(.42,-.085,-.16),(.42+.11*math.cos(a),-.085,-.16+.11*math.sin(a))],.009,8);torno(q,'latao',[(0,-.014),(.012,-.009),(.016,0),(.012,.009),(0,.014)],10,T(.42+.118*math.cos(a),-.085,-.16+.118*math.sin(a)))
-    q2=Peca();q2.une(q,R('Z',180));p=m@Vector((-.42,-.675,.87));O['cofre']=(q2,tuple(p));p=m@Vector((0,-.3,0));COL.append([p[0]-.9,p[1]-.5,p[0]+.9,p[1]+.24,Z,Z+2.2])
-    yp=-.62;zp=Z+2.72;xa,xb=112.55,114.25;ex=math.sqrt(RA*RA-(yp-CY)**2)   # cano do gel: o trecho do meio e solto e cai na cabeca dele
-    for a_,b_ in ((CX-ex-.05,xa),(xb,CX+ex+.05)): P.solto=1;tubo(P,'ferro',[(a_,yp,zp),(b_,yp,zp)],.082,14);P.solto=0
-    for x in (CX-ex+.03,xa-.03,xb+.03,CX+ex-.03): flange(P,'ferro',(x,yp,zp),(1,0,0),.135,.05,8)
-    q=Peca();q.solto=1;tubo(q,'ferro',[(xa-CX,0,0),(xb-CX,0,0)],.082,14);[flange(q,'ferro',(x-CX,0,0),(1,0,0),.135,.05,8) for x in (xa+.025,xb-.025)];torno(q,'vermelho',[(.10,-.008),(.108,0),(.10,.008),(.092,0),(.10,-.008)],20,T(-.25,0,.24));cil(q,'latao',.022,.06,.25,10,T(-.25,0,0));[tubo(q,'vermelho',[(-.25,0,.24),(-.25+.1*c_(90*k),.1*s_(90*k),.24)],.006,6) for k in range(4)];O['cano']=(q,(CX,yp,zp))
-    for x in (CX-ex+.9,xa-.35,xb+.35,CX+ex-.9):
-        cil(P,'ferro',.010,zp-Z+.08,topo(x,yp)+.08,6,T(x,yp,Z));v=[(x,yp+.10*c_(20*k),zp+.10*s_(20*k)) for k in range(19)];P.solto=1;tubo(P,'ferro',v,.010,6,curva=.01,seg=1);P.solto=0
+    yp=-.62;zp=Z+2.72;xa,xb=112.55,114.25;ex=math.sqrt(RA*RA-(yp-CY)**2);E_=T(0,yp,zp)   # cano do gel: o trecho do meio rasga na esquerda, solta o flange na direita e cai na cabeca dele
+    PF.cano_rasgado(P,CX-ex-.05,xa,E_,(0,1),PF.CANO,.004);PF.cano_rasgado(P,xb,CX+ex+.05,E_,(0,0),PF.CANO);PF.flange2(P,CX-ex+.05,E_,(1,));PF.flange2(P,CX+ex-.05,E_,(-1,));PF.flange2(P,xb,E_,(1,))
+    q=Peca();PF.cano_rasgado(q,xa-CX,xb-CX,T(0,0,0),(1,0),PF.CANO,.004);PF.flange2(q,xb-CX,T(0,0,0),(-1,));torno(q,'vermelho',[(.10,-.008),(.108,0),(.10,.008),(.092,0),(.10,-.008)],24,T(-.25,0,.29));torno(q,'latao',[(.040,.10),(.044,.125),(.030,.14),(.022,.19),(.011,.20),(.011,.30),(0,.30)],16,T(-.25,0,0));[tubo(q,'vermelho',[(-.25,0,.29),(-.25+.1*c_(90*k),.1*s_(90*k),.29)],.006,6) for k in range(4)];O['cano']=(q,(CX,yp,zp))
+    for x in (CX-ex+.9,xa-.35,xb+.35,CX+ex-.9): h_=[topo(x+a_,yp+b_)-2.72 for a_ in (-.145,.145) for b_ in (-.115,.115)];PF.suporte(P,x,min(h_),E_);caixa(P,'ferro',x-.12,yp-.09,zp+min(h_),x+.12,yp+.09,zp+max(h_)+.03,.003,1)
     # nicho 60: tanques; nicho 300: bancada do medico
     y0=ys(1.02)
     for x in (-.50,.50):
@@ -259,7 +314,7 @@ def monta():
     # ---------- estrado e camaras
     sala=lambda w:topo(w[0],w[1])-.18+.14
     for x,y,an in ((109.77,CY,90),(110.37,.85,112),(110.37,5.75,68)):
-        camara(P,x,y,Z+.18,an,sala,movel,{90:0,112:1,68:2}[an],rg);COL.append([x,y,.84]);M=T(x,y,Z+.18)@R('Z',an)
+        kk={90:0,112:1,68:2}[an];PF.camara(P,T(x,y,Z+.18)@R('Z',an),sala,lambda n_,h_,q_:movel(n_,tuple(h_),E.vira(q_,R('Z',an))),kk,LU,kk==0);COL.append([*L2(T(x,y,0)@R('Z',an),-.92,-.06),.24]);COL.append([x,y,.84]);M=T(x,y,Z+.18)@R('Z',an)
         for a in (35,145,90):
             p=M@Vector((.34*c_(a),.34*s_(a),0));r=math.hypot(p[0]-CX,p[1]-CY);zt=topo(p[0],p[1]);n=Vector((-(r-RO)/(RA-RO)**2*(p[0]-CX)/r,-(r-RO)/(RA-RO)**2*(p[1]-CY)/r,-(zt-HP)/HD**2)).normalized();flange(P,'latao',(p[0],p[1],Z+zt+.02),n,.085,.05,5)
         # meada de cabos do poco ate o domo
@@ -267,7 +322,6 @@ def monta():
             b=math.degrees(math.atan2(y-CY,x-CX))+(-14+7*k);p0=(CX+(RO-.10)*c_(b),CY+(RO-.10)*s_(b),Z+zr-.05);p1=tuple(M@Vector((.22*c_(72*k),.22*s_(72*k),2.95)));cam=[]
             for i in range(11): t=i/10;cam.append((p0[0]+(p1[0]-p0[0])*t,p0[1]+(p1[1]-p0[1])*t,p0[2]+(p1[2]-p0[2])*t-(.75+.14*k)*4*t*(1-t)))
             P.solto=1;tubo(P,('borracha','cabo','borracha','borracha','cabo')[k],cam,(.034,.020,.026,.016,.022)[k],7,curva=.12,seg=2);P.solto=0
-    for a_ in (163.5,196.5): x,y=PX+4.15*c_(a_),PY+4.15*s_(a_);poste(P,round(x,3),round(y,3),a_-90,rg,LU)
     central(P,rg,movel)
     # cabos grossos do poco ate o visor da central
     for k in range(6):
@@ -290,41 +344,4 @@ def monta():
         for x in (-1.30,1.30): [COL.append([*[round(v,3) for v in (m@Vector((x,y0+.25+.3*k,0)))[:2]],.28]) for k in range(7)]
         [COL.append([*[round(v,3) for v in (m@Vector((-1.+.33*k,y0+2.36,0)))[:2]],.28]) for k in range(7)]
     MD=AQ+'/../jogo/assets/modelos/';json.dump(COL,open(MD+'I_col.json','w'));json.dump(LUZ,open(MD+'I_luzes.json','w'));O['I']=(P,(0,0,0));print('lampadas',len(LUZ));return O,LU
-def camara(P,x,y,z,an,topo_,movel,k,rg):
-    """camara de aco rebitado: casco cilindrico, porta com moldura, dobradicas e trincos, vidro atras da moldura (feito no jogo)"""
-    M=T(x,y,z)@R('Z',an);E.capsula(P,x,y,z,an,topo=topo_)
-    C=lambda r,a,z_:(r*s_(a),-r*c_(a),z_)     # a=0 na frente
-    ai,z0,z1=42,.66,2.36;G2=180/math.pi
-    casco=lambda a0,a1,h0,h1,n:E.sup(P,'chapaverde',[[C(.705,a0+(a1-a0)*i/n,h) for h in (h0,(h0+h1)/2,h1)] for i in range(n+1)],M,inv=False)
-    casco(ai+4,360-ai-4,.46,2.55,20);casco(-ai-4,ai+4,.46,z0-.04,6);casco(-ai-4,ai+4,z1+.04,2.55,6);E.sup(P,'ferro',[[C(.69,a,h) for h in (.47,1.5,2.54)] for a in range(ai+4,361-ai-4,16)],M,inv=True)
-    for h in (.50,1.20,1.85,2.50): E.sup(P,'latao' if h in (.50,2.50) else 'ferro',[[C(r,ai+12+(360-2*ai-24)*i/20,h+d) for r,d in ((.705,-.03),(.722,-.026),(.722,.026),(.705,.03))] for i in range(21)],M,inv=False)
-    for h in (.50,1.20,1.85,2.50):
-        for i in range(11): a=ai+22+(316-2*ai)*i/10;c=M@T(*C(.722,a,h))@R('Z',a);rebites(P,c,[(0,0,0)],.014)
-    # moldura da porta: retangulo de canto redondo enrolado no cilindro
-    def volta(e,rc,n=5):
-        w=.705*math.radians(ai)+e;a,b=z0-e,z1+e;pt=[]
-        for cx,cz,g in ((w-rc,b-rc,0),(-w+rc,b-rc,90),(-w+rc,a+rc,180),(w-rc,a+rc,270)): pt+=[(cx+rc*c_(g+90*i/n),cz+rc*s_(g+90*i/n)) for i in range(n+1)]
-        return pt
-    q=Peca();H=Vector(C(.76,-ai-15,0));pr=[(.00,.15,.655),(.00,.15,.752),(.018,.16,.766),(.030,.165,.748),(.085,.19,.748),(.090,.19,.764),(.118,.20,.764),(.125,.20,.700)];an_=[volta(e,rc) for e,rc,_ in pr];n=len(an_[0])
-    for (i0,i1,mt) in ((0,3,'latao'),(3,7,'chapaverde')): E.sup(q,mt,[[tuple(Vector(C(pr[j][2],an_[j][i%n][0]/.705*G2,an_[j][i%n][1]))-H) for j in range(i0,i1+1)] for i in range(n+1)],None,inv=False)
-    meio=[((a[0]+b[0])/2,(a[1]+b[1])/2) for a,b in zip(an_[3],an_[4])];L=[0]
-    for i in range(1,n+1): L.append(L[-1]+math.dist(meio[i%n],meio[i-1]))
-    for j in range(34):
-        s_r=L[-1]*(j+.5)/34;i=next(i for i in range(1,n+1) if L[i]>=s_r);u=(s_r-L[i-1])/(L[i]-L[i-1]);a,b=meio[i-1],meio[i%n];c=(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u);aa=c[0]/.705*G2;rebites(q,T(*(Vector(C(.748,aa,c[1]))-H))@R('Z',aa),[(0,0,0)],.012,'latao')
-    for h in (.98,1.51,2.04):   # dobradicas a esquerda, trincos a direita
-        cil(q,'latao',.022,h-.07,h+.07,10,T(0,0,0),b=.004);a=-ai-9;caixa(q,'ferro',-.06,-.012,h-.035,.05,.02,h+.035,.006,1,T(*(Vector(C(.772,a,0))-H))@R('Z',a));caixa(P,'ferro',-.05,-.015,h-.05,.03,.03,h+.05,.006,1,M@T(*C(.735,-ai-17,0))@R('Z',-ai-17))
-        a=ai+11;t_=T(*(Vector(C(.765,a,h))-H))@R('Z',a);torno(q,'latao',[(.030,0),(.030,.03),(.014,.04),(.014,.06),(0,.062)],10,t_@R('X',90));caixa(q,'ferro',-.016,-.062,-.075,.016,-.045,.075,.006,1,t_@R('Y',25));caixa(P,'ferro',-.035,-.045,h-.05,.035,.03,h+.05,.006,1,M@T(*C(.735,ai+18,0))@R('Z',ai+18))
-    movel('tampa%d'%k,tuple(M@H),E.vira(q,R('Z',an)))
-    # torneira de escoar embaixo, com mancha; relogio do lado
-    b=M@T(0,-.745,.24);caixa(P,'ferro',-.13,-.02,-.10,.13,.03,.10,.012,2,b@T(0,.0,0)) if 0 else None
-    for s in (-1,1): tubo(P,'latao',[tuple(M@Vector(C(.70,s*78,.16))),tuple(M@Vector(C(.90,s*78,.16))),tuple(M@Vector(C(.90,s*78,1.05))),tuple(M@Vector(C(.70,s*78,1.05)))],.026,9,curva=.10);torno(P,'vermelho',[(.055,-.006),(.062,0),(.055,.006),(.048,0),(.055,-.006)],16,M@T(*C(.96,s*78,.62))@R('Z',s*78)@R('X',90));cil(P,'latao',.010,0,.07,8,M@T(*C(.90,s*78,.62))@R('Z',s*78)@R('X',90));[tubo(P,'vermelho',[tuple((M@T(*C(.96,s*78,.62))@R('Z',s*78)@R('X',90))@Vector(p)) for p in ((-.055*c_(g),-.055*s_(g),0),(.055*c_(g),.055*s_(g),0))],.005,5) for g in (0,90)]
-def poste(P,x,y,a,rg,LU):
-    """pedestal entre duas camaras: relogio, lampada de gaiola e tres chaves"""
-    M=T(x,y,Z+.18)@R('Z',a);caixa(P,'ferro',-.20,-.13,0,.20,.13,.10,.012,1,M);caixa(P,'chapaverde',-.17,-.10,.10,.17,.10,1.46,.016,2,M);manometro(P,M@T(0,-.105,1.24),.10)
-    for h in (.18,1.38): rebites(P,M,[(s*.145,-.101,h) for s in (-1,1)],.012)
-    b=M@T(0,-.10,.96);torno(P,'latao',[(0,.0),(.055,0),(.058,.03),(.045,.035)],14,b@R('X',90));torno(P,'lampada',[(.028,.035),(.036,.06),(.036,.11),(.022,.135),(0,.14)],12,b@R('X',90))
-    for g in range(0,360,60): tubo(P,'latao',[tuple(b@Vector(p)) for p in ((.050*c_(g),-.03,.050*s_(g)),(.052*c_(g),-.12,.052*s_(g)),(0,-.158,0))],.0035,5,curva=.03)
-    torno(P,'latao',[(.0505,.086),(.0535,.090),(.0505,.094),(.0475,.090),(.0505,.086)],16,b@R('X',90));tela(P,M@T(0,-.1012,0),-.13,.13,.50,.80,'paine_a',.34,.0,.02,rg);p=M@Vector((0,-.24,.96));LU['I'].append((tuple(p),1.1,.03,(1,.52,.16)))
-    for s in (-1,1): tubo(P,'latao',[tuple(M@Vector(p)) for p in ((s*.09,0,1.44),(s*.09,0,1.85+.2*(s>0)),(s*.09,.55,2.2+.2*(s>0)))],.022,8,curva=.12)
-    COL.append([x,y,.26])
 def L2(M,x,y): return tuple((M@Vector((x,y,0)))[:2])

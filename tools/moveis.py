@@ -63,11 +63,12 @@ def mesa(P,movel,dx,dy,W=2.1,D=1.0,H=.78):
     C=T(dx,dy,0);w,d=W/2,D/2
     # tampo: tabuas com veio corrido, moldura em gola e couro com filete dourado
     borda(P,'nogueira',-w,-d,w,d,[(-.030,H-.064),(-.026,H-.060),(-.022,H-.052),(-.012,H-.046),(-.006,H-.040),(-.008,H-.034),(.0,H-.030),(.004,H-.022),(.004,H-.012),(.0,H-.004),(-.006,H)],C,.030,6)
-    for x0,y0,x1,y1 in ((-w+.0,-d,w,-.37),(-w,.37,w,d),(-w,-.37,-.83,.37),(.83,-.37,w,.37)):
-        e=.0068;a=[max(x0,-w+e),max(y0,-d+e),min(x1,w-e),min(y1,d-e)];v=[(a[0],a[1],H),(a[2],a[1],H),(a[2],a[3],H),(a[0],a[3],H)];P.add(v,[(0,1,2,3)],[uvcaixa(v,(0,1,2,3),'nogueira',(y0,x0*.37))],'nogueira',C)
-    caixa(P,'courovinho',-.815,-.355,H-.004,.815,.355,H+.0018,.0016,2,C)
-    for a in ((-.83,-.37,.83,-.3665),(-.83,.3665,.83,.37),(-.83,-.3665,-.8265,.3665),(.8265,-.3665,.83,.3665)): caixa(P,'latao',a[0],a[1],H-.004,a[2],a[3],H+.0024,0,1,C)
-    for a in ((-.8265,-.3665,.8265,-.355),(-.8265,.355,.8265,.3665),(-.8265,-.355,-.815,.355),(.815,-.355,.8265,.355)): caixa(P,'courovinho',a[0],a[1],H-.004,a[2],a[3],H+.0008,0,1,C)
+    # tampo em molduras com cantos em meia esquadria e vertices comuns: sem fresta nem lateral de 1 mm, que virava tracejado preto
+    an=((w-.0068,d-.0068),(.83,.37),(.8265,.3665),(.815,.355))
+    for (ax,ay),(bx,by),mt in zip(an,an[1:],('nogueira','latao','courovinho')):
+        for k,f in enumerate((((-ax,-ay),(ax,-ay),(bx,-by),(-bx,-by)),((ax,-ay),(ax,ay),(bx,by),(bx,-by)),((ax,ay),(-ax,ay),(-bx,by),(bx,by)),((-ax,ay),(-ax,-ay),(-bx,-by),(-bx,by)))):
+            v=[(x,y,H) for x,y in f];P.add(v,[(0,1,2,3)],[uvcaixa(v,(0,1,2,3),mt,(k*.31,k*.37))],mt,C)
+    x_,y_=an[-1];v=[(-x_,-y_,H),(x_,-y_,H),(x_,y_,H),(-x_,y_,H)];P.add(v,[(0,1,2,3)],[uvcaixa(v,(0,1,2,3),'courovinho')],'courovinho',C)
     caixa(P,'nogueira',-w+.032,-d+.032,H-.085,w-.032,d-.032,H-.050,.006,1,C)
     for s in (-1,1):
         xc=s*.68;x0,x1=xc-.30,xc+.30;y0,y1=-.44,.44;zb,zt=.135,H-.085
@@ -95,9 +96,9 @@ def mesa(P,movel,dx,dy,W=2.1,D=1.0,H=.78):
     g=Peca();frente(g,.545,.183,R('Z',180))                               # gaveta do Victor
     for a in ((-.262,-.72,-.08,-.250,-.018,.045),(.250,-.72,-.08,.262,-.018,.045),(-.25,-.72,-.08,.25,-.708,.045),(-.262,-.72,-.088,.262,-.018,-.08)): caixa(g,'nobre',*a,.002)
     movel('gaveta',(dx-.68,dy+.436,.6195-.0),g);return .6195
-def cadeira(P,M=None,Hs=.50,giro=0):
+def cadeira(P,M=None,Hs=.50,giro=0,couro='couroverde'):
     """cadeira de braco do Victor. Senta virada para -y; centro do assento em (0,0)"""
-    M=M or T(0,0,0);N='nogueira';C_='couroverde';wf,wt=.285,.245   # meia largura na frente e atras
+    M=M or T(0,0,0);N='nogueira';C_=couro;wf,wt=.285,.245   # meia largura na frente e atras
     for s in (-1,1):
         # perna da frente torneada, com joelho, e ponteira
         haste(P,N,[(s*.292,-.262,.030),(s*.286,-.258,.10),(s*.283,-.250,.24),(s*.283,-.246,.36),(s*.283,-.243,.405),(s*.283,-.243,.455)],[(.0135,.0135),(.0155,.0155),(.020,.020),(.026,.026),(.0275,.0275),(.0275,.0275)],16,26,M,(0,1,0),.62)

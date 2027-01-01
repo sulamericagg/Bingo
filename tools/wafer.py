@@ -18,11 +18,26 @@ def caixote(P,x,y,z,w,d,h,rz,rg,frente=True,so=None):
 def pilha(P,x,y,n,rz,rg,z=0):
     """pilha torta de caixas, igual a que o bicho imita"""
     for k in range(n): h=.44;caixote(P,x+rg.uniform(-.05,.05),y+rg.uniform(-.05,.05),z+k*h,.86-rg.random()*.1,.66-rg.random()*.08,h-.006,math.degrees(rz)+rg.uniform(-7,7),rg,k%2==0)
+def relevow(P,l,z,M,cima=True,pa=.0625,fundo=.011):
+    """face de wafer com relevo de verdade: nervura alta, parede inclinada e fundo do quadradinho, no mesmo passo da textura"""
+    n=max(2,round(l/pa));p=l/n;s=1 if cima else -1;q=.13*p;w=.24*p;v=[];f=[];u=[]
+    for i in range(n):
+        for j in range(n):
+            x0,y0=-l/2+i*p,-l/2+j*p;b=len(v)
+            for d,h in ((0,0),(q,0),(w,-fundo)):
+                for c,e in ((d,d),(p-d,d),(p-d,p-d),(d,p-d)): v.append((x0+c,y0+e,z+s*h))
+            g=lambda a_:((v[a_][0]+l/2)/p*.125,(v[a_][1]+l/2)/p*.125)
+            for o in (0,4):
+                for e in range(4): r=(b+o+e,b+o+(e+1)%4,b+o+4+(e+1)%4,b+o+4+e);r=r if cima else r[::-1];f.append(r);u.append([g(a_) for a_ in r])
+            r=(b+8,b+9,b+10,b+11);r=r if cima else r[::-1];f.append(r);u.append([g(a_) for a_ in r])
+    P.add(v,f,u,'wafer',M)
 def placaw(P,x,y,z,l,rz,rg,cam=2,rx=0):
-    """placa de wafer: camadas com creme"""
-    M=T(x,y,z)@R('Z',rz)@R('X',rx);e=.022
-    for k in range(cam): caixa(P,'wafer',-l/2,-l/2,k*e*1.7,l/2,l/2,k*e*1.7+e,.004,1,M)
-    caixa(P,'camadas',-l/2+.012,-l/2+.012,.004,l/2-.012,l/2-.012,(cam-1)*e*1.7+e-.004,0,1,M)
+    """placa de wafer: camadas com creme, quadradinhos fundos em cima e borda em degrau (folha, creme, folha)"""
+    M=T(x,y,z)@R('Z',rz)@R('X',rx);e=.022;h=(cam-1)*e*1.7+e
+    for k in range(cam):
+        z0=k*e*1.7;u=k==cam-1;caixa(P,'wafer',-l/2,-l/2,z0,l/2,l/2,z0+e,0,1,M,sem=('z+',) if u else ())
+    relevow(P,l,h,M)
+    caixa(P,'camadas',-l/2+.012,-l/2+.012,.004,l/2-.012,l/2-.012,h-.016,0,1,M)
 def farelo(P,x,y,r,z,seed):
     rg=random.Random(seed);monte(P,'wafer',x,y,r,.022,seed,26,5,z)
     for k in range(int(26*r)):
@@ -33,9 +48,45 @@ def mesa(P,x,y,w,d,h,z=0):
         for sy in (-1,1): caixa(P,'madeira',x+sx*(w/2-.07)-.035,y+sy*(d/2-.07)-.035,z,x+sx*(w/2-.07)+.035,y+sy*(d/2-.07)+.035,z+h-.05,.006)
     caixa(P,'madeira',x-w/2+.06,y-d/2+.06,z+.22,x+w/2-.06,y+d/2-.06,z+.25,.004)
 def engrenagem(r,n,esp=.12):
-    Q=Peca();M=R('X',90);torno(Q,'ferro',[(r*.78,-esp/2),(r,-esp/2),(r,esp/2),(r*.78,esp/2),(r*.78,-esp/2)],36,M);cil(Q,'latao',r*.2,-esp*.8,esp*.8,16,M,b=.01)
-    for k in range(n): caixa(Q,'ferro',r*.97,-r*.06,-esp/2,r*1.1,r*.06,esp/2,.006,1,M@R('Z',k*360/n))
-    for k in range(5): caixa(Q,'ferro',r*.15,-r*.055,-esp*.3,r*.82,r*.055,esp*.3,.008,1,M@R('Z',k*72))
+    """roda dentada fundida: dente em trapezio com chanfro, aro alto, alma rebaixada com cinco janelas, cubo com chaveta e parafusos. Passa em Y"""
+    Q=Peca();M=R('X',90);e=esp/2;ps=[]
+    pf=((-.50,.90),(-.27,.90),(-.13,1.095),(.13,1.095),(.27,.90))           # um dente: (fracao do passo, raio)
+    for k in range(n):
+        for a,q in pf[:-1]+((.27,.90),): ps.append((2*math.pi*(k+a)/n,q*r))
+    N=len(ps);V=[];F=[];pa=lambda a,q,z:(q*math.cos(a),q*math.sin(a),z)
+    def casca(L,mat='ferro',inv=False):                                     # L: [(funcao raio(i), z)] aneis ligados, de baixo para cima por fora
+        v=[pa(ps[i%N][0],f(i%N),z) for f,z in L for i in range(N)];fs=[];us=[]
+        for l in range(len(L)-1):
+            for i in range(N):
+                j=(i+1)%N;f=(l*N+i,l*N+j,(l+1)*N+j,(l+1)*N+i);f=f[::-1] if inv else f;fs.append(f);us.append([((v[c][0]+v[c][2]*.7)/.5,(v[c][1]+v[c][2]*.7)/.5) for c in f])
+        Q.add(v,fs,us,mat,M)
+    de=lambda s:(lambda i:ps[i][1]*s);ci=lambda q:(lambda i:q*r);c=.008
+    casca([(ci(.80),-e*.45),(ci(.82),-e+c),(ci(.845),-e),(lambda i:ps[i][1]-c,-e),(lambda i:ps[i][1],-e+c),(lambda i:ps[i][1],e-c),(lambda i:ps[i][1]-c,e),(ci(.845),e),(ci(.82),e-c),(ci(.80),e*.45)])
+    nj,a0,a1,q0,q1=5,15,57,.40,.72;K=60;qs=[.24,.32,q0,.56,q1,.80]          # alma com janelas
+    den=lambda k:a0<=((k+.5)*360/K)%(360/nj)<a1
+    for s in (-1,1):
+        v=[];fs=[];us=[];z=s*e*.45
+        for l in range(len(qs)):
+            for k in range(K): v.append(pa(2*math.pi*k/K,qs[l]*r,z))
+        for l in range(len(qs)-1):
+            for k in range(K):
+                if l in (2,3) and den(k): continue
+                h=(k+1)%K;f=(l*K+k,(l+1)*K+k,(l+1)*K+h,l*K+h);f=f if s>0 else f[::-1];fs.append(f);us.append([(v[c_][0]/.5,v[c_][1]/.5) for c_ in f])
+        Q.add(v,fs,us,'ferro',M)
+    def mur(P0,P1,dentro):                                                  # parede da janela entre as duas almas
+        v=[(*P0,-e*.45),(*P1,-e*.45),(*P1,e*.45),(*P0,e*.45)];n_=(Vector(v[1])-Vector(v[0])).cross(Vector(v[3])-Vector(v[0]));f=(0,1,2,3) if n_.dot(Vector((*dentro,0))-Vector(v[0]))>0 else (3,2,1,0);Q.add(v,[f],[[(.1*(x in(1,2)),.1*(x>1)) for x in f]],'ferro',M)
+    for k in range(K):
+        if not den(k): continue
+        A,B=2*math.pi*k/K,2*math.pi*(k+1)/K;mid=pa((A+B)/2,.56*r,0)[:2];pt=lambda a,q:pa(a,q*r,0)[:2]
+        mur(pt(A,q0),pt(B,q0),mid);mur(pt(A,q1),pt(B,q1),mid)
+        if not den(k-1): mur(pt(A,q0),pt(A,q1),mid)
+        if not den(k+1): mur(pt(B,q0),pt(B,q1),mid)
+    for s in (-1,1):                                                        # nervura no meio de cada raio, cubo, parafusos e graxeira
+        H=M if s>0 else M@R('X',180)
+        for k in range(nj): caixa(Q,'ferro',.30*r,-.018*r,e*.40,.81*r,.018*r,e*.72,.004,1,H@R('Z',k*72))
+        torno(Q,'ferro',[(.33*r,e*.44),(.31*r,e*.7),(.27*r,e*1.15),(.26*r,e*1.25),(.20*r,e*1.25)],28,H);torno(Q,'latao',[(.205*r,e*1.2),(.20*r,e*1.42),(.13*r,e*1.45),(.13*r,e*1.3),(0,e*1.3)],24,H)
+        for k in range(6): cil(Q,'aco',.022*r+.004,e*1.24,e*1.36,6,H@T(.232*r*math.cos(k*math.pi/3),.232*r*math.sin(k*math.pi/3),0),b=.0015)
+        caixa(Q,'aco',-.022*r,.10*r,e*1.3,.022*r,.16*r,e*1.47,.002,1,H)
     return Q
 def door(l,mat='petroleo',n=10,M=None,leq=True):
     Q=Peca()
