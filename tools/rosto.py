@@ -42,6 +42,15 @@ def puxa0(V,q):
         return np.concatenate(r)
     z0=np.zeros((len(an),1));d=ev(rbf(P2,np.r_[D[:,:2],np.zeros((len(an),2))]),P2);Xz=np.r_[P[Zi],an];dz=ev(rbf(Xz,np.r_[D[Zi][:,2:],z0]),Xz)
     return out+np.c_[d,dz]*m
+def careta(V,q,D):
+    """exagera a expressao a partir do rosto pronto: D = quanto cada ponto anda (cm); o resto do rosto fica preso"""
+    I=json.load(open(ARQ));P=[];Y=[]
+    for k,i in I.items():
+        if k[0]=='_': continue
+        b=k[:-2] if k[-2:] in('_e','_d') else k;s=-1 if k.endswith('_d') else 1;d=D.get(b,(0,0,0));P.append(V[i]);Y.append([d[0]*s/100,d[1]/100,d[2]/100])
+    P,Y=np.array(P),np.array(Y);K=np.linalg.norm(P[:,None]-P[None],axis=2);w=np.linalg.solve(K+1e-4*np.eye(len(P)),Y);y=V[I['queixo']][1];out=V.copy();ix=np.where(V[:,1]>y-.10)[0];m=np.clip((V[ix,1]-(y-.10))/.08,0,1)[:,None]
+    for a in range(0,len(ix),3000): j=ix[a:a+3000];out[j]+=(np.linalg.norm(V[j][:,None]-P[None],axis=2)@w)*m[a:a+3000]
+    return out
 def limpa(q,nome):
     """so pele: fundo, cabelo, roupa e globo do olho sao preenchidos com a pele vizinha"""
     i=cv2.imread(f'{TR}v/r_{q}_{nome}.png');h=cv2.cvtColor(i,cv2.COLOR_BGR2HSV).astype(int);b,g,r=[i[...,k].astype(int) for k in range(3)]
@@ -60,6 +69,7 @@ def limpa(q,nome):
         a=cv2.GaussianBlur(ac,(0,0),s);c=cv2.GaussianBlur(w,(0,0),s);k=(ww<.5)&(c>.02);o[k]=a[k]/c[k][:,None];ww[k]=1
     o[ww<.5]=f[m>0].mean(0);s=cv2.GaussianBlur(o,(0,0),2.5);a=cv2.GaussianBlur(w,(0,0),2)[...,None];o=o*a+s*(1-a);cv2.imwrite(f'{TR}v/p_{q}_{nome}.png',o);return o,f[m>0].mean(0)
 def textura(V,q,BF,BT,pele,T=2048,velho=None):
+    global NOME_PELE
     V=V-[0,0,HZ[0]];fr,med=limpa(q,'frente');la,_=limpa(q,'perfil');top,cx,dz=FOLHA[q];S=cv2.resize(cv2.imread(pele)[...,:3],(T,T),interpolation=cv2.INTER_AREA).astype('f');bl=cv2.GaussianBlur(S,(0,0),T/90);det=np.clip(S/np.maximum(bl,8),.55,1.5)
     N=np.zeros_like(V);tr=[]
     for n,f,t in BF:
@@ -114,16 +124,16 @@ def cabelo(G,V,q,r):
         o[ww<.5]=ac[k>0].mean(0);return o
     CF,CS=enche(Fi,Fm),enche(Si,Sm);med=CF[Fm].mean(0)
     def cor(p,n,fz=1.):
-        a,b_,w=amostra(p,n,CF,CS);c=a*w+b_*(1-w);l=c.mean(1,keepdims=True)/med.mean();c=c*np.clip(l,.2,3)**-.15*fz;c=np.clip(c[:,::-1]/255,0,1);c=np.where(c<.04045,c/12.92,((c+.055)/1.055)**2.4);k=r.get('gris',0);return c*(1-k)+k*(c.mean(1,keepdims=True)*4.2+.02)*np.array([1,.98,.94])
+        a,b_,w=amostra(p,n,CF,CS);c=a*w+b_*(1-w);l=c.mean(1,keepdims=True)/med.mean();c=c*np.clip(l,.2,3)**-.15*fz;esc_=r.get('escuro',1);c=np.clip(c[:,::-1]/255,0,1);c=np.where(c<.04045,c/12.92,((c+.055)/1.055)**2.4);k=r.get('gris',0);return (c*(1-k)+k*(c.mean(1,keepdims=True)*4.2+.02)*np.array([1,.98,.94]))*esc_*(1 if esc_==1 else np.array([.92,1.,1.08]))
     # casca
-    k=[f for f in pf if bd(vv[f].mean(0))>.0015]
+    k=[f for f in pf if bd(vv[f].mean(0))>(.0075 if q=='victor' else .0015)]
     def leva(X):
         if V is G.REST[0]: return X+[0,0,hz]
-        B0=G.REST[0];i=np.where((B0[:13380,1]>y0-.12)&(abs(B0[:13380,0])<.06))[0];M0,M1=B0[i],V[i];ma,mb=M0.mean(0),M1.mean(0);U,_,Wt=np.linalg.svd((M0-ma).T@(M1-mb));M=U@np.diag([1,1,np.sign(np.linalg.det(U@Wt))])@Wt;return (X+[0,0,hz]-ma)@M+mb
+        B0=G.REST[0];i=np.where((B0[:13380,1]>y0-.12)&(abs(B0[:13380,0])<.06))[0];M0,M1=B0[i],V[i];ma,mb=M0.mean(0),M1.mean(0);U,_,Wt=np.linalg.svd((M0-ma).T@(M1-mb));M=U@np.diag([1,1,np.sign(np.linalg.det(U@Wt))])@Wt*np.sqrt(((M1-mb)**2).sum()/((M0-ma)**2).sum());return (X+[0,0,hz]-ma)@M+mb
     def faz(nome,X,f,C,rug,esp):
         m=bpy.data.materials.new(nome);m.use_nodes=True;N,L,bb=G.no(m);a=N('ShaderNodeAttribute');a.attribute_name='cor';L(a.outputs[0],bb.inputs['Base Color']);bb.inputs['Roughness'].default_value=rug;bb.inputs['Specular IOR Level'].default_value=esp;me=bpy.data.meshes.new(nome);me.from_pydata([tuple(x) for x in G.P3(leva(X))],[],f);o=bpy.data.objects.new(nome,me);bpy.context.scene.collection.objects.link(o);me.materials.append(m);x=me.attributes.new('cor','FLOAT_COLOR','POINT');x.data.foreach_set('color',np.c_[C,np.ones(len(C))].astype('f').ravel());me.polygons.foreach_set('use_smooth',[True]*len(f));return o
     ob=[faz('casca_cab',P,k,cor(P,nn,.95),.62,.15)]
-    T=BVHTree.FromPolygons([tuple(x) for x in P],pf);area=np.array([np.linalg.norm(np.cross(P[f[2]]-P[f[0]],P[f[3]]-P[f[1]]))/2 if bd(vv[f].mean(0))>.0015 else 0 for f in pf]);borda_=[i for i,f in enumerate(pf) if -.0015<bd(vv[f].mean(0))<.005];pente=np.array([0,A['tras'][1]+.02,-.13])
+    T=BVHTree.FromPolygons([tuple(x) for x in P],pf);area=np.array([np.linalg.norm(np.cross(P[f[2]]-P[f[0]],P[f[3]]-P[f[1]]))/2 if bd(vv[f].mean(0))>.0015 else 0 for f in pf]);borda_=[i for i,f in enumerate(pf) if (-.0035 if q=='victor' else -.0015)<bd(vv[f].mean(0))<(.013 if q=='victor' else .005)];pente=np.array([0,A['tras'][1]+.02,-.13])
     def guia(p,n): # sentido geral; a foto corrige o angulo
         a=math.atan2(p[0],p[2]-.01);s=1 if p[0]>0 else -1;aa=abs(a);h_=(p[1]-(y0-.07))/.07
         if q=='victor': return np.array([s*.12*max(0,1-aa),.3*max(0,1-aa*1.6)-.25*max(0,aa-1.)-.3*max(0,aa-2.2),-1.])
@@ -140,14 +150,14 @@ def cabelo(G,V,q,r):
         e=im[y,x];d=np.array([e[0],e[1],-(e[0]*n[0]+e[1]*n[1])/n[2]]) if fr else np.array([-(e[0]*n[2]+e[1]*n[1])/n[0],e[1],e[0]]);d/=np.linalg.norm(d)+1e-9;k_=d.dot(g);d=d*(1 if k_>0 else -1);return g*(1-c*abs(k_)**.5)+d*c*abs(k_)**.5
     nm,nf,seg=(1500,13,9);Lg={'victor':.060,'eleanor':.060,'oliver':.042}[q];sol={'victor':.0010,'eleanor':.0014,'oliver':.0035}[q];X=[];fs=[];Ns=[];tz=[]
     idx=np.array([[2*i,2*i+1,2*i+3,2*i+2] for i in range(seg)])
-    for ic,c0 in enumerate(rg.choices(range(len(pf)),area,k=nm)+rg.choices(borda_,k=650)):
+    for ic,c0 in enumerate(rg.choices(range(len(pf)),area,k=nm)+rg.choices(borda_,k=1700 if q=='victor' else 650)):
         nasce=ic>=nm
         p=P[pf[c0]].mean(0);lin=[];Ln=Lg*rg.uniform(.6,1.25)*(.45 if nasce else 1);d0=None
         for s in range(seg+1):
             h=T.find_nearest(Vector(p));p,n=np.array(h[0]),np.array(h[1]);n=n*(1 if n.dot(p-[0,y0-.08,0])>0 else -1);lin.append((p,n));d=dire(p,n)
             if d0 is not None: d=d*.55+d0*.6*(1 if d.dot(d0)>0 else -1) if d.dot(d0)<0 else d*.55+d0*.45
             d-=n*d.dot(n);d/=np.linalg.norm(d)+1e-9;d0=d;p2=p+d*Ln/seg
-            if bd(p2)<(.001 if q!='oliver' else -.012): p2=p+(p-lin[max(0,s-1)][0])*.05
+            if bd(p2)<(.001 if q=='eleanor' else -.004 if q=='victor' else -.012): p2=p+(p-lin[max(0,s-1)][0])*.05
             p=p2
         Q0=np.array([x[0] for x in lin]);N0=np.array([x[1] for x in lin]);D=np.gradient(Q0,axis=0);D/=np.linalg.norm(D,axis=1,keepdims=True)+1e-9;W0=np.cross(N0,D);t=np.linspace(0,1,seg+1);e=np.random.RandomState(c0).uniform(-1,1,nf);lar=rg.uniform(.0025,.0055)*(1.5 if nasce else 1);alt=rg.uniform(0,sol);to=rg.uniform(.75,1.2)
         bdl=np.clip(bd(Q0)/.012,0,1)*(.3 if nasce else 1);nj=7 if nasce else nf

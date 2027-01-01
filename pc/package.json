@@ -1,0 +1,43 @@
+{
+  "name": "choccofun",
+  "productName": "ChoccoFun",
+  "version": "0.12.0",
+  "description": "ChoccoFun, jogo de terror em primeira pessoa",
+  "author": "Team Ross",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "app/principal.cjs",
+  "scripts": {
+    "abrir": "electron .",
+    "copia": "node ferramentas/copia.cjs",
+    "windows": "npm run copia && electron-builder --win dir --x64 --publish never && node ferramentas/instalador.cjs",
+    "linux": "npm run copia && electron-builder --linux dir --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.teamross.choccofun",
+    "productName": "ChoccoFun",
+    "executableName": "ChoccoFun",
+    "copyright": "Team Ross. Todos os direitos reservados.",
+    "directories": { "output": "saida", "buildResources": "instalador" },
+    "files": ["app/**/*", "jogo/**/*", "package.json", "!**/*.local.*", "!**/*.map", "!**/.*"],
+    "asar": true,
+    "compression": "store",
+    "npmRebuild": false,
+    "electronLanguages": ["pt-BR", "en-US"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": { "icon": "app/icone.ico", "target": "dir", "requestedExecutionLevel": "asInvoker", "legalTrademarks": "" },
+    "linux": { "icon": "app/icone.png", "target": "dir", "category": "Game" }
+  }
+}

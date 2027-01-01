@@ -1,0 +1,4 @@
+// Os aplicativos de conversa so mostram a imagem do link se o endereco estiver completo.
+// Depois de escolher o dominio, rode uma vez: node ferramentas/endereco.cjs https://seu-endereco/
+const fs=require('fs'),p=require('path').join(__dirname,'..','index.html'),u=process.argv[2]; if(!/^https:\/\/[^\s"<>]+\/$/.test(u||'')){ console.error('Use um endereco completo, com https:// no comeco e / no fim.'); process.exit(1); }
+let h=fs.readFileSync(p,'utf8').replace(/\n<link rel="canonical"[^>]*><meta property="og:url"[^>]*>/,''); h=h.replace(/((?:og|twitter):image" content=")[^"]*?img\/compartilhar\.jpg/g,`$1${u}img/compartilhar.jpg`).replace('\n<link rel="icon" href="favicon.ico"',`\n<link rel="canonical" href="${u}"><meta property="og:url" content="${u}">\n<link rel="icon" href="favicon.ico"`); fs.writeFileSync(p,h); console.log('pronto:',u);

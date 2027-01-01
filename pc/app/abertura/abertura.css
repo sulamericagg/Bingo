@@ -1,0 +1,8 @@
+@font-face{font-family:Lime;src:url(../assets/fontes/limelight.woff2)}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;user-select:none}
+body{display:grid;place-items:center}
+#l{display:grid;justify-items:center;gap:3vh;opacity:0;transform:scale(.985);transition:opacity .8s ease,transform 3s cubic-bezier(.2,.6,.2,1)}
+#l.on{opacity:1;transform:none}#l.off{opacity:0;transition:opacity .45s ease}
+img{width:min(46vw,84vh);height:auto;display:block}
+p{font:400 max(14px,1.9vh)/1 Lime,serif;letter-spacing:.16em;color:#c6924e;margin:0}
+@media(prefers-reduced-motion:reduce){#l{transform:none}}

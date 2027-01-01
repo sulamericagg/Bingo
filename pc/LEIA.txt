@@ -1,0 +1,20 @@
+CHOCCOFUN PARA COMPUTADOR
+
+Precisa de Node 22 ou mais novo. Dentro da pasta pc:
+
+  npm ci              baixa as ferramentas
+  npm run abrir       abre o jogo direto da pasta jogo/, para testar
+  npm run windows     cria o instalador em pc/saida (funciona no Linux e no Windows)
+  npm run linux       cria a versao de teste para Linux, sem instalador
+
+A versao fica em package.json, no campo "version". Instalar uma versao nova por cima
+mantem o jogo salvo, que fica em %APPDATA%\ChoccoFun.
+
+O que o jogo pode chamar (so existe no computador):
+  window.pc.sair()               fecha o jogo
+  window.pc.telaCheia(true)      liga; false desliga; vazio troca
+  window.pc.estaTelaCheia()      promessa com true ou false
+  window.pc.aoMudarTela(f)       avisa quando muda, inclusive por F11
+
+Assinatura: sem certificado, o Windows mostra um aviso ao abrir o instalador.
+Com um certificado, assine ChoccoFun.exe antes de compactar, o desinstalador e o instalador.

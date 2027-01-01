@@ -1,0 +1,7 @@
+node_modules/
+jogo/
+saida/
+gerado/
+*.exe
+*.AppImage
+*.log
