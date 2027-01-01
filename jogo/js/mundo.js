@@ -1,6 +1,6 @@
 // Colisao e alturas. Coordenadas da planta: x leste, y norte, z altura. No three: (x, z, -y).
 export const P3=(x,y,z=0)=>[x,z,-y];
-const SET={1:{B:[],C:[]},2:{B:[],C:[]}}; let B=SET[1].B,C=SET[1].C; export let caixas=B; export function usa(n){ B=caixas=SET[n].B; C=SET[n].C; } export const cx=(x0,y0,x1,y1,z0=0,z1=9,o={})=>{const b={x0,y0,x1,y1,z0,z1,on:true,...o};B.push(b);return b;};export const ci=(x,y,r,z0=0,z1=9)=>C.push({x,y,r,z0,z1});
+const SET={1:{B:[],C:[]},2:{B:[],C:[]},3:{B:[],C:[]}}; let B=SET[1].B,C=SET[1].C; export let caixas=B; export function usa(n){ B=caixas=SET[n].B; C=SET[n].C; nset=n; } let nset=1; export const altura={}; export const cx=(x0,y0,x1,y1,z0=0,z1=9,o={})=>{const b={x0,y0,x1,y1,z0,z1,on:true,...o};B.push(b);return b;};export const ci=(x,y,r,z0=0,z1=9)=>C.push({x,y,r,z0,z1});
 // recepcao: paredes em arco, palco de meia-lua (1,2 m) com escadaria em leque, balcao abaulado
 export const PALCO={x:8.3,y:1,r:5.6,h:1.2,a0:55,a1:125,fim:7.85};
 const arcoC=(x,y,r,g0,g1,rc,z0,z1,p=.3)=>{const n=Math.ceil(Math.abs(g1-g0)*Math.PI/180*r/p);for(let i=0;i<=n;i++){const t=(g0+(g1-g0)*i/n)*Math.PI/180;ci(x+r*Math.cos(t),y+r*Math.sin(t),rc,z0,z1);}};
@@ -28,12 +28,15 @@ cx(46.6,.35,49.9,1.78,0,1.0,{escada:1});
 cx(49.83,2.05,49.95,16,2.9,4.2);cx(52.05,0,52.17,16,2.9,4.2);
 cx(51.04,.3,51.66,15.7,2.9,4.6);ci(32,15.5,.34);cx(32.9,15.8,33.4,16);ci(51.3,15.55,.2);
 for(const [x,y] of [[28.6,13.7],[53.9,14.3],[45.6,14.2],[29.2,2.2]]) cx(x-1.02,y-.84,x+1.02,y+.84,0,2.2);
-for(const [x,y,h] of [[30.6,14.9,4],[36,11.9,5],[35.6,3.4,5],[46.6,11.2,5],[47.2,3.6,5],[33,1,3],[37.6,.9,4],[54.6,1.2,4],[38.2,15.1,3],[44,15.2,3]]) cx(x-.8,y-.72,x+.8,y+.72,0,.14+h*.23,{saco:1});
-for(const [x,y] of [[31.45,14.4],[36.9,12.5],[47.4,10.5]]) ci(x,y,.3,0,.8);
+for(const [x,y,h] of [[30.6,14.9,.72],[36,11.9,.76],[47.2,3.6,.76],[33,1,.72],[37.6,.9,.72],[54.6,1.2,.76],[38.2,15.1,.72],[44,15.2,.72]]) cx(x-.74,y-.6,x+.74,y+.6,0,h,{saco:1});
+for(const [x,y] of [[35.6,3.4],[46.6,11.2]]) cx(x-.8,y-.72,x+.8,y+.72,0,1.24,{saco:1});   // engradados: escondem o jogador
+for(const [x,y] of [[31.55,14.25],[36.95,12.75],[47.75,10.35]]) ci(x,y,.24,0,.6);
+for(const b of [[34.9,15.5,35.9,16,1.8],[35.95,15.5,37.3,16,2],[40.5,15.25,42.3,16,.9],[34.55,.15,36.35,.85,.9],[39.3,.25,40.5,1,1],[42.1,.3,42.9,1,.8],[26,10.25,26.8,11.45,.6],[47.3,14.65,47.9,15.15,.4]]) cx(b[0],b[1],b[2],b[3],0,b[4]);
+for(const [x,y,r,h] of [[42.55,15.05,.2,.6],[47.25,15.5,.33,.9],[47.95,15.58,.33,.9],[41,.42,.27,.7],[27.1,12.3,.26,.9],[26.95,15.1,.6,.4],[26.7,1,.45,.4],[51,1.05,.38,.4]]) ci(x,y,r,0,h);
 for(const [x,y] of [[27,5.4],[27,4.6],[48.9,14.9],[55.2,4.5],[55.3,5.4],[43.6,.8]]) ci(x,y,.33,0,.95);
 cx(53.5,2,55.1,3.8);cx(55.84,4.9,56,6);
-export function chao(x,y,z){ let h=0; if(x>18.45&&x<25.6&&y>9.9&&y<15.9) return y<11.5?0:y<12.55?-.75*Math.min(1,(y-11.5)/1.02):-.75; if(x<15){ const p=PALCO,d=y<p.y?Math.abs(x-p.x):Math.hypot(x-p.x,y-p.y),g=Math.atan2(y-p.y,x-p.x)*180/Math.PI; if(d<p.r) return p.h; if(d<p.fim&&g>p.a0-2&&g<p.a1+2) return Math.min(p.h,Math.max(0,1.05-.5*(d-5.75))); return 0; } if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return x>56.2?0:h; }
-export const metal=(x,y,z)=>x>26&&z>.15;
+export function chao(x,y,z){ if(nset===3) return altura[3](x,y,z); let h=0; if(x>18.45&&x<25.6&&y>9.9&&y<15.9) return y<11.5?0:y<12.55?-.75*Math.min(1,(y-11.5)/1.02):-.75; if(x<15){ const p=PALCO,d=y<p.y?Math.abs(x-p.x):Math.hypot(x-p.x,y-p.y),g=Math.atan2(y-p.y,x-p.x)*180/Math.PI; if(d<p.r) return p.h; if(d<p.fim&&g>p.a0-2&&g<p.a1+2) return Math.min(p.h,Math.max(0,1.05-.5*(d-5.75))); return 0; } if(x>44.9&&x<49.95&&y>.3&&y<1.8){ const s=3*(x-44.9)/5; if(s<z+.6) h=Math.max(h,s);} if(x>49.85&&x<52.15&&y>0&&y<16&&z>2.3) h=Math.max(h,3); return x>56.2?0:h; }
+export const metal=(x,y,z)=>nset===3?z>.1:x>26&&z>.15;
 export function move(p,dx,dy,r=.3,alt=1.7){ const PZ=p.zs??p.z; const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.1)); for(let i=0;i<n;i++){ p.x+=dx/n;p.y+=dy/n; for(let k=0;k<3;k++){ let mexeu=false; for(const b of B){ if(!b.on||b.z1<PZ+.3||b.z0>PZ+alt) continue; if(b.escada&&p.y>.3&&p.y<1.8&&(PZ>.5||p.x<46.9)) continue; const qx=Math.min(Math.max(p.x,b.x0),b.x1),qy=Math.min(Math.max(p.y,b.y0),b.y1); let ex=p.x-qx,ey=p.y-qy,d=Math.hypot(ex,ey); if(d<r){ if(d<1e-5){ const a=[p.x-b.x0,b.x1-p.x,p.y-b.y0,b.y1-p.y],j=a.indexOf(Math.min(...a)); if(j===0)p.x=b.x0-r; else if(j===1)p.x=b.x1+r; else if(j===2)p.y=b.y0-r; else p.y=b.y1+r; } else { p.x=qx+ex/d*r;p.y=qy+ey/d*r; } mexeu=true; } }
   for(const c of C){ if(c.z1<PZ+.3||c.z0>PZ+alt) continue; const ex=p.x-c.x,ey=p.y-c.y,d=Math.hypot(ex,ey)||1e-4; if(d<r+c.r){ p.x=c.x+ex/d*(r+c.r);p.y=c.y+ey/d*(r+c.r);mexeu=true; } } if(!mexeu) break; } } }
 export function ve(x0,y0,z0,x1,y1,z1){ const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/.2); for(let i=1;i<n;i++){ const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t,z=z0+(z1-z0)*t; for(const b of B) if(b.on&&!b.escada&&!b.vaza&&x>b.x0&&x<b.x1&&y>b.y0&&y<b.y1&&z>b.z0&&z<b.z1) return false; } return true; }

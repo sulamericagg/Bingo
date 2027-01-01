@@ -270,14 +270,37 @@ def grao(Q,seed=0):  # amendoa de cacau
 def graos(Q,x,y,r,n,seed=0,z=0,dx=0):
     g=random.Random(seed)
     for k in range(n): t,d=g.uniform(0,6.28),r*g.random()**.75;Q.une(grao(seed+k%5),T(x+dx*d+d*math.cos(t),y+d*math.sin(t),z+.007+.03*max(0,1-d/(r*.4)))@R('Z',g.uniform(0,360))@R('X',g.uniform(-25,25)))
+def _pilhaleve(Q,Z,g,nx=22,ny=14):
+    """pilha de palete: metade da malha do pano, costura inteira e pontos so nas camadas de cima"""
+    id={}
+    for s in (1,-1):
+        for i in range(nx+1):
+            for k in range(ny+1):
+                q=(i,k,0 if i in(0,nx) or k in(0,ny) else s)
+                if q not in id: id[q]=len(id)
+    us=sorted({id[q] for q in id if q[0]%2==0 and q[1]%2==0});nv={a:b for b,a in enumerate(us)};h=lambda i,k,s:nv[id[(i,k,0 if i in(0,nx) or k in(0,ny) else s)]]
+    fs=[];uv=[]
+    for s in (1,-1):
+        for i in range(0,nx,2):
+            for k in range(0,ny,2): q=[(i,k),(i+2,k),(i+2,k+2),(i,k+2)];q=q if s>0 else q[::-1];fs.append([h(*a,s) for a in q]);uv.append([(a[0]/nx*.8+(0 if s>0 else .37),a[1]/ny*.5) for a in q])
+    B=[id[(i,0,0)] for i in range(0,nx,2)]+[id[(nx,k,0)] for k in range(0,ny,2)]+[id[(i,ny,0)] for i in range(nx,0,-2)]+[id[(0,k,0)] for k in range(ny,0,-2)];V_=Z['v']
+    for w,v in enumerate(V_):
+        ou,ov=g.random(),g.random();Q.add([tuple(map(float,v[a])) for a in us],fs,[[(a*2+ou,b*2+ov) for a,b in q] for q in uv],'sacaria');L=[Vector(map(float,v[k])) for k in B];n=len(L);c=sum(L,Vector())/n
+        fora=[((p-c)*Vector((1,1,.3))).normalized()*.004 for p in L];C=[p+o for p,o in zip(L,fora)];tubo(Q,'palha',C+[C[0]],.006,3,0,1)
+        if w>=len(V_)-5:
+            for k in range(n): p=(C[k]+C[(k+1)%n])/2;d=(C[(k+1)%n]-C[k]).normalized();o=fora[k].normalized();u=o.cross(d);tubo(Q,'palha',[p-o*.024+u*.008+d*.008,p+o*.004,p-o*.024-u*.008-d*.008],.003,3,0,1)
+        for k in (0,11,18,29):
+            if g.random()<.45: continue
+            p=L[k];o=((p-c)*Vector((1,1,.2))).normalized();M=T(*(p-o*.012))@o.to_track_quat('Z','Y').to_matrix().to_4x4();torno(Q,'sacaria',[(.030,-.018),(.013,.004),(.027,.038),(.002,.022)],6,M@S(1,.6,1));torno(Q,'palha',[(.013,-.001),(.019,.005),(.013,.012)],6,M)
 @faz
 def sacos(Q,nome='cheio',seed=0,derrama=False):
     """sacos simulados (tools/sacos.py): costura com pontos em volta e pontas amarradas"""
     Z=_sacos(nome);g=random.Random(seed);F=Z['f'];B=Z['b']
+    if nome in ('pilha4','pilha5'): return _pilhaleve(Q,Z,g)
     for i,v in enumerate(Z['v']):
         ou,ov=g.random(),g.random();Q.add([tuple(map(float,p)) for p in v],[tuple(map(int,q)) for q in F],[[(float(a)*2+ou,float(b)*2+ov) for a,b in q] for q in Z['uv']],'sacaria')
         L=[Vector(map(float,v[k])) for k in B];n=len(L);c=sum(L,Vector())/n;fora=[((p-c)*Vector((1,1,.3))).normalized()*.004 for p in L];C=[p+o for p,o in zip(L,fora)];tubo(Q,'palha',C+[C[0]],.0055,5,0,1)
-        for k in range(0,n,2):   # ponto da costura: laco curto atravessado
+        for k in range(0,n,2 if len(Z['v'])<8 else 5):   # ponto da costura: laco curto atravessado
             p=C[k];d=(C[(k+1)%n]-C[k-1]).normalized();o=fora[k].normalized();u=o.cross(d);a=[p-o*.026+u*.006+d*.008,p+u*.010,p+o*.007,p-u*.010,p-o*.026-u*.006-d*.008];tubo(Q,'palha',a,.0026,4,0,1)
         for k in (0,22,36,58):   # quatro cantos: orelha franzida com no
             if g.random()<.25: continue

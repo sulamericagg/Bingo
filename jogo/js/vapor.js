@@ -25,10 +25,7 @@ export async function cria(c){ const {j,ef,lig,it,dep,espera,fala,obje,salva,obj
  const jt=X.jato({p:[20,6.74,2.60],n:110}),pt=X.jato({p:[TB[0]+.05,TB[1]-.72,1.28],n:60,po:1}),pd=X.jato({p:[25.93,8,2.32],n:130,po:1,larg:1.45}); G.add(jt,pt,pd);
  const jc=M.cx(19.25,6.5,20.75,7.35);
  // ---------- cinema: a camera sai da cabeca dele, com cortes, e volta
- function filme(pl){ const q=c.seq(); return new Promise(r=>{ const d=pl.reduce((a,p)=>a+p.d,0); g().filme={pl,t:T,i:-1,d,r}; c.larga(); H.J.classList.add('cine','filme'); const b=document.getElementById('ci_pula'); b.hidden=false; b.onclick=()=>{ const f=g().filme; if(f&&q===c.seq()) f.pula=1; }; }); }
- function corta(){ const f=g().filme; if(!f) return; g().filme=null; c.solta(); f.r(); }
- const P=(p,k)=>typeof p==='function'?p(k):p,mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
- function camera(cam){ const f=g().filme; if(!f) return false; let t=T-f.t; if(f.pula||t>=f.d){ for(const p of f.pl) if(!p.foi){ p.foi=1; p.ini?.(); } corta(); return false; } let i=0; while(t>=f.pl[i].d) t-=f.pl[i++].d; for(let n=0;n<=i;n++) if(!f.pl[n].foi){ f.pl[n].foi=1; f.pl[n].ini?.(); } const p=f.pl[i],k=sm(t/p.d)*.5+t/p.d*.5,a=p.a2?mix(P(p.a,k),P(p.a2,k),k):P(p.a,k),b=p.b2?mix(P(p.b,k),P(p.b2,k),k):P(p.b,k); const w=.004; f.rente=p.rente; cam.position.set(...P3(a[0]+Math.sin(T*1.1)*w,a[1]+Math.sin(T*1.4)*w,a[2]+Math.sin(T*1.7)*w)); cam.up.set(0,1,0); cam.lookAt(...P3(...b)); const tr=c.tremor()**2*op.tremor/100; cam.rotateX(Math.sin(T*47)*.03*tr); cam.rotateZ(Math.sin(T*53)*.02*tr); if(cam.fov!==(p.fov||48)){ cam.fov=p.fov||48; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); f.luz=p.luz||0; return true; }
+ const {filme,corta,camera}=c.cine;
  const vivo=q=>q===c.seq(),bate=(p,v=.9,r=.7)=>{ S.toca('pancada',{v,r,p,alc:7}); treme(.34); if(op.vibrar) navigator.vibrate?.(45); };
  // ---------- cenas
  async function estoura(){ const q=c.seq(),G_=g(); G_.vz=1; await filme([

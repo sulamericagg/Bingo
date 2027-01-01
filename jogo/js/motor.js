@@ -1,6 +1,8 @@
 // Motor grafico: materiais com luz pre-calculada (path tracing), lanterna com sombra, reflexo no piso e pos-processamento.
 import * as THREE from 'three';
 const V2=THREE.Vector2,V3=THREE.Vector3,V4=THREE.Vector4;
+// o three so esconde com 'false'; 0 e undefined continuavam desenhando
+for(const c of [THREE.Object3D,THREE.Material]) Object.defineProperty(c.prototype,'visible',{configurable:true,get(){return this._vis!==false;},set(v){this._vis=!!v;}});
 export const U={ // uniformes compartilhados por todos os materiais
   uT:{value:0},uSuj:{value:null},uLig:{value:new V4(0,0,0,0)},uCeu:{value:new V2(1,1)},uSD:{value:new V2(1,1)},uSE:{value:new V2(1,1)},
   uLp:{value:new V3},uLd:{value:new V3(0,0,-1)},uLc:{value:new THREE.Color(1,.95,.86)},uLi:{value:0},uSm:{value:null},uSmM:{value:new THREE.Matrix4},uSr:{value:1/512},
@@ -18,6 +20,12 @@ uniform sampler2D uSuj; uniform float uT;
 #include <skinning_pars_vertex>
 #ifdef MONSTRO
 uniform float uForma,uMolha,uCai;
+#ifdef GARRA
+uniform float uGr;
+#endif
+#ifdef USE_SKINNING
+uniform vec2 uBra; uniform float uAf,uMt;
+#endif
 #endif
 void main(){ vec3 transformed=position; vec3 objectNormal=normal; vU=uv; vL=uv1; vA=1.;
 #ifdef TOM
@@ -28,11 +36,21 @@ void main(){ vec3 transformed=position; vec3 objectNormal=normal; vU=uv; vL=uv1;
  #include <skinnormal_vertex>
  #include <skinning_vertex>
 #endif
-#ifdef MONSTRO
+#ifdef GARRA
+ vec4 rg=textureLod(uSuj,position.xz*5.+position.y*7.,0.); transformed+=objectNormal*(.0030+.0085*(rg.r-.42)+.0012*sin(uT*4.+rg.g*25.)); transformed*=.25+.75*uGr; transformed.y-=(1.-uGr)*.03; vA=1.-uGr;
+#elif defined(MONSTRO)
  vec4 rr=textureLod(uSuj,position.xz*.35+position.y*.21,0.);
  float h=clamp(transformed.y/2.4,0.,1.);
  float k=smoothstep(0.,1.,clamp(uForma*1.75-h*.75+(rr.r-.5)*.25,0.,1.));
+ vec3 ob=transformed;
+#ifdef USE_SKINNING
+ if(uBra.x+uBra.y>0.){ vec4 eD=step(4.5,skinIndex)*step(skinIndex,vec4(7.5)),eE=step(7.5,skinIndex)*step(skinIndex,vec4(10.5)),mD=step(5.5,skinIndex)*eD,mE=step(8.5,skinIndex)*eE; float wD=dot(mD,skinWeight),wE=dot(mE,skinWeight); k=max(k,smoothstep(.25,.95,wD)*uBra.x); k=max(k,smoothstep(.25,.95,wE)*uBra.y); }
+ ob=vec3(position.x,transformed.y,position.z*.8);
+#endif
  vec3 mt=vec3(transformed.x*1.35,.05+.34*exp(-dot(transformed.xz,transformed.xz)*.9)*(.6+.5*rr.g)*(.35+h*.4),transformed.z*1.2);
+#ifdef USE_SKINNING
+ if(uAf>0.||uBra.x>0.) mt=vec3(ob.x*1.25,uAf+.02+uMt*.62*exp(-dot(position.xz*vec2(1.,.9),position.xz*vec2(1.,.9))*1.5)*(.72+.45*rr.g)*(.35+.65*clamp(position.y/2.2,0.,1.)),ob.z*1.35);
+#endif
  transformed=mix(mt,transformed,k);
  float q=smoothstep(0.,1.,clamp(uCai*1.7-(1.-h)*.7+(rr.b-.5)*.2,0.,1.));
  transformed=mix(transformed,vec3(transformed.x*1.3,.03+.13*rr.g*h,transformed.z*1.25),q);
@@ -47,7 +65,7 @@ export const LUZ=`
 uniform vec3 uLp,uLd,uLc,uPp,uPc,uFog; uniform float uLi,uFd,uT,uSr; uniform sampler2D uSuj; uniform mat4 uSmM;
 #ifdef SOMBRA
 uniform highp sampler2D uSm;
-float sombra(vec3 p,vec3 n){ vec4 q=uSmM*vec4(p+n*.02,1.); vec3 s=q.xyz/q.w*.5+.5; if(s.x<0.||s.x>1.||s.y<0.||s.y>1.) return 1.; float z=s.z-.0006; float r=0.;
+float sombra(vec3 p,vec3 n){ float ds=distance(p,uLp); vec4 q=uSmM*vec4(p+n*(.003+.0032*ds),1.); vec3 s=q.xyz/q.w*.5+.5; if(s.x<0.||s.x>1.||s.y<0.||s.y>1.) return 1.; float z=s.z-(.006+.0022*q.w)*.1206/(q.w*q.w); float r=0.;
  #if SOMBRA>1
  float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))*6.283; float c=cos(a),e=sin(a); mat2 m=mat2(c,e,-e,c);
  for(int i=0;i<6;i++){ float f=float(i); vec2 o=m*vec2(cos(f*2.4),sin(f*2.4))*sqrt((f+.5)/6.)*2.6*uSr; r+=step(z,textureLod(uSm,s.xy+o,0.).r);} return r/6.;
@@ -62,7 +80,7 @@ float gSh=1.;
 vec3 lanterna(vec3 p,vec3 n,vec3 v,vec3 alb,float ro,vec3 f0){ if(uLi<=0.) return vec3(0.); vec3 l=uLp-p; float d=length(l); l/=d; float c=dot(-l,uLd); if(c<.72) return vec3(0.);
  float an=acos(min(c,1.)); float pf=smoothstep(.62,.30,an)*.34+smoothstep(.34,.05,an)*.66+.10*smoothstep(.035,.0,abs(an-.36)); 
  vec3 e=abs(uLd.y)<.95?normalize(cross(uLd,vec3(0.,1.,0.))):vec3(1.,0.,0.); vec2 q=vec2(dot(-l,e),dot(-l,cross(e,uLd))); pf*=.78+.44*textureLod(uSuj,q*.55+.31,2.).r;
- float nl=max(dot(n,l),0.); float at=uLi*pf/(1.+d*d*.16); if(nl*at<.0004) return vec3(0.); vec3 h=normalize(l+v); float nh=max(dot(n,h),0.),a=max(ro*ro,.012),a2=a*a; float D=a2/(3.1416*pow(nh*nh*(a2-1.)+1.,2.)); float nv=max(dot(n,v),.05);
+ float nl=max(dot(n,l),0.); float at=uLi*pf/(1.+d*d*.16)*(1.-.5*exp(-d*.85)); if(nl*at<.0004) return vec3(0.); vec3 h=normalize(l+v); float nh=max(dot(n,h),0.),a=max(ro*ro,.012),a2=a*a; float D=a2/(3.1416*pow(nh*nh*(a2-1.)+1.,2.)); float nv=max(dot(n,v),.05);
  float G=.25/mix(nl*nv+.02,1.,.5*ro); vec3 F=f0+(1.-f0)*pow(1.-max(dot(h,v),0.),5.); return (alb+min(D*G,14.)*F)*nl*at*uLc*sombra(p,n)*gSh; }
 vec3 ponto(vec3 p,vec3 n,vec3 alb){ vec3 l=uPp-p; float d2=dot(l,l); return alb*uPc*max(dot(n,l)/sqrt(d2)*.7+.3,0.)/(.15+d2); }
 vec3 neblina(vec3 c,vec3 p){ float d=distance(p,cameraPosition); float f=1.-exp(-d*uFd*(1.+.8*exp(-max(p.y,0.)*.9))); return mix(c,uFog,f); }`;

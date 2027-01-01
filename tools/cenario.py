@@ -170,7 +170,7 @@ def monta():
     for i in range(3,len(base)-4): p0,p1=B(.6)[i],B(.6)[i+1];P.add([(*p0,.5),(*p1,.5),(*B(1.0)[i+1],.5),(*B(1.0)[i],.5)],[(0,1,2,3)],[uvcaixa([(*p0,.5),(*p1,.5),(*B(1.0)[i+1],.5),(*B(1.0)[i],.5)],(0,1,2,3),'madeira')],'madeira')
     O_=Peca()
     # telefone de disco
-    import telefone;telefone.monta(O_,movel,yb)
+    import telefone;F_=Peca();telefone.monta(F_,movel,yb);d_=yb(telefone.X0)-12.3;F_.v=[(x,y+d_,z) for x,y,z in F_.v];P.une(F_)   # inteiro: nao acompanha a curva do balcao
     # microfone do guia
     M=T(9.05,12.66,1.05);torno(O_,'latao',[(0,.03),(.02,.03),(.05,.022),(.062,.008),(.062,0)],22,M);cil(O_,'latao',.008,.02,.17,10,M);torno(O_,'latao',[(0,.33),(.022,.327),(.036,.305),(.038,.27),(.038,.215),(.03,.19),(.012,.172),(0,.17)],20,M)
     for z in (.205,.225,.245,.265,.285,.303): torno(O_,'borracha',[(.0385,z),(.041,z+.003),(.041,z+.008),(.0385,z+.011)],20,M)
@@ -367,10 +367,25 @@ def monta():
                 caixa(P,'ferro',x-.18,y-.18,z-.03,x+.18,y+.18,z+.03,.008)
             sy=1 if y<8 else -1;tubo(P,'ferro',[(x,y+sy*.1,3.3),(x,y+sy*1.1,4.32)],.06,6);sx=1 if x<41 else -1;tubo(P,'ferro',[(x+sx*.1,y,3.3),(x+sx*1.0,y,4.32)],.06,6)
     # bocal do chuveiro e ralo
-    M=T(tx,8,0);torno(P,'ferro',[(.62,4.5),(.62,4.05),(.7,4.0),(.72,3.98),(.98,3.92),(1.02,3.88),(1.02,3.72),(.98,3.68),(.9,3.68)],32,M);torno(P,'xadrez',[(.92,3.7),(.0,3.7)],32,M)
-    for i in range(7):
-        for k in range(max(1,i*6)): r=i*.135;a=2*math.pi*k/max(1,i*6);torno(P,'latao',[(.022,3.705),(.026,3.66),(.012,3.655)],6,M@T(r*math.cos(a),r*math.sin(a),0))
-    for k in range(24): a=k*math.pi/12;cil(P,'latao',.022,3.78,3.84,6,M@T(1.03*math.cos(a),1.03*math.sin(a),0)@R('X',0))
+    # cabeca: gola presa no fundo do tanque, campana, prato fundo com anel de tubo, oito bracos e bicos de verdade
+    M=T(tx,8,0);torno(P,'ferro',[(.34,4.56),(.34,4.50),(.30,4.48),(.30,4.30),(.36,4.26),(.62,4.14),(.90,3.98),(1.06,3.90),(1.10,3.86),(1.10,3.70),(1.06,3.66),(1.00,3.66),(.985,3.70),(.985,3.76)],40,M)
+    torno(P,'ferro',[(.50,4.585),(.50,4.50),(.34,4.50)],32,M)
+    for k in range(10): a=k*math.pi/5;cil(P,'latao',.024,4.465,4.505,6,M@T(.42*math.cos(a),.42*math.sin(a),0),b=.005)
+    torno(P,'xadrez',[(.99,3.758),(0,3.758)],40,M)                                        # fundo do prato, recuado
+    torno(P,'petroleo',[(.17,3.765),(.20,3.72),(.20,3.60),(.16,3.55),(.06,3.53),(0,3.53)],24,M)   # cubo que distribui
+    for q in range(2):                                                                    # dois aneis de cano
+        R_=(.48,.84)[q];n_=40;tubo(P,'latao',[(tx+R_*math.cos(2*math.pi*k/n_),8+R_*math.sin(2*math.pi*k/n_),3.66) for k in range(n_+1)],(.034,.040)[q],10,curva=.01,seg=1)
+    for k in range(8):
+        a=k*math.pi/4+.2;c,s=math.cos(a),math.sin(a);tubo(P,'latao',[(tx+.19*c,8+.19*s,3.66),(tx+.84*c,8+.84*s,3.66)],.026,10)
+        for r in (.19,.84): cil(P,'latao',.040,-.022,.022,12,T(tx+r*c,8+r*s,3.66)@R('Z',math.degrees(a))@R('Y',90),b=.006)
+        caixa(P,'ferro',-.012,-.05,3.69,.012,.05,3.762,.004,1,M@T(.66*c,.66*s,0)@R('Z',math.degrees(a)))   # presilha do braco
+    for R_,nb in ((.48,10),(.84,18)):                                                     # bicos: corpo sextavado, rosca e boca furada
+        for k in range(nb):
+            a=2*math.pi*k/nb+.1;B_=M@T(R_*math.cos(a),R_*math.sin(a),0);cil(P,'ferro',.030,3.600,3.636,6,B_,b=.003);torno(P,'latao',[(.022,3.602),(.022,3.580),(.040,3.545),(.043,3.532),(.036,3.530),(.016,3.556),(0,3.558)],14,B_)
+    for k in range(20): a=k*math.pi/10;cil(P,'latao',.020,-.008,.014,6,M@T(1.10*math.cos(a),1.10*math.sin(a),3.78)@R('Z',math.degrees(a))@R('Y',90),b=.004)
+    # quatro tirantes ate as vigas da laje
+    for sx in (-1,1):
+        for sy in (-1,1): cil(P,'ferro',.016,3.90,4.53,8,M@T(.74*sx,.74*sy,0));cil(P,'latao',.034,4.50,4.522,6,M@T(.74*sx,.74*sy,0),b=.004)
     n=48
     for k in range(n):   # anel amarelo tracejado
         if k%4==3: continue
@@ -433,15 +448,25 @@ def monta():
             for i in range(4): j=(i+1)%4;tubo(P,'ferro',[(*t[i],z),(*t[j],z)],.03,6)
         cil(P,'ferro',.2,zb-.14,zb,14,T(x,y,0));monte(P,'cacau',x,y,h*1.12,.42*s,int(x*7),24,8,zt-.12);monte(P,'cacau',x+.1,y,.75,.26,int(x*9),22,6)
     for x,y in ((28.6,13.7),(53.9,14.3),(45.6,14.2),(29.2,2.2)): funil(x,y)
-    # paletes com sacos
-    def palete(x,y,rz=0,h=3,seed=0):
-        M=T(x,y,0)@R('Z',rz)
-        for k in range(5): caixa(P,'madeira',-.6+k*.26,-.5,.11,-.6+k*.26+.18,.5,.135,.004,1,M)
-        for k in range(3): caixa(P,'madeira',-.6,-.5+k*.45,.0,.62,-.5+k*.45+.09,.11,.004,1,M)
-        for z in range(h):
-            for i,(a,b,r) in enumerate(((-.33,-.25,0),(-.33,.25,0),(.36,0,90)) if z%2==0 else ((.33,-.25,0),(.33,.25,0),(-.36,0,90))): p=M@Vector((a,b,.135+z*.225));saco(P,p.x,p.y,p.z,rz+r,1.,seed*31+z*7+i)
-    for i,(x,y,r,h) in enumerate(((30.6,14.9,4,4),(36.0,11.9,20,5),(35.6,3.4,-12,5),(46.6,11.2,8,5),(47.2,3.6,-20,5),(33.0,1.0,3,3),(37.6,.9,-4,4),(54.6,1.2,5,4),(38.2,15.1,2,3),(44.0,15.2,-5,3))): palete(x,y,r,h,i)
-    for x,y in ((31.45,14.4),(36.9,12.5),(47.4,10.5)): saco(P,x,y,0,random.uniform(0,90),1.1,int(x),True);monte(P,'cacau',x,y,.2,.1,int(x),14,4,.7)
+    # estoque: paletes com sacos simulados, engradados, moveis e ferragem das folhas de referencia
+    import kit as K
+    poe=lambda Q,x,y,rz=0,z=0:P.une(Q,T(x,y,z)@R('Z',rz))
+    def palete(x,y,rz,nome,i): poe(K.pallet(1.2,.9,i,quebra=i%3==0),x,y,rz);poe(K.sacos(nome,i),x,y,rz+(180 if i%2 else 0),.138)
+    for i,(x,y,r,n) in enumerate(((30.6,14.9,4,'pilha4'),(36.0,11.9,20,'pilha5'),(47.2,3.6,-20,'pilha5'),(33.0,1.0,3,'pilha4'),(37.6,.9,-4,'pilha4'),(54.6,1.2,5,'pilha5'),(38.2,15.1,2,'pilha4'),(44.0,15.2,-5,'pilha4'))): palete(x,y,r,n,i)
+    for x,y,r,s in ((35.6,3.4,-12,0),(46.6,11.2,8,5)):   # engradados empilhados: tapam a visao da criatura
+        M=T(x,y,0)@R('Z',r);P.une(K.pallet(1.5,1.3,s+1,quebra=False),M)
+        for k,(a,b,z,g) in enumerate(((-.37,-.32,0,2),(.38,-.31,0,-3),(-.36,.33,0,-2),(.37,.32,0,4),(-.30,-.28,1,-8),(-.33,.34,1,5),(.40,.10,1,86))): P.une(K.engradado(.70,.60,.54,s+k),M@T(a,b,.138+.545*z)@R('Z',g))
+    for x,y,r,s in ((31.55,14.25,30,1),(36.95,12.75,-15,3),(47.75,10.35,60,4)): poe(K.sacoempe(.58,.8,s),x,y,r)
+    poe(K.sacos('cheio',3,derrama=True),34.9,11.35,-35);poe(K.sacos('vazio',2),32.1,1.9,15);poe(K.sacos('meio',5,derrama=True),48.3,4.55,70);poe(K.sacos('vazio',6),45.3,11.9,120);poe(K.sacos('cheio',7),39.35,15.3,80)
+    # parede norte
+    poe(K.armario(.9,.45,1.75,1),35.4,15.74);poe(K.prateleira(1.3,.42,1.95,5),36.62,15.76);poe(K.bancada(1.7,.68,.86),41.4,15.62);poe(K.jarra(),40.95,15.7,30,.86);poe(K.funil(),41.35,15.62,0,.86);poe(K.bandeja(),41.85,15.55,8,.86);poe(K.banqueta(),42.55,15.05,20)
+    poe(K.barril(),47.25,15.5,0);poe(K.barril(),47.95,15.58,70);poe(K.papelao(.5,.4,.34,2),47.6,14.9,12)
+    for k,(a,z) in enumerate(((36.35,.559),(36.9,.559),(36.5,.997),(36.95,.997))): poe((K.balde,K.latatampa,K.jarra,K.latatampa)[k](),a,15.74,40*k,z)
+    # parede sul
+    poe(K.engradado(.8,.6,.55,11),35.0,.48,2);poe(K.engradado(.8,.6,.55,12),35.9,.5,-4);poe(K.papelao(.5,.4,.34,5),35.3,.46,14,.552);poe(K.carrinho(2),39.9,.62,4);poe(K.lixeira(),41.0,.42,15);P.une(K.vassoura(5),T(41.5,.34,0)@R('X',8));poe(K.bobina(.38,.5),42.5,.62,8)
+    # parede oeste e cantos
+    poe(K.papelao(.5,.4,.34,6),26.45,10.55,88);poe(K.papelao(.5,.4,.34,7),26.5,11.15,97);poe(K.papelao(.45,.36,.3,8,aberta=True),26.47,10.8,70,.342);poe(K.entulho(.7,0,3),26.95,15.1,20);poe(K.cadeira(4),27.1,12.3,-70);poe(K.entulho(.5,5,4),26.7,1.0,50)
+    poe(K.ferragem(.40,2),51.0,1.05,0);poe(K.mangueira(),53.3,10.9,0);poe(K.balde(),48.55,2.4,0);poe(K.pano(.5,.4,.09,3),40.4,1.5,30)
     for x,y,r,h in ((31.9,13.7,.75,.2),(36.4,10.9,.8,.18),(48.1,12.6,1.,.22),(34.5,2.6,.9,.2),(52.9,12.8,1.,.3),(28.0,11.9,.9,.24)): monte(P,'cacau',x,y,r,h,int(x*3),26,7)
     for x,y in ((27.0,5.4),(27.0,4.6),(48.9,14.9),(55.2,4.5),(55.3,5.4),(43.6,.8)): torno(P,random.choice(['petroleo','ferro','petroleo']),[(0,.0),(.29,.0),(.3,.02),(.29,.05),(.29,.29),(.305,.31),(.29,.33),(.29,.58),(.305,.6),(.29,.62),(.29,.85),(.3,.88),(.27,.88),(.265,.86),(0,.86)],20,T(x,y,0))
     # torrador ao fundo

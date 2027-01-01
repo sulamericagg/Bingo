@@ -49,3 +49,7 @@
 #jogar.filme #ci_pula{bottom:max(6px,calc(5.25% - 22px))}
 .exp.mancha{display:flex;align-items:center;gap:14px;text-align:left}.exp.mancha canvas{width:84px;height:84px;flex:none;background:#8d8a63;border-radius:8px;border:0;box-shadow:none}
 @media (max-height:430px){.exp.mancha{gap:10px;font-size:14px;line-height:1.25}.exp.mancha canvas{width:46px;height:46px}.cofre>div>canvas{width:60px;height:60px}.cofre button{min-height:30px;padding:2px 0}.cofre .ft{width:38px;height:38px}.cofre .ft canvas{width:32px;height:32px}.pj{gap:5px}}
+
+/* luzes arrancadas das criaturas: seis valvulas que vao acendendo */
+#pecas{position:absolute;left:max(3%,env(safe-area-inset-left));top:calc(7% + 50px);display:flex;gap:7px;pointer-events:none;transition:opacity .8s}#pecas i{width:7px;height:18px;border-radius:4px;border:1px solid #d3cbc055;background:linear-gradient(#171410aa,#0a0807aa)}#pecas i.tem{border-color:#ffc46e;background:linear-gradient(#ffe7b0,#f09a2c 55%,#a8480f);box-shadow:0 0 9px #ff9d2e99}#pecas i.nova{animation:peca .9s ease-out 2}@keyframes peca{0%{transform:scale(2.6);box-shadow:0 0 30px 9px #ffb64d}100%{transform:none}}.cine #pecas{opacity:0}
+.toque #pecas{top:calc(24% + 22px)}
