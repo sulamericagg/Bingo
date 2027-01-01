@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>ChoccoFun</title>
-<meta name="claude:search" content="Abertura e menu principal do ChoccoFun, jogo de terror em primeira pessoa numa fábrica de chocolate abandonada. Mostra os avisos, a vinheta do estúdio, a tela de título e o menu por capítulo com configurações completas. Visual escuro em vinho, creme e dourado. Menu de jogo de terror, mascot horror.">
+<meta name="claude:search" content="ChoccoFun, jogo de terror em primeira pessoa numa fábrica de chocolate abandonada. Capítulo 1 jogável no PC e no celular: recepção, corredor e peneira de cacau, com câmera que mostra 1930, enigmas, monstro, mapa e pontos salvos. Inclui abertura, menu por capítulo e configurações. Visual escuro em vinho, creme e dourado.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="css/menu.css"><link rel="stylesheet" href="css/hud.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head><body>
 <main id="jogo">
 <section id="avisos" class="tela"><div class="aviso"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 59 55H5zM32 24v15M32 46v2"/></svg><h1>Aviso de fotossensibilidade</h1><p>Este jogo tem luzes piscando, clarões e sustos. Uma pequena parte das pessoas pode ter crises epilépticas com esse tipo de imagem, mesmo sem nunca ter tido uma antes.</p><p>Se sentir tontura, visão alterada ou tremores, pare de jogar na hora e procure um médico.</p><p class="fim">Contém terror e violência. Não recomendado para crianças. Jogue com fone.</p><div class="linha"><button id="b_reduz">Reduzir clarões</button><button id="b_ok" class="forte">Entendi</button></div></div></section>
+<section id="ficcao" class="tela" hidden><div class="aviso"><h1>Esta é uma obra de ficção</h1><p>A ChoccoFun, seus personagens e tudo o que acontece na história são inventados. Qualquer semelhança com pessoas, empresas ou fatos reais, históricos ou não, é mera coincidência.</p><button id="b_ficcao" class="forte">Continuar</button></div></section>
 <section id="calibra" class="tela" hidden><div class="aviso"><h1>Ajuste o brilho</h1><p>Mexa até o sol da esquerda sumir e o do meio ficar quase invisível.</p><div class="sois"><i></i><i></i><i></i></div><input id="i_brilho" type="range" min="70" max="150" step="5" aria-label="Brilho"><button id="b_brilho" class="forte">Pronto</button></div></section>
 <section id="video" class="tela" hidden><video id="v" playsinline preload="auto" src="assets/cenas/abertura.mp4"></video><button id="b_pula">Pular</button></section>
 <section id="menu" class="tela" hidden><div id="palco">
