@@ -1,0 +1,21 @@
+// Rastro de chocolate: um mapa da sala inteira onde a criatura carimba. O material do chao le esse mapa e muda a propria cor, o relevo e o brilho,
+// entao a mancha entra nas frestas, escorre nos degraus e reflete a lanterna, sem nenhuma folha colada por cima.
+import * as THREE from 'three'; import {U,textura} from './motor.js';
+const ATLAS={poca:[.25,0,.5,.5],respingo:[.5,0,.75,.5],ponta:[.75,0,1,.5],curva:[.25,.5,.5,1],y:[.5,.5,1,1]};
+export class Rastro{
+  constructor({x,z,lado,alto=.5,tam=2048}){ this.x=x;this.z=z;this.lado=lado; this.rt=new THREE.WebGLRenderTarget(tam,tam,{depthBuffer:false,stencilBuffer:false,generateMipmaps:false}); this.o={x:x,z:z,k:1/lado,alto}; this.cam=new THREE.OrthographicCamera(0,lado,lado,0,-1,1); this.cena=new THREE.Scene; this.fila=[]; this.v=0; this.u=null; this.limpo=false; }
+  async carrega(){ const t=await textura('assets/tex/pincel.png',{cor:false,mip:true}); this.MX=900; const g=this.g=new THREE.BufferGeometry; this.pos=new THREE.BufferAttribute(new Float32Array(this.MX*18),3).setUsage(THREE.DynamicDrawUsage); this.uv=new THREE.BufferAttribute(new Float32Array(this.MX*12),2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position',this.pos);g.setAttribute('uv',this.uv);
+    this.m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:{a:{value:t}},vertexShader:'varying vec2 u; varying float f; void main(){ u=uv; f=position.z; gl_Position=projectionMatrix*vec4(position.xy,0.,1.); }',fragmentShader:'precision highp float; varying vec2 u; varying float f; uniform sampler2D a; void main(){ vec4 c=texture2D(a,u); gl_FragColor=vec4(c.r*mix(.25,1.,f)*min(1.,f*4.),c.g*f,c.b*f,c.a*smoothstep(.5,.9,f)); }',transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendEquation:THREE.MaxEquation,blendEquationAlpha:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor})); this.m.frustumCulled=false; this.cena.add(this.m); this.liga(); return this; }
+  liga(){ U.uRas.value=this.rt.texture; U.uRaO.value.set(this.x,this.z,1/this.lado,this.o.alto); U.uRaT.value=1/this.rt.width; }
+  quad(a,b,c,d,ua,ub,uc,ud,f,g=f){ if(this.fila.length<this.MX) this.fila.push([a,b,c,a,c,d,[ua,ub,uc,ua,uc,ud],[f,f,g,f,g,g]]); }
+  // fita continua: chame com cada ponto novo do caminho. larg em metros
+  risca(x,z,larg=.72,forca=1){ x-=this.x;z-=this.z; const u=this.u; if(!u){ this.u={x,z,c:0,f:0}; return; } const dx=x-u.x,dz=z-u.z,d=Math.hypot(dx,dz); if(d<.07) return; if(d>1.2){ this.u={x,z,c:0,f:0}; return; } const nx=-dz/d*larg/2,nz=dx/d*larg/2,mx=u.nx===undefined?nx:(nx+u.nx)/2,mz=u.nx===undefined?nz:(nz+u.nz)/2,L=u.l||[u.x+mx,u.z+mz],R=u.r||[u.x-mx,u.z-mz],l=[x+nx,z+nz],r=[x-nx,z-nz],v0=this.v,v1=this.v+=d/(larg*2); const c=u.c+d,k=Math.min(1,c/1.9),f=forca*k*k*(3-2*k)*(.86+.14*Math.sin(this.v*2.3)*Math.sin(this.v*.9+1)); this.quad(L,R,r,l,[.004,v0],[.246,v0],[.246,v1],[.004,v1],u.f,f); this.u={x,z,nx,nz,l,r,c,f}; // nasce em degrade: pelicula fina que vai engrossando
+    }
+  solta(){ this.u=null; }
+  carimbo(tipo,x,z,tam=.8,gira=Math.random()*6.283,forca=1){ x-=this.x;z-=this.z; const [a,b,c,d]=ATLAS[tipo],s=Math.sin(gira)*tam/2,k=Math.cos(gira)*tam/2,w=tipo==='y'?2:1,p=(i,j)=>[x+i*w*k-j*s,z+i*w*s+j*k],e=.002; this.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),[a+e,b+e],[c-e,b+e],[c-e,d-e],[a+e,d-e],forca); }
+  // grava no mapa o que estiver na fila; custa quase nada quando ela esta parada
+  grava(r){ if(!this.limpo){ r.setRenderTarget(this.rt); const c=r.getClearColor(new THREE.Color),a=r.getClearAlpha(); r.setClearColor(0,0); r.clear(true,false,false); r.setClearColor(c,a); this.limpo=true; } const n=this.fila.length; if(!n) return; let i=0; for(const q of this.fila) for(let k=0;k<6;k++,i++){ this.pos.setXYZ(i,q[k][0],q[k][1],q[7][k]); this.uv.setXY(i,q[6][k][0],q[6][k][1]); } this.pos.needsUpdate=this.uv.needsUpdate=true; this.g.setDrawRange(0,i); const ac=r.autoClear; r.autoClear=false; r.setRenderTarget(this.rt); r.render(this.cena,this.cam); r.setRenderTarget(null); r.autoClear=ac; this.fila.length=0; }
+  apaga(){ this.limpo=false; this.fila.length=0; this.u=null; }
+  // chocolate debaixo de um ponto? (para o som do passo e para ela ouvir)
+  solte(){ this.rt.dispose(); U.uRaO.value.w=-99; }
+}
