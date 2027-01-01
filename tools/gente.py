@@ -361,13 +361,14 @@ def monta(r):
     if r.get('osso'): return ob+esqueleto(V,r),V
     sk=sorted(glob.glob(f"{A}/skins/{r['pele']}/*.mhmat"))[0];cor=os.path.dirname(sk)+'/'+mhmat(sk)['diffuseTexture']
     cor=rosto.textura(NEUTRO,r['foto'],BF,BT,cor) if r.get('foto') else cor;ob+=rosto.cabelo(__import__('sys').modules[__name__],V,r['foto'],r['fios'])+rosto.sobrancelha(__import__('sys').modules[__name__],V,r['foto'],r['fios']) if r.get('fios') else []
+    if r.get('mut'): n_,M_=pesos();k_=[i for i,n in enumerate(n_) if n.endswith('_l') and not n.startswith('clav')];FORA.update(np.where(M_[:13380,k_].sum(1)>.45)[0].tolist())
     F=[f for f in BF if f[0]=='body' and not so(f[1])];c=malha('pele',V,BT,F,material('pele',cor,rug=r.get('rug',.5),sss=r.get('sss',.12),tinta=r.get('tinta'),veia=r.get('veia',0),boca=r.get('boca')),1);ob.append(c);breu_=r.get('olho_mau');pele_pbr(c.data.materials[0],{'eleanor':'Eleanor-Pele-Madura','oliver':'Oliver-Pele-Jovem'}.get(r.get('foto'),'Victor-Pele-Madura'))
     if breu_: breu(c,V,r)
     ob+=olhos(V,r);ob+=[] if r.get('sem_dente') else [peca('teeth/teeth_base',V,0,rug=.25)[0],peca('tongue/tongue01',V,0,rug=.35)[0]]
     if r.get('sobran') and not r.get('fios'): ob.append(peca('eyebrows/'+r['sobran'],V,0,alfa=True,tinta=r.get('pelo'))[0])
     if r.get('cilio'): ob.append(peca('eyelashes/'+r['cilio'],V,0,alfa=True)[0])
     if r.get('cabelo'): ob.append(peca('hair/'+r['cabelo'],V,0,alfa=True,rug=r.get('brilho',.45),tinta=r.get('pelo'))[0])
-    if r.get('mut'): rasga_roupa(ob,V)
+    if r.get('mut'): rasga_roupa(ob,V);ob+=tiras(ob,V)
     if r.get('gel'): molha(ob,fora=('cornea','iris','esclera','gel','massa','breu','brasa'));ob+=escorre(V,r)
     if r.get('escala'):
         from mathutils import Matrix
@@ -383,7 +384,7 @@ def bracos(a=52,cot=14,maos=12):
         for d,k in (('index',1),('middle',1.15),('ring',1.3),('pinky',1.45)):
             for j in (1,2,3): p[f'{d}_0{j}_{l}']=[(Z,-s*maos*k*(1 if j<3 else .7))]
     return p
-def em_pe(dedo=9,abre=.27,frente_=.10,ombro=(-.016,-.012),cab=1.):
+def em_pe(dedo=9,abre=.27,frente_=.10,ombro=(-.012,-.004),cab=1.):
     """pose das pranchas: bracos soltos ao lado do corpo"""
     p=bracos(0,0,dedo)
     for l,s in (('l',1),('r',-1)):
@@ -627,7 +628,7 @@ def molha(ob,forca=1.,fora=('cornea','iris','esclera','gel')):
             x=N('ShaderNodeMixRGB');x.blend_type='MULTIPLY';L(w,x.inputs[0]);x.inputs[2].default_value=(*((.93,.92,.84) if pele else (.90,.87,.74) if m.name.startswith('camisa') else (.62,.60,.50)),1)
             if c: L(c[0].from_socket,x.inputs[1])
             else: x.inputs[1].default_value=b.inputs['Base Color'].default_value
-            L(x.outputs[0],b.inputs['Base Color']);la=m.name.startswith(('la_','terno'));L(conta(N,L,'MULTIPLY',faz_mapa(N,L,w,.78,.98,.0,.45) if la else w if pele else faz_mapa(N,L,w,.62,.98,.04,.75),forca),b.inputs['Coat Weight']);b.inputs['Coat Roughness'].default_value=.055;b.inputs['Coat IOR'].default_value=1.34;bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=.55;bp.inputs['Distance'].default_value=.0022;L(tx('Gel_Height'),bp.inputs['Height']);L(bp.outputs[0],b.inputs['Coat Normal'])
+            L(x.outputs[0],b.inputs['Base Color']);la=m.name.startswith(('la_','terno'));L(conta(N,L,'MULTIPLY',faz_mapa(N,L,w,.66,.95,.0,.6) if la else w if pele else faz_mapa(N,L,w,.62,.98,.04,.75),forca),b.inputs['Coat Weight']);b.inputs['Coat Roughness'].default_value=.055;b.inputs['Coat IOR'].default_value=1.34;bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=.55;bp.inputs['Distance'].default_value=.0022;L(tx('Gel_Height'),bp.inputs['Height']);L(bp.outputs[0],b.inputs['Coat Normal'])
 def escorre(V,r,n=150,seed=5):
     """escorridos e gotas penduradas: malha transparente que desce pela pele e pela roupa"""
     from mathutils.bvhtree import BVHTree;from mathutils import Vector
@@ -664,7 +665,7 @@ def json_or(): import json;return json.load(open(rosto.ARQ))['_orelha']
 pano_camisa=lambda n:pbr(n,'vpbr/Camisa',13.,recorta=True,rel=.5,tinta=(.86,.93,1.02),mancha=(.66,.53,.36,.75),rugo=(.62,.92))
 def rest_(me):
     n=len(me.vertices);a=np.empty(n*3,'f');me.attributes['rest'].data.foreach_get('vector',a);a=a.reshape(-1,3);return np.stack([a[:,0],a[:,2],-a[:,1]],1)
-def vinca(o,J,hem,amp=.011):
+def vinca(o,J,hem,amp=.014):
     """dobras da calca: sanfona na barra, atras do joelho e puxada na virilha"""
     from mathutils import noise as NO,Vector
     me=o.data;R=rest_(me);N=np.array([x.vector for x in me.vertex_normals]);c=co_(me);kn=J['calf_l'][1][1];vi=J['thigh_l'][1][1]-.06
@@ -680,9 +681,9 @@ def calca(V,cin,pano,hem=.058,larg=1.):
             P=np.array([J['foot_'+l][1],J['calf_'+l][1],J['thigh_'+l][1]]);m=R[:,0]*s>0;e[m,0]=np.interp(R[m,1],P[:,1],P[:,0]);e[m,1]=np.interp(R[m,1],P[:,1],P[:,2])
         return e
     def d(R):
-        e=ax(R);y=R[:,1];yv=J['thigh_l'][1][1]-.10;perna=np.clip((yv-y)/.12,0,1);b=np.interp(y,[.05,.30,.52,.80,1.1],[.022,.020,.018,.014,.012])*larg;dentro=np.clip(1-abs(R[:,0])/.06,0,1)*np.clip(1-abs(R[:,2]-e[:,1])/.07,0,1);b=b*(1-.75*dentro*np.clip((y-.45)/.25,0,1));v=.010*np.exp(-((R[:,0]-e[:,0])/.012)**2)*np.clip((yv+.10-y)/.1,0,1);return b+v
+        e=ax(R);y=R[:,1];yv=J['thigh_l'][1][1]-.10;perna=np.clip((yv-y)/.12,0,1);b=np.interp(y,[.05,.30,.52,.80,1.1],[.022,.020,.018,.014,.012])*larg;dentro=np.clip(1-abs(R[:,0])/.06,0,1)*np.clip(1-abs(R[:,2]-e[:,1])/.07,0,1);b=b*(1-.75*dentro*np.clip((y-.45)/.25,0,1));v=.013*np.exp(-((R[:,0]-e[:,0])/.010)**2)*np.clip((yv+.10-y)/.1,0,1);return b+v
     o=casca('calca',V,lambda p:hem-.03<p[1]<cin+.02 and abs(p[0])<.30,d,pano,2,lambda R:np.minimum(R[:,1]-hem,cin+.016-R[:,1]),suav=10,esp=.0022);drapeja(o,V,lambda R:np.clip((R[:,1]-cin+.10)/.07,0,1),1,.025,24,.45,12.);vinca(o,J,hem);return o
-LA_V=lambda:bpy.data.materials.get('la_v') or pbr('la_v','vpbr/La',11.,recorta=True,rel=1.2,tinta=(.98,1.03,1.10),mancha=(.74,.72,.68,.6),rugo=(.80,.98))
+LA_V=lambda:bpy.data.materials.get('la_v') or pbr('la_v','vpbr/La',11.,recorta=True,rel=1.2,tinta=(.50,.53,.57),mancha=(.66,.66,.66,.6),rugo=(.72,.95))
 def bvh(*obs):
     from mathutils.bvhtree import BVHTree;dg=bpy.context.evaluated_depsgraph_get();dg.update();v=[];f=[]
     for o in obs: m=o.evaluated_get(dg).data;b=len(v);v+=[x.co.copy() for x in m.vertices];f+=[[b+i for i in q.vertices] for q in m.polygons]
@@ -780,7 +781,7 @@ def mutacao(V,r):
         b=len(v);D=np.gradient(Q,axis=0);D/=np.linalg.norm(D,axis=1,keepdims=True)+1e-9
         for k in range(len(Q)):
             a=(eixo_[k] if eixo_ is not None else np.array([.3,.1,1.]));a=a-D[k]*a.dot(D[k]);a/=np.linalg.norm(a)+1e-9;c=np.cross(D[k],a)
-            for u in range(ns): z=2*math.pi*u/ns;v.append(Q[k]+a*math.cos(z)*R_[k]+c*math.sin(z)*R_[k]*ach)
+            for u in range(ns): z=2*math.pi*u/ns;v.append(Q[k]+a*math.cos(z)*R_[k]*(1. if ns>9 else .95)+c*math.sin(z)*R_[k]*ach)
             if k: f.extend([(k-1)*ns+b+u,(k-1)*ns+b+(u+1)%ns,k*ns+b+(u+1)%ns,k*ns+b+u] for u in range(ns))
         f.append([b+u for u in range(ns)][::-1]);f.append([b+(len(Q)-1)*ns+u for u in range(ns)])
     def raio(Q,nomes): # quanto o corpo mede em volta do eixo
@@ -790,19 +791,20 @@ def mutacao(V,r):
         N_=len(E);D=np.gradient(E,axis=0);D/=np.linalg.norm(D,axis=1,keepdims=True);a=np.array([0,0,1.])-D*D[:,2:3];a/=np.linalg.norm(a,axis=1,keepdims=True);c=np.cross(D,a)
         for q in range(n):
             k0=rg.randint(0,int(N_*.72));k1=min(N_-1,k0+rg.randint(int(N_*.22),int(N_*.60)));ks=np.arange(k0,k1+1);u=np.linspace(0,1,len(ks));th=rg.uniform(0,6.28)+rg.choice((1,1,1,-1))*volta*rg.uniform(.5,1.3)*(ks-k0)/N_+.22*np.array([NO.noise(Vector((q*3.1+seed,k*.12,1))) for k in ks])
-            w=rg.choice((.5,.7,.9,1.25,1.7))*esp;pr=np.sin(np.pi*np.clip(u*.96+.02,0,1))**.45;rr=Rb[ks]*(1+.10*np.array([NO.noise(Vector((q*1.7,k*.10,seed))) for k in ks]))+w*.35*pr-.006*(1-pr);O=a[ks]*np.cos(th)[:,None]+c[ks]*np.sin(th)[:,None];tubo(E[ks]+O*rr[:,None],np.maximum(.0016,w*pr*fino),7,1.45,O)
+            w=rg.choice((.35,.5,.8,1.2,1.7,2.1))*esp;pr=np.sin(np.pi*np.clip(u*.96+.02,0,1))**.45;rr=Rb[ks]*(1+.10*np.array([NO.noise(Vector((q*1.7,k*.10,seed))) for k in ks]))+w*rg.uniform(.25,.85)*pr-.010*(1-pr);O=a[ks]*np.cos(th)[:,None]+c[ks]*np.sin(th)[:,None];tubo(E[ks]+O*rr[:,None],np.maximum(.0016,w*pr*fino),7,1.45,O)
     # braco: ombro enorme, antebraco forte, desce ate a mao
-    dv=np.array([1,0,0.]);E=curva([nk*.45+om*.55+[-.01,.035,-.01],om+[.035,.030,-.005],om*.5+co*.5+[.012,0,0],co+[.012,0,-.012],co*.45+pu*.55,pu],70);Rb=raio(E,['upperarm_l','lowerarm_l','clavicle_l','hand_l']);Rb=np.clip(Rb,.022,.06)*np.interp(np.linspace(0,1,70),[0,.16,.34,.52,.68,.9,1],[1.9,2.0,1.45,1.40,1.50,1.10,1.0]);Rb=np.convolve(np.pad(Rb,5,'edge'),np.ones(11)/11,'valid');tubo(E,Rb*.94,16);feixes(E,Rb,120,2.6,.0125,seed=1)
+    dv=np.array([1,0,0.]);E=curva([nk*.45+om*.55+[-.01,.035,-.01],om+[.035,.030,-.005],om*.5+co*.5+[.012,0,0],co+[.012,0,-.012],co*.45+pu*.55,pu],70);Rb=raio(E,['upperarm_l','lowerarm_l','clavicle_l','hand_l']);Rb=np.clip(Rb,.022,.06)*np.interp(np.linspace(0,1,70),[0,.16,.34,.52,.68,.9,1],[1.9,2.0,1.45,1.40,1.50,1.10,1.0]);Rb=np.convolve(np.pad(Rb,5,'edge'),np.ones(11)/11,'valid');tubo(E,Rb*.74,16);feixes(E,Rb*.88,64,2.2,.0125,seed=1)
+    E3=curva([nk*.5+om*.5+[-.01,-.03,0],[.085,om[1]-.10,sp[2]],[.078,sp[1]-.06,sp[2]],[.072,(sp[1]+qu[1])/2,sp[2]],[.085,qu[1]+.06,qu[2]],qu],40);tubo(E3,np.interp(np.linspace(0,1,40),[0,.15,.4,.65,1],[.045,.072,.074,.066,.075]),16,1.25);feixes(E3,np.interp(np.linspace(0,1,40),[0,.15,.4,.65,1],[.060,.086,.086,.076,.082]),40,.8,.0120,seed=5)
     # do pescoco, peito e costas para dentro do ombro
-    for q in range(64):
+    for q in range(44):
         fr=rg.choice((1,1,-1));y=rg.uniform(-.34,.03);a0=nk+np.array([rg.uniform(.02,.055)+max(0,-y)*.10,y,0]);T_=om+np.array([rg.uniform(.0,.06),rg.uniform(-.10,.075),fr*rg.uniform(.02,.075)])
         i=np.where((B[:,2]*fr>sp[2]*fr)&(abs(B[:,1]-a0[1])<.03)&(B[:,0]>0)&(B[:,0]<.14))[0];g=lambda x,yy:(lambda L:L[np.argmin((L[:,0]-x)**2+(L[:,1]-yy)**2)])(B[(B[:,2]*fr>sp[2]*fr)&(abs(B[:,0])<om[0]+.02)])
-        P=[g(a0[0],a0[1])];m_=g((a0[0]+om[0])/2,a0[1]*.6+T_[1]*.4);P+=[m_+[0,.004,fr*.014],T_+[0,0,fr*.018],T_*.6+co*.4+[.02,0,fr*.03]];Q=curva(P,22);u=np.linspace(0,1,22);tubo(Q,np.maximum(.0015,rg.choice((.006,.009,.013,.017))*np.sin(np.pi*np.clip(u*.9+.06,0,1))**.6),7,1.6,np.tile([0,0,float(fr)],(22,1)))
+        P=[g(a0[0],a0[1])];m_=g((a0[0]+om[0])/2,a0[1]*.6+T_[1]*.4);P+=[m_+[0,.006,fr*.022],T_+[0,.008,fr*.026],T_*.6+co*.4+[.02,0,fr*.03]];Q=curva(P,22);u=np.linspace(0,1,22);tubo(Q,np.maximum(.0015,rg.choice((.006,.010,.016,.022))*np.sin(np.pi*np.clip(u*.9+.06,0,1))**.6),7,1.6,np.tile([0,0,float(fr)],(22,1)))
     # flanco ate o quadril
-    for q in range(46):
+    for q in range(30):
         an=rg.uniform(-1.9,1.9);g=lambda y,an:(lambda L:L[np.argmax(L[:,0]*math.cos(an)+(L[:,2]-sp[2])*math.sin(an))])(B[(abs(B[:,1]-y)<.02)&(ps('spine_01','spine_02','spine_03','pelvis','thigh_l')>.5)]);y0=om[1]-rg.uniform(.05,.30);y1=qu[1]-rg.uniform(-.06,.20);P=[g(y,an*.62+.25*math.sin(y*9+q))+np.array([math.cos(an)*.010,0,math.sin(an)*.010]) for y in np.linspace(y0,y1,7)];Q=curva(P,26);u=np.linspace(0,1,26);tubo(Q,np.maximum(.0015,rg.choice((.006,.009,.013))*np.sin(np.pi*np.clip(u*.92+.04,0,1))**.6),7,1.6,Q-np.array([0,0,sp[2]])-np.stack([np.zeros(26),Q[:,1],np.zeros(26)],1))
     # perna
-    E=curva([qu+[.0,.08,0],qu+[.004,-.05,0],qu*.5+jo*.5,jo+[0,0,.006],jo*.5+to*.5+[0,0,-.008],to+[0,.0,.005]],80);Rb=np.clip(raio(E,['thigh_l','calf_l','pelvis','foot_l']),.032,.082)*np.interp(np.linspace(0,1,80),[0,.3,.52,.72,1],[1.02,1.10,1.30,1.28,1.42]);Rb=np.convolve(np.pad(Rb,5,'edge'),np.ones(11)/11,'valid');tubo(E,Rb*.94,18);feixes(E,Rb,135,2.1,.0135,seed=2)
+    E=curva([qu+[.0,.08,0],qu+[.004,-.05,0],qu*.5+jo*.5,jo+[0,0,.006],jo*.5+to*.5+[0,0,-.008],to+[0,.0,.005]],80);Rb=np.clip(raio(E,['thigh_l','calf_l','pelvis','foot_l']),.032,.082)*np.interp(np.linspace(0,1,80),[0,.3,.52,.72,1],[1.02,1.10,1.30,1.28,1.42]);Rb=np.convolve(np.pad(Rb,5,'edge'),np.ones(11)/11,'valid');tubo(E,Rb*.76,18);feixes(E,Rb*.88,70,1.7,.0140,seed=2)
     # raizes que descem em cima do sapato
     for q in range(26):
         a=rg.uniform(-2.6,2.6);p0=to+np.array([math.sin(a)*.05,.07,math.cos(a)*.05]);p1=np.array([to[0]+math.sin(a)*.062,rg.uniform(.01,.06),to[2]+math.cos(a)*(.062 if math.cos(a)<.2 else rg.uniform(.07,.13))]);Q=curva([p0,p0*.5+p1*.5+[math.sin(a)*.012,.012,math.cos(a)*.012],p1],14);u=np.linspace(0,1,14);tubo(Q,np.maximum(.002,rg.uniform(.007,.014)*(1-u**2)**.5),7,1.3)
@@ -814,22 +816,34 @@ def mutacao(V,r):
     # pingos de massa pendurados
     for q in range(26):
         k=rg.randrange(8,60);E2=curva([om,co,pu],70);p=E2[k]+np.array([rg.uniform(-.03,.03),-.035,rg.uniform(-.03,.03)]);L_=rg.uniform(.02,.07);u=np.linspace(0,1,10);tubo(np.array([p+[0,-L_*x+.02,0] for x in u]),.006*(1-u)**.8+.0012,7)
-    me=bpy.data.meshes.new('massa');me.from_pydata([tuple(x) for x in P3(np.array(v))],[],f);o=bpy.data.objects.new('massa',me);bpy.context.scene.collection.objects.link(o);m=o.modifiers.new('r','REMESH');m.mode='VOXEL';m.voxel_size=.0052;m.use_smooth_shade=True;s=o.modifiers.new('a','SMOOTH');s.factor=.5;s.iterations=2
+    me=bpy.data.meshes.new('massa');me.from_pydata([tuple(x) for x in P3(np.array(v))],[],f);o=bpy.data.objects.new('massa',me);bpy.context.scene.collection.objects.link(o);m=o.modifiers.new('r','REMESH');m.mode='VOXEL';m.voxel_size=.0046;m.use_smooth_shade=True;s=o.modifiers.new('a','SMOOTH');s.factor=.45;s.iterations=1
     dg=bpy.context.evaluated_depsgraph_get();me2=bpy.data.meshes.new_from_object(o.evaluated_get(dg),depsgraph=dg);o.modifiers.clear();o.data=me2;n=len(me2.vertices);print('massa',n)
     # fundo das frestas: quanto cada ponto esta abaixo da media dos vizinhos
     c=co_(me2);N=np.array([x.vector for x in me2.vertex_normals]);e=np.empty(len(me2.edges)*2,'i');me2.edges.foreach_get('vertices',e);e=e.reshape(-1,2);I=np.r_[e[:,0],e[:,1]];K=np.r_[e[:,1],e[:,0]];g=np.bincount(I,minlength=n).clip(1);s=c.copy()
     for _ in range(14): s=np.stack([np.bincount(I,s[K,q],minlength=n)/g for q in range(3)],1)
     cav=((s-c)*N).sum(1);cav=np.clip(cav/.0042,-1,1);a=me2.attributes.new('fresta','FLOAT','POINT');a.data.foreach_set('value',cav.astype('f'));a=me2.attributes.new('rest','FLOAT_VECTOR','POINT');a.data.foreach_set('vector',c.astype('f').ravel())
-    m=pbr('massa','vpbr/Fibroso',5.2,rel=2.2,tinta=(.92,.80,.74),rugo=(.34,.66));Nd,L,b=no(m);at=Nd('ShaderNodeAttribute');at.attribute_name='fresta';k=b.inputs['Base Color'].links[0].from_socket;x=Nd('ShaderNodeMixRGB');x.blend_type='MULTIPLY';L(faz_mapa(Nd,L,at.outputs['Fac'],-.35,.55,0,1),x.inputs[0]);L(k,x.inputs[1]);x.inputs[2].default_value=(.16,.10,.08,1);L(x.outputs[0],b.inputs['Base Color'])
-    ge=Nd('ShaderNodeTexCoord');nz=Nd('ShaderNodeTexNoise');nz.inputs['Scale'].default_value=7;nz.inputs['Detail'].default_value=2;L(ge.outputs['Object'],nz.inputs[0]);em=conta(Nd,L,'MULTIPLY',faz_mapa(Nd,L,at.outputs['Fac'],.62,.95,0,1),faz_mapa(Nd,L,nz.outputs[0],.60,.68,0,1));b.inputs['Emission Color'].default_value=(.85,.95,.03,1);L(conta(Nd,L,'MULTIPLY',em,2.6),b.inputs['Emission Strength']);b.inputs['Coat Weight'].default_value=.35;b.inputs['Coat Roughness'].default_value=.16;b.inputs['Coat IOR'].default_value=1.4;o.data.materials.append(m);me2.polygons.foreach_set('use_smooth',[True]*len(me2.polygons));return [o]
+    m=pbr('massa','vpbr/Crosta',7.5,rel=1.6,tinta=(.80,.64,.56),rugo=(.36,.70));Nd,L,b=no(m);at=Nd('ShaderNodeAttribute');at.attribute_name='fresta';k=b.inputs['Base Color'].links[0].from_socket;x=Nd('ShaderNodeMixRGB');x.blend_type='MULTIPLY';L(faz_mapa(Nd,L,at.outputs['Fac'],-.35,.55,0,1),x.inputs[0]);ch=Nd('ShaderNodeMixRGB');ch.inputs[0].default_value=.62;L(k,ch.inputs[1]);ch.inputs[2].default_value=(.085,.036,.020,1);L(ch.outputs[0],x.inputs[1]);x.inputs[2].default_value=(.10,.06,.05,1);L(x.outputs[0],b.inputs['Base Color'])
+    ge=Nd('ShaderNodeTexCoord');nz=Nd('ShaderNodeTexNoise');nz.inputs['Scale'].default_value=7;nz.inputs['Detail'].default_value=2;L(ge.outputs['Object'],nz.inputs[0]);em=conta(Nd,L,'MULTIPLY',faz_mapa(Nd,L,at.outputs['Fac'],.80,1.,0,1),faz_mapa(Nd,L,nz.outputs[0],.57,.66,0,1));b.inputs['Emission Color'].default_value=(.85,.95,.03,1);L(conta(Nd,L,'MULTIPLY',em,2.6),b.inputs['Emission Strength']);b.inputs['Coat Weight'].default_value=.22;b.inputs['Coat Roughness'].default_value=.24;b.inputs['Coat IOR'].default_value=1.4;o.data.materials.append(m);me2.polygons.foreach_set('use_smooth',[True]*len(me2.polygons));return [o]
 def boca_rasgada(V,r):
     """dentes e lingua abertos junto com o sorriso: arcada de cima segue o labio de cima, a de baixo o queixo"""
     D=r['careta'];V0=SEM_CARETA[0];ob=[];B=NEUTRO_[0][:13380];i=np.where((B[:,1]>ossos(B if 0 else NEUTRO_[0])['head'][1][1]+.05)&(abs(B[:,0])<.07))[0];ma,mb=REST[0][i].mean(0),V[i].mean(0);U,_,Wt=np.linalg.svd((REST[0][i]-ma).T@(V[i]-mb));M=U@np.diag([1,1,np.sign(np.linalg.det(U@Wt))])@Wt*math.sqrt(((V[i]-mb)**2).sum()/((REST[0][i]-ma)**2).sum())
     for pasta,mt in (('teeth/teeth_base','Dente'),('tongue/tongue01','Lingua')):
         o=peca(pasta,V0,0,rug=.25)[0];me=o.data;c=co_(me);X_=np.stack([c[:,0],c[:,2],-c[:,1]],1);md=np.median(X_[:,1]);ci=X_[:,1]>md if mt=='Dente' else np.zeros(len(X_),bool);ls,li=np.array(D['lab_s'])/100,np.array(D['lab_i'])/100
-        e=1.22;X_[:,0]*=e;X_[ci]+=[0,ls[1]+.001,-.004];X_[~ci]+=[0,li[1]*(.90 if mt=='Dente' else .72),-.004];co=(abs(X_[:,0])/.03)**2;X_[:,1]+=np.where(ci,.012,.016)*co.clip(0,1.3);X_=(X_-ma)@M+mb;me.vertices.foreach_set('co',P3(X_).astype('f').ravel());me.update();ob.append(o)
+        e=1.22;X_[:,0]*=e;m0=X_[ci][:,1].min() if ci.any() else 0;X_[ci,1]=m0+(X_[ci,1]-m0)*.8;X_[ci]+=[0,ls[1]+.0125,-.006];X_[~ci]+=[0,li[1]*(.98 if mt=='Dente' else .66),-.004];co=(abs(X_[:,0])/.03)**2;X_[:,1]+=np.where(ci,.012,.016)*co.clip(0,1.3);X_=(X_-ma)@M+mb;me.vertices.foreach_set('co',P3(X_).astype('f').ravel());me.update();ob.append(o)
     return ob
 SEM_CARETA=[None]
+def tiras(ob,V):
+    """farrapos: fitas de pano presas na beirada do rasgo, caindo por cima da massa"""
+    from mathutils import Vector
+    J=J0();rg=random.Random(9);T=bvh(bpy.data.objects['massa']);v=[];f=[];R=REST[0][:13380];yb=J['neck_01'][1][1];cin=J['spine_01'][1][1]
+    for q in range(46):
+        fr=1 if q%2 else -1;y=rg.uniform(cin-.03,yb-.10) if q<32 else rg.uniform(cin-.02,cin+.05);x=.062+rg.uniform(-.012,.03)*(1+1.2*(q>=32));i=np.where((R[:,2]*fr>J['spine_03'][1][2]*fr)&(abs(R[:,1]-y)<.03))[0];k=i[np.argmin((R[i,0]-x)**2+(R[i,1]-y)**2)];p=V[k].copy();L_=rg.uniform(.05,.14) if q<32 else rg.uniform(.12,.24);w=rg.uniform(.008,.022);b=len(v);N_=14;dx=rg.uniform(.05,.55)
+        for s in range(N_):
+            o_=Vector(P3((p+[0,0,fr*.4])[None])[0]);h=T.ray_cast(o_,Vector((0,fr*1.,0)));z=p[2]+fr*.010
+            if h[0] is not None and -h[0].y*fr>p[2]*fr-.05: z=-h[0].y+fr*.004
+            c=np.array([p[0],p[1],z]);ww=w*(1-(s/(N_-1))**1.6)*(1+.35*math.sin(s*2.1+q))+.0007;lad=np.array([1,dx*.6,0]);lad/=np.linalg.norm(lad);v+=[c-lad*ww,c+np.array([0,0,fr*.002*math.sin(s+q)]),c+lad*ww];d=np.array([dx+.25*math.sin(s*.7+q),-1,0]);p=p+d/np.linalg.norm(d)*L_/N_
+            if s: a=b+(s-1)*3;f+=[[a,a+1,a+4,a+3],[a+1,a+2,a+5,a+4]]
+    me=bpy.data.meshes.new('farrapo');me.from_pydata([tuple(x) for x in P3(np.array(v))],[],f);o=bpy.data.objects.new('farrapo',me);bpy.context.scene.collection.objects.link(o);a=me.attributes.new('rest','FLOAT_VECTOR','POINT');a.data.foreach_set('vector',co_(me).astype('f').ravel());a=me.attributes.new('borda','FLOAT','POINT');a.data.foreach_set('value',np.tile([.012,.03,.012],len(v)//3).astype('f'));me.materials.append(bpy.data.materials['camisa_i']);me.polygons.foreach_set('use_smooth',[True]*len(f));s=o.modifiers.new('s','SUBSURF');s.levels=s.render_levels=1;s=o.modifiers.new('e','SOLIDIFY');s.thickness=.0014;return [o]
 def rasga_roupa(ob,V):
     """onde a massa saiu, a roupa some com beirada desfiada"""
     J=J0();yb=J['neck_01'][1][1];cin=J['spine_01'][1][1]
@@ -871,7 +885,7 @@ def massa(V,r):
     w=Nn('ShaderNodeVectorMath');w.operation='MULTIPLY_ADD';n2=Nn('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=6;L.new(gc.outputs['Object'],n2.inputs[0]);L.new(n2.outputs[1],w.inputs[0]);w.inputs[1].default_value=(.16,)*3;L.new(gc.outputs['Object'],w.inputs[2]);v=Nn('ShaderNodeTexVoronoi');v.feature='DISTANCE_TO_EDGE';v.inputs['Scale'].default_value=5.5;L.new(w.outputs[0],v.inputs[0]);a=R_(v.outputs[0],.002,.014,1,0);ms=R_(n2.outputs[0],.56,.70,0,1);k=Nn('ShaderNodeMath');k.operation='MULTIPLY';L.new(a,k.inputs[0]);L.new(ms,k.inputs[1]);b.inputs['Emission Color'].default_value=(.42,1,.10,1);k2=Nn('ShaderNodeMath');k2.operation='MULTIPLY';k2.inputs[1].default_value=5;L.new(k.outputs[0],k2.inputs[0]);L.new(k2.outputs[0],b.inputs['Emission Strength'])
     n3=Nn('ShaderNodeTexNoise');n3.inputs['Scale'].default_value=34;n3.inputs['Detail'].default_value=6;L.new(gc.outputs['Object'],n3.inputs[0]);h=Nn('ShaderNodeMath');h.operation='MULTIPLY_ADD';L.new(a,h.inputs[0]);h.inputs[1].default_value=-.8;L.new(n3.outputs[0],h.inputs[2]);bp=Nn('ShaderNodeBump');bp.inputs['Strength'].default_value=.7;bp.inputs['Distance'].default_value=.014;L.new(h.outputs[0],bp.inputs['Height']);L.new(bp.outputs[0],b.inputs['Normal']);o.data.materials.append(m);return [o]
 BOSS=copy.copy(CAPSULA);BOSS.update(escala=1.28,olho_mau=True,sem_dente=True,cilio=None,mut=True,extra=CAPSULA['extra']+[mutacao,boca_rasgada],cara={'mouth-open':1.,'eye-*-opened-up':.6,'eyebrows-*-down':.6,'nose-*-elevation':.6},
- careta=dict(boca=(3.3,3.5,-2.2),lab_s=(0,.5,-.2),lab_i=(0,-3.4,-.6),mento=(0,-3.9,-.4),queixo=(0,-4.3,-.2),garg=(0,-1.5,0),covinha=(1.6,1.0,.3),maca=(.5,.7,.7),asa=(.4,.6,0),sob_i=(-.1,-.9,.3),sob_m=(0,.1,.2),sob_o=(.5,1.1,0),olho_o=(.5,.6,0),pal_s=(.1,.35,0),pal_i=(0,-.35,0),jaw=(-.3,-1.2,0),o_topo=(.6,1.6,0),nariz=(0,-.5,.4)),
+ careta=dict(boca=(3.3,3.5,-2.2),lab_s=(0,.5,-.2),lab_i=(0,-3.8,-.5),mento=(0,-4.6,-.1),queixo=(0,-5.4,.1),garg=(0,-1.5,0),covinha=(1.6,1.0,.3),maca=(.5,.7,.7),asa=(.4,.6,0),sob_i=(-.1,-.9,.3),sob_m=(0,.1,.2),sob_o=(.5,1.1,0),olho_o=(.5,.6,0),pal_s=(.1,.35,0),pal_i=(0,-.35,0),jaw=(-1.0,-1.9,0),o_topo=(.6,1.6,0),nariz=(0,-.5,.4)),
  pose={**em_pe(dedo=14,abre=.42,frente_=.20,cab=1.13),'spine_02':[(X,5)],'spine_03':[(X,5)],'head':[(X,-9),(Z,6)],**{f'{d}_0{k}_l':[('s',1.14)] for d in ('index','middle','ring','pinky') for k in (1,2)}})
 ESQ_E=copy.copy(ELEANOR);ESQ_E.update(osso=True,peso=.15,musculo=.15,rasgo=.10,pano_v='zip_se/PBR-novos-1024/Vestido-Azul-Deteriorado',pano_g='zip_se/PBR-novos-1024/Gola-Deteriorada',extra=[eleanor,scarpin])
 T_R=lambda:pbr('calca_r','zip_so/PBR-novos-1024/Calca-Azul-Deteriorada',4.,recorta=True,rasgo=.07,sujeira=.5)

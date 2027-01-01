@@ -148,7 +148,8 @@ def cabelo(G,V,q,r):
         im,co=(Fo,Fc) if fr else (So,Sc);u=(p[0]*100+cx+14)*20 if fr else (p[2]*100-dz+18)*20;v=(top-p[1])*2000;y,x=int(np.clip(v,0,719)),int(np.clip(u,0,im.shape[1]-1));c=min(1,co[y,x]*1.5)
         if not(Fm if fr else Sm)[y,x]: return g
         e=im[y,x];d=np.array([e[0],e[1],-(e[0]*n[0]+e[1]*n[1])/n[2]]) if fr else np.array([-(e[0]*n[2]+e[1]*n[1])/n[0],e[1],e[0]]);d/=np.linalg.norm(d)+1e-9;k_=d.dot(g);d=d*(1 if k_>0 else -1);return g*(1-c*abs(k_)**.5)+d*c*abs(k_)**.5
-    nm,nf,seg=(1500,13,9);Lg={'victor':.060,'eleanor':.060,'oliver':.042}[q];sol={'victor':.0010,'eleanor':.0014,'oliver':.0035}[q];X=[];fs=[];Ns=[];tz=[]
+    MX=[];MU=[];MF=[];MC=[];MN=[]
+    nm,nf,seg=({'victor':1500,'eleanor':1700,'oliver':1500}[q],13,9);Lg={'victor':.060,'eleanor':.060,'oliver':.042}[q];sol={'victor':.0010,'eleanor':.0014,'oliver':.0035}[q];X=[];fs=[];Ns=[];tz=[]
     idx=np.array([[2*i,2*i+1,2*i+3,2*i+2] for i in range(seg)])
     for ic,c0 in enumerate(rg.choices(range(len(pf)),area,k=nm)+rg.choices(borda_,k=1700 if q=='victor' else 650)):
         nasce=ic>=nm
@@ -160,12 +161,29 @@ def cabelo(G,V,q,r):
             if bd(p2)<(.001 if q=='eleanor' else -.004 if q=='victor' else -.012): p2=p+(p-lin[max(0,s-1)][0])*.05
             p=p2
         Q0=np.array([x[0] for x in lin]);N0=np.array([x[1] for x in lin]);D=np.gradient(Q0,axis=0);D/=np.linalg.norm(D,axis=1,keepdims=True)+1e-9;W0=np.cross(N0,D);t=np.linspace(0,1,seg+1);e=np.random.RandomState(c0).uniform(-1,1,nf);lar=rg.uniform(.0025,.0055)*(1.5 if nasce else 1);alt=rg.uniform(0,sol);to=rg.uniform(.75,1.2)
+        if not nasce: # mecha: cartao curvo com a textura RGBA de fios, em camadas
+            cam=ic%3;lr=rg.uniform(*((.0085,.014),(.006,.010),(.0035,.0065))[cam]);al0=(.0006,.0016,.0027)[cam]*rg.uniform(.7,1.3)*(1 if q!='oliver' else 1.7);fx=rg.randrange(8);esp_=rg.random()<.5;b0=len(MX)*4*(seg+1)
+            bo=np.clip(bd(Q0)/.014,0,1);tor=rg.uniform(-.35,.35);z=np.empty((4*(seg+1),3));uv=np.empty((4*(seg+1),2))
+            for c_ in range(4):
+                s_=c_/1.5-1;arco=(1-s_*s_)*lr*.20;z[c_::4]=Q0+W0*(s_*lr*(1-.45*t**2))[:,None]+N0*((al0*np.sin(t*math.pi*.80+.35)+arco*(1-.5*t)+tor*s_*lr*.3*t)*(.35+.65*bo)+.0003-.0016*t**5)[:,None];g_=(1-s_)/2 if esp_ else (1+s_)/2;uv[c_::4]=np.c_[np.full(seg+1,(fx+.02+g_*.96)/8),.985-.95*t]
+            MX.append(z);MU.append(uv);MN.append(np.repeat(N0,4,0));MC.append(np.full(4*(seg+1),to)*np.repeat((.72,.95,1.2)[cam]*(.9+.2*t),4));MF+=[[b0+s*4+c_,b0+s*4+c_+1,b0+s*4+c_+5,b0+s*4+c_+4] for s in range(seg) for c_ in range(3)];continue
         bdl=np.clip(bd(Q0)/.012,0,1)*(.3 if nasce else 1);nj=7 if nasce else nf
         for j in range(nj):
             la=e[j]*lar*(1-.6*t**1.6);al=(alt*np.sin(t*math.pi*.9+.1)+.0011*(1-e[j]**2)*np.sin(t*math.pi*.85+.2)*rg.uniform(.4,1.1))*bdl+.0002-.0012*t**6-.0008*(t<.01);w=(.00010 if nasce else .00024)*np.sqrt(np.clip(1-t**3,.03,1))*rg.uniform(.7,1.5);q_=Q0+W0*la[:,None]+N0*al[:,None];b0=len(X)*2*(seg+1);z=np.empty((2*(seg+1),3));z[0::2]=q_-W0*w[:,None];z[1::2]=q_+W0*w[:,None];X.append(z);Ns.append(np.repeat(N0,2,0));tz.append(np.repeat((to*rg.uniform(.85,1.6))*(.8+.35*t),2));fs+= (idx+b0).tolist()
     X=np.concatenate(X);ob.append(faz('fios',X,fs,cor(X,np.concatenate(Ns))*np.concatenate(tz)[:,None],r.get('brilho',.42),.3))
+    MX=np.concatenate(MX);ob.append(mechas(G,leva(MX),MF,np.concatenate(MU),cor(MX,np.concatenate(MN))*np.concatenate(MC)[:,None],r.get('brilho',.42)))
     if q=='eleanor': h=T.ray_cast(Vector((0,A['tras'][1]+.035,-.4)),Vector((0,0,1)));c,n=np.array(h[0]),np.array([0,.2,-1.]);e=leva(np.array([c+n*.003,c+n]));ob.append(G.leque3(e[0],e[1]-e[0],(0,1,0),.034,G.LATAO(),'pente',11))
     return ob
+def mechas(G,X,f,uv,C,rug):
+    """cartoes de cabelo com o atlas do pacote Rig-Facial-Cabelo (cor, alfa, normal e rugosidade)"""
+    import bpy;d=os.environ['TRAB']+'/zip_r/texturas/cabelo/';m=bpy.data.materials.new('mechas');m.use_nodes=True;N,L,b=G.no(m)
+    def tx(n,lin=True):
+        i=N('ShaderNodeTexImage');i.image=bpy.data.images.load(d+n,check_existing=True)
+        if lin: i.image.colorspace_settings.name='Non-Color'
+        return i
+    a=N('ShaderNodeAttribute');a.attribute_name='cor';k=tx('BaseColor_RGBA.png',False);dv=N('ShaderNodeMixRGB');dv.blend_type='DIVIDE';dv.inputs[0].default_value=1;L(k.outputs[0],dv.inputs[1]);dv.inputs[2].default_value=(.040,.029,.022,1);ml=N('ShaderNodeMixRGB');ml.blend_type='MULTIPLY';ml.inputs[0].default_value=.8;L(a.outputs[0],ml.inputs[1]);L(dv.outputs[0],ml.inputs[2]);L(ml.outputs[0],b.inputs['Base Color']);al=tx('Alpha.png');g=N('ShaderNodeMath');g.operation='MULTIPLY';g.use_clamp=True;g.inputs[1].default_value=1.5;L(al.outputs[0],g.inputs[0]);L(g.outputs[0],b.inputs['Alpha'])
+    nm=N('ShaderNodeNormalMap');nm.inputs[0].default_value=.8;L(tx('Normal_GL.png').outputs[0],nm.inputs[1]);L(nm.outputs[0],b.inputs['Normal']);b.inputs['Roughness'].default_value=rug;b.inputs['Specular IOR Level'].default_value=.45;b.inputs['Anisotropic'].default_value=.55
+    me=bpy.data.meshes.new('mechas');me.from_pydata([tuple(x) for x in G.P3(X)],[],f);o=bpy.data.objects.new('mechas',me);bpy.context.scene.collection.objects.link(o);me.materials.append(m);x=me.attributes.new('cor','FLOAT_COLOR','POINT');x.data.foreach_set('color',np.c_[C,np.ones(len(C))].astype('f').ravel());l=me.uv_layers.new(name='uv');lv=np.empty(len(me.loops),int);me.loops.foreach_get('vertex_index',lv);l.data.foreach_set('uv',uv[lv].astype('f').ravel());me.polygons.foreach_set('use_smooth',[True]*len(f));return o
 def bil(I,x,y):
     x=np.clip(x,0,I.shape[1]-1.001);y=np.clip(y,0,I.shape[0]-1.001);i,j=x.astype(int),y.astype(int);u,v=(x-i)[:,None],(y-j)[:,None];return I[j,i]*(1-u)*(1-v)+I[j,i+1]*u*(1-v)+I[j+1,i]*(1-u)*v+I[j+1,i+1]*u*v
 def l_min(q): return LINHA[q][1][-1]
