@@ -99,7 +99,34 @@ def monta():
         quad(P,'azulejo',ex(a,5.45,.99),ex(b,5.45,.99),ex(b,5.47,1.25),ex(a,5.47,1.25))
     sala=[(cx-3.4,cy-3),(cx+3.4,cy-3),(cx+3.4,cy+3),(cx-3.4,cy+3)]
     for i in range(4): a,b=sala[i],sala[(i+1)%4];quad(P,'reboco',(*b,5.45),(*a,5.45),(*a,8.6),(*b,8.6))
-    quad(P,'azulejo',(cx-3.4,cy-3,5.46),(cx-2.2,cy-3,5.46),(cx-2.2,cy+3,5.46),(cx-3.4,cy+3,5.46));quad(P,'azulejo',(cx+2.3,cy-3,5.46),(cx+3.4,cy-3,5.46),(cx+3.4,cy+3,5.46),(cx+2.3,cy+3,5.46))
+    # andar de cima: piso inteiro ate as paredes, telhado com claraboia, vigas e canos arrebentados
+    def andar():
+        def ateq(p,z,q=1.25): dx,dy=p[0]-cx,p[1]-cy;f=q*min(3.4/max(1e-6,abs(dx)),3/max(1e-6,abs(dy)));return (cx+dx*f,cy+dy*f,z)
+        for k in range(n): a,b=H[k],H[(k+1)%n];quad(P,'azulejo',ex(a,5.465,1.2),ex(b,5.465,1.2),ateq(b,5.465),ateq(a,5.465))
+        for i in range(4):   # barra de azulejo e rodateto
+            a,b=sala[i],sala[(i+1)%4];d=lambda p,q:(p[0]-(p[0]-cx)*q,p[1]-(p[1]-cy)*q)
+            a1,b1=d(a,.004),d(b,.004);quad(P,'azulejo',(*b1,5.45),(*a1,5.45),(*a1,6.55),(*b1,6.55));a2,b2=d(a,.02),d(b,.02);quad(P,'azulvinho',(*b2,6.55),(*a2,6.55),(*a2,6.68),(*b2,6.68));quad(P,'azulvinho',(*a2,6.68),(*a1,6.68),(*b1,6.68),(*b2,6.68))
+        X0,X1,Y0,Y1=cx-3.4,cx+3.4,cy-3,cy+3;u0,u1,v0,v1=cx-2.5,cx+2.5,cy-2.2,cy+2.2
+        for (a,b,c,d) in ((X0,Y0,X1,v0),(X0,v1,X1,Y1),(X0,v0,u0,v1),(u1,v0,X1,v1)): quad(P,'concreto',(a,d,8.6),(c,d,8.6),(c,b,8.6),(a,b,8.6))
+        for (a,b) in (((u0,v0),(u1,v0)),((u1,v0),(u1,v1)),((u1,v1),(u0,v1)),((u0,v1),(u0,v0))): quad(P,'reboco',(*b,8.6),(*a,8.6),(*a,9.1),(*b,9.1))
+        quad(P,'vidro',(u0,v1,9.1),(u1,v1,9.1),(u1,v0,9.1),(u0,v0,9.1))
+        for k in range(1,6): x=u0+(u1-u0)*k/6;caixa(P,'ferro',x-.025,v0,9.0,x+.025,v1,9.08,.004)
+        for k in range(1,4): y=v0+(v1-v0)*k/4;caixa(P,'ferro',u0,y-.02,9.01,u1,y+.02,9.07,.004)
+        def viga(M,L_):   # perfil I
+            caixa(P,'ferro',-.07,0,-.11,.07,L_,-.095,.003,1,M);caixa(P,'ferro',-.07,0,.095,.07,L_,.11,.003,1,M);caixa(P,'ferro',-.008,0,-.095,.008,L_,.095,0,1,M)
+        viga(T(cx-1.15,cy-3,5.28),6.);viga(T(cx+1.25,cy-3,5.28)@R('X',-1),1.75);viga(T(cx+1.25,cy+3,5.28)@R('Z',180)@R('X',-9)@R('Y',7),2.5)
+        rc=random.Random(77)
+        for k in range(64):   # laje esfarelada: pedaco grande e pequeno misturado na beirada
+            q=rc.random();i=int(q*n)%n;f=rc.random();a,b=H[i],H[(i+1)%n];x=a[0]+(b[0]-a[0])*f;y=a[1]+(b[1]-a[1])*f;r=rc.uniform(1.0,1.07);e=rc.choice((.10,.14,.2,.3))*rc.uniform(.8,1.3)
+            pedra(P,rc.choice(['concreto','concreto','concreto','tijolo']),cx+(x-cx)*r,cy+(y-cy)*r,rc.uniform(5.03,5.42),e,e*rc.uniform(.7,1),e*rc.uniform(.5,.9),1300+k,14)
+        for k in range(9):   # tabuas do contrapiso, quebradas
+            a=rc.uniform(0,6.28);l=rc.uniform(.7,1.3);M=T(cx+2.35*math.cos(a),cy+2.1*math.sin(a),5.50+rc.uniform(0,.04))@R('Z',math.degrees(a)+90+rc.uniform(-25,25))@R('X',rc.uniform(-3,8));caixa(P,'madeira',-.07,0,0,.07,l,.022,.003,1,M)
+        # canos: um tronco grosso parte no meio do rombo, dois finos atravessam, um vazou para baixo
+        tubo(P,'turquesa',[(X0+.05,cy+2.0,6.0),(cx-1.0,cy+2.0,6.0),(cx-.55,cy+1.65,5.86)],.15,16,curva=.3);flange(P,'ferro',(cx-2.1,cy+2.0,6.0),(1,0,0),.15)
+        tubo(P,'turquesa',[(X1-.05,cy+2.0,6.0),(cx+1.3,cy+2.0,6.0),(cx+.75,cy+1.5,5.7),(cx+.62,cy+1.3,4.75)],.15,16,curva=.35);flange(P,'ferro',(cx+2.3,cy+2.0,6.0),(1,0,0),.15)
+        tubo(P,'latao',[(cx+1.9,Y0+.05,5.85),(cx+1.9,cy+.2,5.85),(cx+1.9,cy+.6,5.6),(cx+1.55,cy+.9,4.9)],.045,10,curva=.2)
+        tubo(P,'borracha',[(X0+.05,cy-.9,6.9),(cx-1.6,cy-.9,6.7),(cx-.5,cy-.8,5.7),(cx-.35,cy-.7,4.35)],.018,6,curva=.4)
+    andar()
     for k in range(30):  # vergalhoes
         a=rg.uniform(0,6.28);r=1.9;x,y=cx+r*1.12*math.cos(a),cy+r*math.sin(a);d=rg.uniform(.25,.95);q=rg.uniform(.05,.4)
         tubo(P,'ferro',[(x+.2*math.cos(a),y+.2*math.sin(a),5.1),(x-q*.6*math.cos(a),y-q*.6*math.sin(a),5.05),(x-q*math.cos(a+.6),y-q*math.sin(a+.6),5.05-d*.5),(x-q*1.3*math.cos(a+.3),y-q*1.3*math.sin(a+.3),5.0-d)],.011,6,curva=.15)
@@ -146,8 +173,10 @@ def monta():
     M=T(7.35,12.72,1.05)@R('Z',14);caixa(O_,'borracha',-.11,-.09,0,.11,.10,.035,.014,2,M);torno(O_,'borracha',[(.095,.03),(.085,.07),(.055,.105),(.045,.12),(0,.122)],20,M@S(1,.9,1));torno(O_,'latao',[(.052,0),(.052,.008),(.018,.012),(0,.012)],20,M@T(0,-.062,.075)@R('X',62));
     for k in range(10): a=math.radians(30*k);cil(O_,'marfim',.0075,0,.011,8,M@T(0,-.062,.075)@R('X',62)@T(.038*math.cos(a),.038*math.sin(a),0))
     for sx in (-.045,.045): tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((sx,.0,.11),(sx,.0,.14))],.012,8)
-    tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((-.085,0,.165),(0,0,.172),(.085,0,.165))],.014,10,curva=.05)
-    for sx in (-1,1): torno(O_,'borracha',[(0,-.03),(.03,-.03),(.033,-.022),(.02,.005),(0,.008)],14,M@T(sx*.088,0,.16))
+    Mf=R('Z',14);Q=Peca();tubo(Q,'borracha',[tuple(Mf@Vector(v)) for v in ((-.085,0,.005),(-.05,0,.016),(.05,0,.016),(.085,0,.005))],.0145,14,curva=.03)
+    for sx in (-1,1):
+        torno(Q,'borracha',[(0,-.034),(.020,-.034),(.029,-.030),(.0325,-.020),(.030,-.008),(.021,.008),(0,.014)],22,Mf@T(sx*.088,0,0));torno(Q,'latao',[(.0295,-.0345),(.0335,-.0305),(.0335,-.0265),(.0300,-.0265)],22,Mf@T(sx*.088,0,0))
+    movel('fone',(7.35,12.72+yb(7.35)-12.3,1.21),Q)
     tubo(O_,'borracha',[tuple(M@Vector(v)) for v in ((.10,.05,.02),(.18,.1,.006),(.30,.02,.006),(.4,.12,.006))],.004,6)
     # microfone do guia
     M=T(9.05,12.66,1.05);torno(O_,'latao',[(0,.03),(.02,.03),(.05,.022),(.062,.008),(.062,0)],22,M);cil(O_,'latao',.008,.02,.17,10,M);torno(O_,'latao',[(0,.33),(.022,.327),(.036,.305),(.038,.27),(.038,.215),(.03,.19),(.012,.172),(0,.17)],20,M)
@@ -162,7 +191,8 @@ def monta():
     cil(O_,'latao',.1,1.05,1.075,20,T(6.5,12.75,0),b=.008);tubo(O_,'latao',[(6.5,12.75,1.07),(6.5,12.75,1.42),(6.62,12.68,1.52),(6.74,12.6,1.5)],.011,8,curva=.08)
     torno(O_,'latao',[(.02,.13),(.09,.11),(.155,.03),(.16,0),(.15,.0),(.085,.095),(0,.11)],20,T(6.76,12.6,1.40));torno(O_,'lampada',[(.03,.07),(.04,.03),(.03,-.005),(0,-.012)],10,T(6.76,12.6,1.42));L['A'].append(((6.76,12.6+yb(6.76)-12.3,1.37),9,.03,QUE))
     caixa(O_,'madeira',8.0,12.55,1.05,8.36,12.8,1.075,.004);caixa(O_,'marfim',8.02,12.57,1.075,8.34,12.78,1.095,.003)
-    torno(O_,'latao',[(0,.075),(.012,.075),(.014,.06),(.045,.052),(.06,.03),(.064,.012),(.07,.01),(.07,0),(0,0)],20,T(10.05,12.55,1.05))
+    Mb=T(10.05,12.55,1.05);torno(O_,'borracha',[(0,.012),(.052,.012),(.056,.008),(.056,0),(0,0)],26,Mb);torno(O_,'latao',[(0,.064),(.012,.0635),(.026,.060),(.040,.051),(.050,.038),(.0555,.024),(.058,.016),(.0565,.014),(0,.014)],32,Mb)
+    Q=Peca();cil(Q,'latao',.0035,-.012,.008,10);torno(Q,'latao',[(0,.016),(.005,.0155),(.0085,.012),(.0085,.008),(.006,.006),(0,.006)],18);movel('pino',(10.05,12.55+yb(10.05)-12.3,1.116),Q)
     # validador/impressora de bilhete
     M=T(11.0,12.75,1.05);caixa(O_,'vinho',-.19,-.15,0,.19,.17,.05,.012,2,M)
     vs=[];nn=9

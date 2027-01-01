@@ -1,10 +1,12 @@
 // Audio: 3 camadas (ambiente, mundo 3D, musica/voz), eco de sala e abafamento atras de parede.
 import * as M from './mundo.js';
-let ac,mestre,bus={},rv,bufs={},vols={geral:.9,musica:.7,efeitos:1,voz:1},laco={}; export const esc={x:0,y:0,z:1.6,a:0};
+let duc,mVoz,dT=0,ac,mestre,bus={},rv,bufs={},vols={geral:.9,musica:.7,efeitos:1,voz:1},laco={}; export const esc={x:0,y:0,z:1.6,a:0};
 const g=(v,d)=>{const n=ac.createGain();n.gain.value=v;n.connect(d);return n;};
-export function liga(){ if(ac){ ac.resume(); return; } ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'}); const c=ac.createDynamicsCompressor(); c.threshold.value=-10;c.ratio.value=5;c.attack.value=.004;c.release.value=.2;c.connect(ac.destination); mestre=g(vols.geral,c); for(const k of['musica','efeitos','voz']) bus[k]=g(vols[k],mestre); const n=ac.sampleRate*2.2|0,b=ac.createBuffer(2,n,ac.sampleRate); for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/ac.sampleRate;l+=(.55-.35*t/2.2)*((Math.random()*2-1)-l);d[i]=l*Math.exp(-t/.5);}} rv=ac.createConvolver();rv.buffer=b;rv.connect(g(.5,bus.efeitos)); }
+export function liga(){ if(ac){ ac.resume(); return; } ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'}); const c=ac.createDynamicsCompressor(); c.threshold.value=-10;c.ratio.value=5;c.attack.value=.004;c.release.value=.2;c.connect(ac.destination); mestre=g(vols.geral,c); duc=g(1,mestre); for(const k of['musica','efeitos']) bus[k]=g(vols[k],duc); { const l=ac.createDynamicsCompressor(); l.threshold.value=-16;l.ratio.value=6;l.attack.value=.003;l.release.value=.15;l.connect(ac.destination); mVoz=g(vols.geral*1.9,l); bus.voz=g(vols.voz,mVoz); } const n=ac.sampleRate*2.2|0,b=ac.createBuffer(2,n,ac.sampleRate); for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/ac.sampleRate;l+=(.55-.35*t/2.2)*((Math.random()*2-1)-l);d[i]=l*Math.exp(-t/.5);}} rv=ac.createConvolver();rv.buffer=b;rv.connect(g(.5,bus.efeitos)); }
 export const ok=()=>!!ac;
-export function volume(k,v){ vols[k]=v; if(!ac) return; (k==='geral'?mestre:bus[k]).gain.setTargetAtTime(v,ac.currentTime,.05); }
+export function volume(k,v){ vols[k]=v; if(!ac) return; (k==='geral'?mestre:bus[k]).gain.setTargetAtTime(v,ac.currentTime,.05); if(k==='geral') mVoz.gain.setTargetAtTime(v*1.9,ac.currentTime,.05); }
+// enquanto alguem fala, musica e barulho descem; depois voltam devagar
+export function abafa(s){ if(!ac) return; const t=ac.currentTime; dT=Math.max(dT,t+s); duc.gain.cancelScheduledValues(t); duc.gain.setTargetAtTime(.42,t,.08); duc.gain.setTargetAtTime(1,dT,.45); }
 export function pausa(p){ if(ac) p?ac.suspend():ac.resume(); }
 const past={m:'musica',g:'voz',p:'voz',c:'voz'};
 export async function carrega(n,dir='som'){ const k=dir+'/'+n; return bufs[k]??=(async()=>{ const r=await fetch('assets/'+k+'.mp3'); if(!r.ok) throw Error(k); const a=await r.arrayBuffer(); const c=ac||new OfflineAudioContext(1,1,44100); return await c.decodeAudioData(a); })().catch(e=>{console.warn('som',k,e.message);return null;}); }

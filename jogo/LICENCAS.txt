@@ -1,0 +1,12 @@
+ChoccoFun - licencas de terceiros
+
+Modelos usados como base para desenvolvimento e modificados pela Team Ross.
+Licenca CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- Hand, de Diana Liu: https://sketchfab.com/3d-models/hand-145bf7391dab43f28914215f8adf6e32
+- Low Poly 2000's French Beater HatchBack Car, de sakit.jawa: https://sketchfab.com/3d-models/low-poly-2000s-french-beater-hatchback-car-eae11aa88df643a790b3d8a8db741920
+- Vintage Microphone, de Klasy: https://sketchfab.com/3d-models/vintage-microphone-a5986b39102f47c5b32b212365dd7276
+- Rotary Phone, de lobstor: https://sketchfab.com/3d-models/rotary-phone-09f3f6bd3c914283924caf0754e0d00a
+- Grass pack (lowpoly, game-ready), de LOLIPOP: https://sketchfab.com/3d-models/grass-pack-lowpoly-game-ready-422f42f618d342c6958b02613dc57403
+
+Sons CC0 do Freesound: florianreichelt 459964, daboy291 138091, IENBA 698697, tonmayster 685111, TRP 616840, qubodup 741035, Pipelenisf 620616
+Texturas ambientCG (CC0). Fontes Limelight e Barlow Condensed (OFL). three.js (MIT).

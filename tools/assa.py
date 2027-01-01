@@ -5,7 +5,7 @@
 import sys,os,math,time;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import bpy,numpy as np,bmesh
 W=os.environ['TRAB'];cmd,sala=sys.argv[1:3];BL=f'{W}/{sala}.blend';t0=time.time()
-GR={'A':['A','alavanca','catraca1','catraca2'],'B':['B','volante1','volante2','botao','sino','porta3'],'C':['C','porta4','grade1','grade2','batedor','braco','esteira','rolo1','rolo2','manivela','botao2','botao3','fusivel','guilhotina','alav2','canos']}[sala]
+GR={'A':['A','alavanca','catraca1','catraca2','fone','pino'],'B':['B','volante1','volante2','botao','sino','porta3'],'C':['C','porta4','grade1','grade2','batedor','braco','esteira','rolo1','rolo2','manivela','botao2','botao3','fusivel','guilhotina','alav2','canos']}[sala]
 if cmd=='uv':
     import cena
     O,L=cena.prepara(sala);vl=bpy.context.view_layer
