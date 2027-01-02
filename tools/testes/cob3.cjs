@@ -1,0 +1,6 @@
+// fotos das cenas do capitulo 3: cob3.cjs PORTA desperta|esmaga|mata|fim
+const B=require('./base.cjs');const q0=process.argv[3];(async()=>{const {p,fim}=await B.abre(+process.argv[2],800,450,{op:{escala:100,texturas:2,relevo:1},sv:{cap:3,cp:{desperta:'prensa',esmaga:'isca',mata:'isca',fim:'lampada'}[q0]}});try{
+await p.evaluate(async n=>{const q=__j,a=id=>q.ints.find(i=>i.id===id).acao();q.j.fecho=0;q.g.abre=-9;for(let i=0;i<12;i++){q.anda(.1);await new Promise(r=>setTimeout(r,0));}
+if(n==='desperta'){q.g.mol=[2,2,1];q.g.boca=[1,1,0];q.j.x=67;q.j.y=27.6;a('enc2');}if(n==='esmaga'){q.g.trava=1;q.C3.E.est='isca';const b=q.C3.b;for(let i=0;i<220&&!(q.C3.E.k===1&&q.C3.E.g>2.4);i++){if(i===0)a('sin');q.anda(.1);if(i%4===0)await new Promise(r=>setTimeout(r,0));}q.C3.esmaga();}if(n==='mata'){q.j.vida=1;q.j.x=72;q.j.y=29;q.C3.b.deita(73.5,-29,Math.PI/2);}if(n==='fim'){q.g.nuc3=1;q.g.fim=0;a('sai');}},q0);
+const pas={desperta:.95,esmaga:.42,mata:.42,fim:.62}[q0];let nb=0;for(let k=0;k<12;k++){await p.evaluate(async([d,n,k])=>{const q=__j;if(n==='mata'&&k===0){q.C3.b.luz=1;q.golpe?.();}for(let t=0;t<d;t+=.05){q.anda(.05);await new Promise(r=>setTimeout(r,0));}q.pinta();},[pas,q0,k]);await p.screenshot({path:B.V+'cb_'+q0+'_'+k+'.png'});}
+}catch(e){console.log('ERRO',e.message.slice(0,500));}finally{await fim();}})();
