@@ -1,0 +1,66 @@
+CHOCCOFUN | ENCERRAMENTO NA AMBULÂNCIA
+2027 | proposta de cutscene de aproximadamente 22 segundos
+
+CONTINUIDADE
+O lugar desaba. A fumaça verde alcança Nathan. Ele tosse e desmaia.
+Tela preta. Ouvimos um arrasto breve e vozes de socorristas fora de quadro.
+Na manhã seguinte, Nathan acorda na ambulância. Foi encontrado logo depois da
+porta da fábrica. Ficou desaparecido desde o dia anterior.
+O rosto de Nathan nunca aparece, inclusive em vidro, monitor ou reflexo.
+Victor cai e parece imóvel antes do desabamento. Seu destino fica em aberto.
+O segundo furo do bilhete aparece sem explicação. Não mostrar quem o fez.
+A voz do passeio continua sem identidade revelada nesta cena.
+
+PLANO 1 | 0–4 s | TELA PRETA
+Som do colapso perde força. Tosse de Nathan, arrasto curto, duas vozes distantes.
+Socorrista 1: “Achamos ele. Está aqui.”
+Socorrista 2: “Vamos levá-lo com cuidado.”
+Não mostrar quem arrasta ou transporta Nathan. Pausa de silêncio antes de abrir os olhos.
+
+PLANO 2 | 4–9 s | PRIMEIRA PESSOA
+Fade da visão escura. Câmera deitada na maca, pés à frente e portas traseiras ao fundo.
+Enfermeira à direita, em plano médio, verificando o monitor. Luz da manhã pelas janelas.
+Ela não olha diretamente para a câmera o tempo todo. Sem foco close no rosto.
+Enfermeira: “Nathan? Consegue me ouvir?”
+Nathan: “Onde eu estou?”
+Enfermeira: “Na ambulância. Você está seguro agora.”
+
+PLANO 3 | 9–14 s | REVELAÇÃO DO TEMPO
+Enfermeira continua ao lado da maca. Monitor discreto, sem alarme dramático.
+Enfermeira: “Encontramos você logo depois da porta da fábrica.”
+Nathan: “Foi agora há pouco?”
+Enfermeira: “Foi hoje cedo. Você estava desaparecido desde ontem.”
+Uma pausa curta deixa Nathan absorver a informação.
+
+PLANO 4 | 14–19 s | BILHETE
+Nathan percebe o bilhete sobre a manta. Suas mãos entram no quadro.
+Ele levanta o bilhete e vê dois furos. O primeiro já existia antes da exploração.
+O segundo nunca recebe explicação. Não mostrar uma terceira marca.
+Nathan, baixo: “Eu só tinha feito um furo.”
+Alternativa mais silenciosa: apenas respiração e som do papel.
+
+PLANO 5 | 19–22 s | CORTE
+Segurar o bilhete por cerca de dois segundos. A enfermeira permanece fora de foco.
+Corte para preto. Som ambiente termina suavemente.
+Créditos ou menu conforme a estrutura do jogo.
+
+FALAS ALTERNATIVAS
+Enfermeira, acolhedora: “Fique tranquilo. Estamos cuidando de você.”
+Enfermeira, objetiva: “A equipe encontrou você na entrada da fábrica, hoje cedo.”
+Nathan, confuso: “Eu entrei lá ontem… eu acho.”
+Nathan, desconfiado: “De onde veio isso?”
+Nathan, sussurrando: “Esse furo não estava aqui.”
+Usar uma única variante por momento. Nenhuma fala deve explicar o segundo furo.
+Gravar vozes secas separadas. Deixar pausas naturais de 0,5 a 1,5 s para montagem.
+
+IMPLEMENTAÇÃO
+Cena estacionada na ambulância para a enfermeira ficar em pé ao lado da maca.
+Se o veículo estiver em movimento, usar a versão sentada com cinto.
+Mãos de Nathan com manga jeans e relógio no pulso esquerdo, como nas referências anteriores.
+O bilhete fica à vista sobre a manta. Ao pegar, trocar o objeto de 1 furo por 2 antes
+da revelação ou carregar diretamente a versão de 2 furos nesta cena final.
+A versão de 1 furo é usada na catraca, no começo do jogo.
+Opcional em celular e PC: interação contextual para examinar o bilhete.
+O avanço automático deve preservar a revelação mesmo sem interação.
+Movimento de câmera suave, opção de reduzir oscilação e legendas configuráveis.
+Não adicionar susto grande ao final. Não mostrar Nathan por fora.

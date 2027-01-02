@@ -1,0 +1,17 @@
+CHOCCOFUN | SOM DA AMBULÂNCIA
+
+01  Colapso distante, filtrado quando a tela escurece.
+02  Tosse breve de Nathan, seguida de respiração.
+03  Arrasto curto sem identificar a origem.
+04  Vozes de socorristas fora de quadro, com distância variável.
+05  Motor em marcha lenta e ventilação suave do compartimento.
+06  Pulso discreto do monitor, sem alarme de susto.
+07  Tecido da manta ao mover a mão.
+08  Papel seco ao erguer o bilhete.
+09  Pequeno ruído do suporte do monitor.
+10  Ambiente reduzido na pausa antes do corte.
+
+Mixagem
+  Priorizar inteligibilidade das falas. Legendar vozes fora de quadro.
+  Não usar som para revelar quem fez o segundo furo.
+  Arquivos de áudio a gravar ou produzir pela equipe. Esta lista é um guia.

@@ -1,0 +1,36 @@
+CHOCCOFUN | MODELOS DA CENA FINAL
+Medidas propostas em metros. Conferir escala no motor.
+
+Maca: 2,05 × 0,66 × 0,86 (comprimento, largura, altura com colchão).
+  Estrutura metálica, rodas, trava no piso, grades laterais articuladas.
+  Separar colchão, manta e grades. Vinil_maca, aço e borracha nas rodas.
+  A manta acompanha o corpo sem atravessar as grades.
+Monitor: 0,34 × 0,20 × 0,28.
+  Fixação na parede, suporte articulado, tela separada da moldura.
+  Trocar tela ligada/desligada por material. Evitar brilho excessivo.
+Armário: 1,10 × 0,32 × 0,60.
+  Portas, dobradiças e puxadores separados, presos à parede.
+Luminária: 0,65 × 0,18 × 0,05.
+  Presa ao teto. Emissão suave e luz de cena separadas.
+Suporte de soro: 0,35 × 0,35 × 1,70.
+  Preferir fixação em trilho superior nesta versão estreita.
+Banco lateral: 1,20 × 0,34 × 0,85.
+  Estofado e cintos em peças separadas. Não bloquear o corredor.
+Bilhete: 0,09 × 0,05 m.
+  Malha fina com bordas e furos vazados. Dois materiais, frente e verso.
+Portas traseiras: duas folhas de aproximadamente 1,0 × 1,9 m.
+  Vidros separados, moldura e dobradiças visíveis.
+
+Enfermeira
+  T-pose em frente, perfil e costas. Uniforme azul-marinho sem marca.
+  Rig de ombros, cotovelos, punhos e dedos. Cabelo preso em peça própria.
+  Expressões suaves de atenção e acolhimento. Mandíbula, olhos e pálpebras animáveis.
+  Visemas de fala, inclusive língua quando visível em close.
+  Modelar boca, dentes e língua para fala. A câmera não pede close de rosto.
+  Animações: olhar monitor, olhar paciente, falar, repousar e sentar.
+  Durante deslocamento, usar banco e cinto.
+
+Nathan
+  Câmera ao nível dos olhos, sem exibir o rosto. Mãos com cinco dedos naturais.
+  Rig de dedos para segurar o bilhete. Conferir mão esquerda e relógio.
+  Não usar a referência artística como malha 3D pronta.

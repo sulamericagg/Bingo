@@ -1,0 +1,40 @@
+CHOCCOFUN | PACOTE DA AMBULÂNCIA
+
+referencias/
+  cena_despertar.jpg — quadro geral com enfermeira e maca.
+  cena_pov.jpg — ideia de mãos e bilhete em primeira pessoa.
+  interior_vazio.jpg — direção de arte do interior.
+  enfermeira_tpose.png — frente, perfil e costas para modelagem.
+  objetos.jpg — maca, monitor, armário, luminária, suporte e banco.
+As imagens são referências geradas. A arte plana do bilhete é a referência
+de texto e posição dos furos. A imagem de cena pode variar na tipografia.
+
+planta/
+  planta.png e planta.svg — distribuição proposta em metros.
+  corte_lateral.png — altura da maca e linha de visão.
+  Medidas internas propostas de 2,15 × 3,85 × 2,15 m.
+  Ajustar aos modelos finais e testar colisões da câmera e da enfermeira.
+
+bilhete/
+  bilhete_1_furos.png — versão da catraca.
+  bilhete_2_furos.png — versão do encerramento.
+  alpha_*.png — máscara dos furos para material ou recorte.
+  Desenho plano de referência inspirado no bilhete mostrado pelo usuário.
+  Dimensão proposta 90 × 50 mm. Usar a mesma arte nas duas cenas.
+
+texturas/
+  Sete materiais 1024 × 1024 com BaseColor, Normal_OpenGL, Roughness,
+  Height e Metallic. Mapas procedurais de referência, sem reflexos pintados.
+  BaseColor em sRGB. Outros mapas em Linear/Non-Color.
+  Normal em OpenGL (+Y). Ajustar escala UV e intensidade ao modelo.
+  Vinil para maca, tecido para manta e uniforme, plástico dos armários,
+  piso, aço e papel do bilhete. Metallic zero em materiais não metálicos.
+
+tela/
+  Monitor ligado e desligado. Usar a imagem ativa como emissão discreta.
+  Colocar vidro separado com rugosidade baixa. Reflexos vêm do material e da cena.
+  Números e traçados são gráficos fictícios de ambientação.
+
+ROTEIRO.txt — sequência, falas principais, alternativas e implementação.
+FICHA_MODELOS.txt — dimensões propostas, rig e materiais.
+SONS.txt — lista de efeitos e pontos de entrada.
