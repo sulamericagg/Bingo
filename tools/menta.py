@@ -13,7 +13,8 @@ ESC.update(tijolomenta=1.2,gradegelo=.8,gelo=1.3,geada=.6,manta=1.1)
 AMB=(1,.74,.46);FRIA=(.60,.86,1.);VERDE=(.25,1,.58);CAFE=(1,.56,.24);AZ=(.42,.74,.95)
 ZB=-1.2;BX=125.5;BM=4.5;MOLA=1.;CR=2.9                       # camara fria: eixo, meia largura, mola e subida do arco
 CDX,CDY,RD,ZD=141.6,31.2,5.4,.6                               # isolamento
-CAM=[(130.6,18.6),(133.0,18.3),(135.6,18.2),(137.9,19.2),(138.6,21.4),(138.0,23.6),(CDX+5.9*math.cos(math.radians(238)),CDY+5.9*math.sin(math.radians(238)))]
+ENT=235;_e=lambda r:(CDX+r*math.cos(math.radians(ENT)),CDY+r*math.sin(math.radians(ENT)))
+CAM=[(130.6,18.6),(133.0,18.3),(135.4,18.1),(137.4,19.0),(138.0,21.0),(137.3,23.1),_e(7.3),_e(5.9)]
 MV=1.6;MH=2.0;MC=3.0                                          # ventilacao: meia largura, parede reta, coroa
 FOSSO=(5.6,9.2);ESCADA=(10.2,12.9);GELOS=4.3
 VENTS=[(121.,23.2,90),(130.,24.6,-90),(121.,16.4,90),(130.,15.5,-90)]   # I II III IV
@@ -237,9 +238,12 @@ def monta():
     parede(P,[(130,13.6),(130,28.6)],fb,[(3.9,6.1,ZB,1.)],passo=99);parede(P,[(121,28.6),(121,13.6)],fb,passo=99)
     ys=[13.6+15*k/10 for k in range(11)];n=20;ar=[(-(BM)*math.cos(math.pi*k/n),CR*math.sin(math.pi*k/n),None) for k in range(n+1)]
     corre(P,'tijolomenta',[(BX,y,-1,0,y-13.6,MOLA) for y in ys],ar);chao('gradegelo',121,13.6,130,28.6,ZB,4,6)
+    PV=[(BX-BM*math.cos(math.pi*k/20),MOLA+CR*math.sin(math.pi*k/20)) for k in range(21)]
+    def vz(x):
+        i=min(19,max(0,sum(1 for q in PV if q[0]<=x+1e-6)-1));(a,b),(c,d)=PV[i],PV[i+1];return b+(d-b)*(x-a)/(c-a)
     def frontao(y,dirn,furos):
         """parede de ponta, com o topo acompanhando a abobada"""
-        xs=sorted({121.,130.}|{121+9*k/16 for k in range(17)}|{x for a,b,_,_ in furos for x in (a,b)})
+        xs=sorted({round(BX-BM*math.cos(math.pi*k/20),4) for k in range(21)}|{121.+k for k in range(10)}|{x for a,b,_,_ in furos for x in (a,b)})
         for a,b in zip(xs,xs[1:]):
             if b-a<1e-4: continue
             m=(a+b)/2;cz=[(ZB,None)];F_=[(c,d) for x0,x1,c,d in furos if x0<m<x1];z0=ZB;faixas=[]
@@ -310,7 +314,7 @@ def monta():
     for x,y,s,nx,ny in CV: rows.append((x,y,nx,ny,s,teto(s)))
     NI=[(2.6,1.05),(7.55,1.05)]   # nichos dos ventiladores grandes, na parede direita
     base=lambda s:-2.05 if FOSSO[0]-.02<=s<=FOSSO[1]+.02 else piso(s)-.02
-    ss=sorted({round(r[2],3) for r in rows}|{FOSSO[0],FOSSO[1],ESCADA[0],ESCADA[1]}|{round(c+k*w,3) for c,w in NI for k in (-1,-.5,0,.5,1)});R2=[]
+    ss=sorted({round(r[4],3) for r in rows}|{FOSSO[0],FOSSO[1],ESCADA[0],ESCADA[1]}|{round(c+k*w,3) for c,w in NI for k in (-1,-.5,0,.5,1)});R2=[]
     for s in ss: x,y,nx,ny=noS(s);R2.append((x,y,nx,ny,s,teto(s)))
     corre(P,'tijolomenta',R2,[p for p in prof if p[1]>=MH-1e-6])
     def lateral(sinal):
@@ -339,10 +343,10 @@ def monta():
         a,b=noS(s,-MV),noS(s,MV);v=[(a[0],a[1],-2.0),(b[0],b[1],-2.0),(b[0],b[1],ZB-.10),(a[0],a[1],ZB-.10)];quad(P,'tijolomenta',*(v if d<0 else v[::-1]) if 0 else (v[::-1] if d<0 else v));m=noS(s,0);rz=math.degrees(math.atan2(m[3],m[2]));caixa(P,'granito',-MV,-.13,ZB-.12,MV,.05,ZB+.022,.015,2,T(m[0],m[1],0)@R('Z',rz)@(R('Z',0) if d>0 else R('Z',180)))
     n=9
     for k in range(n):
-        s0=ESCADA[0]+.3*k;s1=s0+.33;z=ZB+.2*(k+1);a,b,c,d=noS(s0,-MV),noS(min(s1,LV),-MV),noS(min(s1,LV),MV),noS(s0,MV);p=lambda q,z:(q[0],q[1],z);quad(P,'granito',p(a,z),p(b,z),p(c,z),p(d,z));quad(P,'granito',p(d,z-.2),p(a,z-.2),p(a,z),p(d,z)) if 0 else quad(P,'granito',p(a,z-.2),p(a,z),p(d,z),p(d,z-.2)) if 0 else quad(P,'granito',p(d,z-.2),p(d,z),p(a,z),p(a,z-.2))
+        s0=ESCADA[0]+.3*k;s1=s0+.33;z=ZB+.2*(k+1);a,b,c,d=noS(s0,-MV),noS(min(s1,LV),-MV),noS(min(s1,LV),MV),noS(s0,MV);p=lambda q,z:(q[0],q[1],z);quad(P,'granito',p(a,z),p(b,z),p(c,z),p(d,z));quad(P,'granito',p(d,z-.2),p(a,z-.2),p(a,z),p(d,z)) if 0 else quad(P,'granito',p(a,z-.2),p(a,z),p(d,z),p(d,z-.2)) if 0 else quad(P,'granito',p(d,z-.2),p(a,z-.2),p(a,z),p(d,z))
         m=noS(s0+.03,0);rz=math.degrees(math.atan2(m[3],m[2]));caixa(P,'latao',-MV+.02,-.018,z-.014,MV-.02,.022,z+.008,.004,1,T(m[0],m[1],0)@R('Z',rz))
     for w in (-1.46,1.46): rail(P,[(*noS(s,w)[:2],piso(s)+.02) for s in [ESCADA[0]+.15+(ESCADA[1]-ESCADA[0]-.1)*k/7 for k in range(8)]],.94,1.0)
-    for s in (.25,3.15,5.45,9.35,13.35):   # nervuras
+    for s in (.25,5.45,9.35,13.2):   # nervuras
         x,y,nx,ny=noS(s);tz=teto(s);Mn=T(x,y,0)@R('Z',math.degrees(math.atan2(ny,nx)));m=14;A=[(MV*math.cos(math.pi*k/m),MH+(MC-MH)*math.sin(math.pi*k/m)) for k in range(m+1)];I=[((MV-.10)*math.cos(math.pi*k/m),MH+(MC-MH-.10)*math.sin(math.pi*k/m)) for k in range(m+1)];g=lambda q,yy:tuple(Mn@Vector((q[0],yy,q[1]+tz)))
         for k in range(m): quad(P,'granito',g(I[k],-.12),g(I[k],.12),g(I[k+1],.12),g(I[k+1],-.12));quad(P,'granito',g(A[k],-.12),g(I[k],-.12),g(I[k+1],-.12),g(A[k+1],-.12));quad(P,'granito',g(I[k],.12),g(A[k],.12),g(A[k+1],.12),g(I[k+1],.12))
         for w in (-1,1): caixa(P,'granito',w*MV-(.10 if w>0 else 0),-.12,piso(s),w*MV+(.10 if w<0 else 0),.12,tz+MH+.01,.012,1,Mn)
@@ -360,17 +364,17 @@ def monta():
     for u,g_ in ((-.14,30),(.14,-60)): Mk=Mt@T(u,-.475,1.42)@R('X',90);torno(P,'latao',[(0,0),(.07,0),(.07,.03),(.06,.038),(.06,.016),(0,.016)],22,Mk);cil(P,'marfim',.059,.012,.018,20,Mk);caixa(P,'ferro',-.003,-.008,.020,.003,.050,.023,.001,1,Mk@R('Z',g_))
     a=noS(.90,MV-.25);b=noS(2.6,MV-.25);COL.append([min(a[0],b[0]),min(a[1],b[1])-.22,max(a[0],b[0]),max(a[1],b[1])+.4]);D['mesaR']=math.degrees(math.atan2(ny,nx))-90
     c=Mt@Vector((.0,-.2,1.62));capa(P,c.x,c.y,c.z-.01,.55,.16,.07,80);D['bocas']=[];D['docA']=[round(v,3) for v in (Mt@Vector((.0,-.10,1.66)))]
-    for k,s in enumerate((.95,3.75,5.15)):   # bocas de ar no alto, e a chapa redonda de cada uma na parede
+    for k,s in enumerate((.72,3.35,5.0)):   # bocas de ar no alto, e a chapa redonda de cada uma na parede
         sb=(.95,3.75,7.0)[k];x,y,nx,ny=noS(sb,.42);Mb=T(x,y,ZB+2.70);caixa(P,'zinco',-.30,-.14,-.14,.30,.14,.12,.03,2,Mb@R('Z',math.degrees(math.atan2(ny,nx))));torno(P,'latao',[(.10,-.12),(.11,-.20),(.20,-.36),(.215,-.37),(.20,-.345),(.09,-.19)],24,Mb);torno(P,'cacau',[(0,-.22),(.11,-.22)][::-1],20,Mb);[pingente(P,x+.19*math.cos(a),y+.19*math.sin(a),ZB+2.35,rg.uniform(.05,.20),.012,rg) for a in (.4,1.6,2.9,4.1,5.5)]
         x2,y2,n2,m2=noS(s,MV);rz=math.degrees(math.atan2(m2,n2))-90;Mq=T(x2,y2,ZB+1.55)@R('Z',rz)@R('X',90);torno(P,'latao',[(.19,-.01),(.245,-.01),(.245,.035),(.225,.05),(.19,.03),(.19,-.01)],30,Mq);torno(P,'geada',[(0,.02),(.19,.016)][::1] if 0 else [(.192,.012),(.12,.022),(0,.026)],24,Mq);[cil(P,'ferro',.012,.03,.052,6,Mq@T(.222*math.cos(a),.222*math.sin(a),0)) for a in (.785,2.356,3.927,5.498)];D['bocas'].append([round(x,3),round(y,3),round(ZB+2.34,3),round(x2,3),round(y2,3),round(ZB+1.55,3),round(rz,2)])
     for s,w in ((.7,1),(3.5,-1),(4.9,1),(5.0,-1),(9.7,1),(9.8,-1),(12.2,1),(13.6,-1),(4.95,-1)): x,y,nx,ny=noS(s,w*(MV-.05));tufo(P,x,y,piso(s),-nx*w,-ny*w,.5,9,rg.uniform(.2,.34),rg)
     for w,a,b,sd in ((-1,.2,1.4,31),(-1,3.8,5.5,32),(1,2.9,5.5,33),(1,9.3,10.15,34),(-1,9.3,10.15,35)): N=[noS(a+(b-a)*k/6,w*MV) for k in range(7)];N=N if w<0 else N[::-1];borda(P,[(q[0],q[1],ZB) for q in N],.55,.36,sd,corta=.15)
     for k in range(46): s=rg.uniform(.4,12.8);w=rg.uniform(-1.25,1.25);x,y,_,_=noS(s,w);pingente(P,x,y,teto(s)+MH+(MC-MH)*math.sqrt(1-(w/MV)**2)+.02,rg.choice((.08,.14,.2,.34,.5)),rg.uniform(.014,.032),rg)
-    for s in (3.15,9.9): x,y,nx,ny=noS(s,-MV+.02) if s<5 else noS(s,MV-.02);w=-1 if s<5 else 1;luminaria(P,P,x-nx*w*.08,y-ny*w*.08,ZB+2.0,(-nx*w,-ny*w),.95);L['M'].append(((x-nx*w*.42,y-ny*w*.42,ZB+1.95),8,.07,AMB if s<5 else FRIA))
+    for s in (.92,9.9): x,y,nx,ny=noS(s,-MV+.02) if s<5 else noS(s,MV-.02);w=-1 if s<5 else 1;luminaria(P,P,x-nx*w*.08,y-ny*w*.08,ZB+2.0,(-nx*w,-ny*w),.95);L['M'].append(((x-nx*w*.42,y-ny*w*.42,ZB+1.95),8,.07,AMB if s<5 else FRIA))
     L['Mr'].append(((*noS(7.4)[:2],-.4),3.5,.3,VERDE))
     # ============================================================ D: camara de isolamento
     fd=[(ZD,ZD+.26,'vinho'),(ZD+.26,ZD+1.72,'tijolomenta'),(ZD+1.72,ZD+1.84,'vinho'),(ZD+1.84,ZD+3.0,'tijolomenta')];nd=72;A=arco(CDX,CDY,RD,0,360,nd);Lt=2*nd*RD*math.sin(math.pi/nd);S_=lambda g:Lt*(g%360)/360;hc=math.degrees(math.asin(1.5/RD));he=math.degrees(math.asin(1.1/RD));hp=math.degrees(math.asin(.8/RD))
-    parede(P,A,fd,[(S_(90-hc),S_(90+hc),ZD,ZD+2.5),(S_(238-he),S_(238+he),ZD,ZD+2.2),(0,S_(hp),ZD,ZD+2.3),(S_(360-hp),Lt,ZD,ZD+2.3)],passo=99)
+    parede(P,A,fd,[(S_(90-hc),S_(90+hc),ZD,ZD+2.5),(S_(ENT-he),S_(ENT+he),ZD,ZD+2.2),(0,S_(hp),ZD,ZD+2.3),(S_(360-hp),Lt,ZD,ZD+2.3)],passo=99)
     for a,b in ((1.2,2.6),(2.6,4.0),(4.0,RD)):
         for k in range(36): g,h=k*10,k*10+10;quad(P,'gradegelo',(*pol(a,g),ZD),(*pol(b,g),ZD),(*pol(b,h),ZD),(*pol(a,h),ZD))
     DO=[(RD,ZD+3.0),(4.9,ZD+3.75),(4.0,ZD+4.35),(2.8,ZD+4.80),(1.4,ZD+5.0),(0,ZD+5.05)];torno(P,'tijolomenta',DO[::-1],48,T(CDX,CDY,0)) if 0 else None
@@ -385,7 +389,7 @@ def monta():
             for s in (-1,1): v=[tuple(M@Vector(p)) for p in ((a,s*.11,b),(e_,s*.11,f_),(i,s*.11,j_),(c,s*.11,d))];quad(P,'granito',*(v if s<0 else v[::-1]))
             quad(P,'granito',*[tuple(M@Vector(p)) for p in ((e_,.11,f_),(e_,-.11,f_),(i,-.11,j_),(i,.11,j_))][::-1])
         if k not in (1,2): x,y=pol(RD,g);pilar(P,'granito',x,y,g-90,ZD,ZD+2.96,.30,.13)
-    Mv=T(*pol(RD*math.cos(math.radians(he)),238),ZD)@R('Z',238-90);vao(P,Mv,2.2,2.2,5.9-RD*math.cos(math.radians(he))+.002);moldura(Mv,2.2,2.2);caixa(P,'madeira',-.9,-.16,2.36,.9,-.12,2.90,.01,1,Mv);PL(P,'art_placa_isolamento',*[tuple(Mv@Vector(v)) for v in ((-.86,-.163,2.39),(.86,-.163,2.39),(.86,-.163,2.87),(-.86,-.163,2.87))])
+    Mv=T(*pol(RD*math.cos(math.radians(he)),ENT),ZD)@R('Z',ENT-90);vao(P,Mv,2.2,2.2,5.9-RD*math.cos(math.radians(he))+.002);moldura(Mv,2.2,2.2);caixa(P,'madeira',-.9,-.16,2.36,.9,-.12,2.90,.01,1,Mv);PL(P,'art_placa_isolamento',*[tuple(Mv@Vector(v)) for v in ((-.86,-.163,2.39),(.86,-.163,2.39),(.86,-.163,2.87),(-.86,-.163,2.87))])
     # tanque de menta no meio, coberto de gelo
     M=T(CDX,CDY,0);torno(P,'zinco',[(1.22,ZD+.30),(1.25,ZD+.34),(1.25,ZD+2.55),(1.20,ZD+2.72),(.95,ZD+2.92),(.5,ZD+3.03),(0,ZD+3.05)],40,M);torno(P,'granito',[(0,ZD),(1.38,ZD),(1.38,ZD+.26),(1.34,ZD+.31),(1.2,ZD+.31)],40,M)
     for z in (.62,1.45,2.35): torno(P,'latao',[(1.245,ZD+z-.035),(1.285,ZD+z-.035),(1.285,ZD+z+.035),(1.245,ZD+z+.035),(1.245,ZD+z-.035)],40,M)
@@ -394,7 +398,7 @@ def monta():
     capa(P,CDX,CDY,ZD+2.86,1.16,1.16,.22,99,40,6);[tufo(P,CDX+1.2*math.cos(a),CDY+1.2*math.sin(a),ZD+2.66,math.cos(a),math.sin(a),.35,7,rg.uniform(.16,.30),rg) for a in [k*.57 for k in range(11)]]
     for k in range(40): a=2*math.pi*k/40+rg.uniform(-.05,.05);z=rg.choice((.585,1.415,2.315));pingente(P,CDX+1.285*math.cos(a),CDY+1.285*math.sin(a),ZD+z,rg.uniform(.05,.34),rg.uniform(.012,.024),rg)
     for g in range(0,360,40): x,y=pol(1.40,g+rg.uniform(-9,9));tufo(P,x,y,ZD,math.cos(math.radians(g)),math.sin(math.radians(g)),.5,8,rg.uniform(.18,.34),rg)
-    COL.append([CDX,CDY,1.42]);Mk=M@R('Z',238);caixa(P,'vinho',1.22,-.24,ZD+1.0,1.36,.24,ZD+1.36,.02,2,Mk)
+    COL.append([CDX,CDY,1.42]);Mk=M@R('Z',ENT);caixa(P,'vinho',1.22,-.24,ZD+1.0,1.36,.24,ZD+1.36,.02,2,Mk)
     for i,w in enumerate((-.12,.12)): Mg=Mk@T(1.36,w,ZD+1.18)@R('Y',90);torno(P,'latao',[(0,0),(.095,0),(.095,.03),(.082,.04),(.082,.016),(0,.016)],24,Mg);cil(P,'marfim',.081,.012,.018,22,Mg);caixa(P,'ferro',-.003,-.01,.020,.003,.068,.024,.001,1,Mg@R('Z',100+70*i))
     # anel escuro: paineis acolchoados entre montantes, no lado leste
     G0,G1,rp=-56,50,3.35;ng=12
