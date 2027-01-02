@@ -1,0 +1,35 @@
+Oliver Blackwood em 1930: o que foi usado e com que licenca
+
+- Cabeca, dentes, lingua, olhos, cilios e formas do rosto: ICT-FaceKit, USC Institute for Creative Technologies.
+  https://github.com/USC-ICT/ICT-FaceKit  Licenca MIT (texto completo abaixo; ele precisa acompanhar o modelo).
+  A malha foi ajustada a prancha do personagem por codigo deste repositorio.
+- Maos: MakeHuman / MPFB, malha base, alvos "macrodetails" e pesos do esqueleto "game_engine".
+  https://github.com/makehumancommunity/mpfb2 (pasta src/mpfb/data). Licenca CC0 1.0. A pele das maos e gerada por codigo.
+- Cardigan, camisa, gravata, calca, sapatos, meias, relogio, broche e cabelo: modelados por codigo neste repositorio.
+- Cor do rosto e dos olhos e desenho das mechas: tirados das pranchas do personagem, que sao do dono do jogo e nao estao neste repositorio.
+- Texturas da roupa, das maos, da boca, dos cilios e do cabelo: geradas por codigo.
+- Ferramenta usada so para medir pontos do rosto (nao vai no jogo): MediaPipe Face Landmarker, Apache 2.0.
+- Nenhum modelo, textura ou movimento de outro jogo ou filme. Nada com clausula nao comercial.
+
+----- ICT-FaceKit -----
+MIT License
+
+Copyright (c) 2020 USC Institute for Creative Technologies
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
