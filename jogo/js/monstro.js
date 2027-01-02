@@ -29,6 +29,7 @@ export class Monstro{
   atual(dt,j){ const T=U.uT.value; this.t+=dt; if(this.est==='dormindo'){ this.g.visible=false; U.uPc.value.setRGB(0,0,0); return; } this.g.visible=true; let alvo=null,vel=0,giro=2.2; const dj=Math.hypot(j.x-this.x,j.y-this.y); const alto=j.z>1.2; const fr=Math.cos(this.ang(j.x,j.y)-this.dir);
     const vendo=!alto&&dj<15&&(fr>-.15||dj<3.2)&&M.ve(this.x,this.y,1.5,j.x,j.y,j.agachado?.85:1.5), ouve=!alto&&dj<(j.barulho||0);
     if(this.est!=='nasce'&&(this.un.uAf.value||this.un.uBra.value.x)){ this.un.uAf.value=0; this.un.uBra.value.set(0,0); this.pu=null; this.erg=0; }
+    if(this.chamou&&['ronda','aviso','caca','procura'].includes(this.est)) this.chama(); // tocou o sino enquanto ela ainda se formava
     switch(this.est){
       case 'nasce': this.nasce(dt); break;
       case 'formando': if(this.t<1.7){ const k=cl(this.t/1.5,0,1); this.y=13.75-1.75*sm(k); this.x=45.2; this.alt=1.75*(1-k*k); this.assenta(); if(k>=1&&!this.b1){ this.b1=1; this.som('pancada',.8); this.treme?.(.35); } break; } this.alt=0; this.forma=Math.min(1,this.forma+dt/3.6); if(this.forma>=1){ this.muda('ronda'); } break;
@@ -63,7 +64,7 @@ export class Monstro{
     this.pu=[mao(0,3.65,3.98,1),mao(1,1.05,2.35,-1)]; for(const i of [2,3]){ const q=this.patas[i]; q.p.copy(this.mundo(q.b)); q.p.y=q.b.y; q.t=1; } this.erg=.55*(1-R(6.6,8.4))-.42*R(9.0,9.3)*(1-R(10.4,11));
     bt(1.05,()=>{ this.som('desmancha',.8); this.som('pancada',.7); this.treme?.(.5); }); bt(2.5,()=>{ this.som('pancada',1); this.treme?.(.75); this.po?.(this.patas[1].p.x,this.patas[1].p.z,1.3); }); bt(2.85,()=>this.som('arrasta0',.8)); bt(3.66,()=>this.som('desmancha',.7)); bt(4.13,()=>{ this.som('pancada',1); this.treme?.(.9); this.po?.(this.patas[0].p.x,this.patas[0].p.z,1.3); }); bt(4.5,()=>this.som('arrasta1',.8)); bt(5.4,()=>this.som('forma',1)); bt(6.6,()=>this.som('rosnado1',.9)); bt(9.05,()=>{ this.som('rugido',1); this.treme?.(1); }); }
   pronto(){ this.alt=0;this.forma=1;this.cai=this.molha=0;this.pu=null;this.erg=0;this.un.uAf.value=0;this.un.uBra.value.set(0,0);this.assenta();this.muda('ronda'); }
-  chama(){ if(['nasce','dormindo','formando','caindo','banho','monte','remonta','guarda','mata'].includes(this.est)) return; this.muda('sino'); this.som('rosnado1',1); this.vai(41,8); }
+  chama(){ this.chamou=['nasce','formando','monte','remonta'].includes(this.est); if(['nasce','dormindo','formando','caindo','banho','monte','remonta','guarda','mata'].includes(this.est)) return; this.muda('sino'); this.som('rosnado1',1); this.vai(41,8); }
   cega(){ if(!['caca','aviso','ronda','procura'].includes(this.est)) return false; this.muda('cego'); this.som('rosnado2',1); return true; }
   anda(dt,T){ const o=this.os,ix=this.ix,viva=1-sm(this.cai*1.4); const ciclo=cl(.62-this.v*.085,.26,.62); this.soco=Math.max(0,(this.soco||0)-dt*2.2); // passos
     const gr=[[0,3],[1,2]]; const algum=this.patas.some(q=>q.t<1); this.g.updateMatrixWorld(); const fx=Math.sin(this.dir)*this.v,fz=-Math.cos(this.dir)*this.v;
