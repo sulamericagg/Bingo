@@ -1,0 +1,143 @@
+CHOCCOFUN | FASE 6 — CAFE
+
+Contexto: fábrica nos Apalaches, fechada em dezembro de 1930. Exploração em 2027.
+Terror em primeira pessoa para celular e PC. Sem armas e sem barra de vida.
+O gancho apenas puxa e solta objetos marcados. As falhas geram reação ambiental.
+Duração de projeto: 12 a 18 minutos, a validar em teste com jogadores.
+
+ESPAÇO
+Centro: Torrefação central, raio 18 m. Anéis em +0, +4 e +8 m.
+Escada central e passarela norte ligam os anéis. Corredores radiais têm 2,1 m de largura.
+Dimensões abaixo são comprimento radial × largura tangencial. Cantos chanfrados.
+Cada percurso entre duas áreas passa pelo anel e, se necessário, pela escada.
+As imagens de ambiente são referências artísticas. Usar a planta para as medidas.
+
+1. Doca dos vagões | 15 × 12 m | piso +0 m
+   Pista visível: O vagão está parado no trilho. Uma placa de manutenção mostra a saída pela galeria curva.
+2. Pesagem de grãos | 12 × 10 m | piso +0 m
+   Pista visível: Pesos gravados nos cestos indicam a carga exigida pelo balancim.
+3. Galeria dos torrefadores | 15 × 12 m | piso +4 m
+   Pista visível: O fluxo de grãos gravado na máquina aponta a ordem das bandejas.
+4. Separação por peso | 12 × 10 m | piso +4 m
+   Pista visível: As marcas de nível no visor mostram a distribuição correta dos grãos.
+5. Mesa de manobra | 12 × 10 m | piso +8 m
+   Pista visível: O desenho dos trilhos mostra o desvio que leva à doca de saída.
+6. Passagem de carga | 14 × 11 m | piso +8 m
+   Pista visível: Uma janela permite observar o caminho do vagão e a posição da criatura.
+
+ROTEIRO E ESTADOS
+0–2 min | 1 → centro
+Inspecionar o vagão. Batidas lentas vêm de um tambor. A criatura parece um equipamento parado.
+Primeiro sinal sonoro, sem ataque.
+
+2–5 min | centro → 2 → 4
+No 2, ler o peso exigido e retirar o cesto correspondente com o gancho. No 4, pendurar o cesto no balancim até o nível indicado.
+Peso errado faz a bandeja descer e retornar. O indicador mostra a diferença.
+
+5–8 min | 4 → centro → 3 → centro
+A balança libera as bandejas do 3. Deslizar as bandejas na direção do fluxo gravado. O calor narrativo faz a criatura mudar de tambor.
+Uma bandeja fora da guia emperra sem dano; a marca mostra o encaixe.
+
+8–11 min | centro → 5 → 6 → centro
+No 5, usar o mapa de trilhos para posicionar o desvio. No 6, confirmar pela janela a rota livre. O caminho retorna à doca.
+Desvio errado sinaliza luz âmbar e permite corrigir.
+
+11–16 min | centro → 1 → fuga
+Entrar no vagão. A criatura ouve a partida e persegue pelos trilhos. O jogador recolhe a alça de carga com o gancho para liberar o trajeto e chega à doca de saída.
+A perseguição usa aviso sonoro e uma retomada no início do vagão.
+
+PUZZLES POR ÁREA
+P1 — Doca dos vagões
+Pista: Mapa de manutenção na doca.
+Solução: Inspecionar vagão e rota.
+Erro: Sem partida antes dos circuitos de carga.
+Recompensa: Acesso ao anel.
+
+P2 — Pesagem de grãos
+Pista: Pesos gravados nos cestos.
+Solução: Puxar com o gancho o cesto que corresponde à marca.
+Erro: Cesto volta ao suporte.
+Recompensa: Cesto correto disponível.
+
+P3 — Galeria dos torrefadores
+Pista: Setas gravadas nas bandejas.
+Solução: Deslizar bandejas segundo o fluxo dos grãos.
+Erro: Bandeja retorna ao trilho.
+Recompensa: Torrefador libera a linha de carga.
+
+P4 — Separação por peso
+Pista: Visor graduado no balancim.
+Solução: Pendurar o cesto até o ponteiro entrar na faixa.
+Erro: Balança devolve o cesto para nova tentativa.
+Recompensa: Libera bandejas da área 3.
+
+P5 — Mesa de manobra
+Pista: Mapa gravado dos trilhos.
+Solução: Posicionar o desvio no ramo da saída.
+Erro: Luz âmbar e desvio volta.
+Recompensa: Trilho de saída conectado.
+
+P6 — Passagem de carga
+Pista: Janela da galeria e sinal de rota.
+Solução: Confirmar a rota livre na janela.
+Erro: Sinal mostra bloqueio local.
+Recompensa: Partida liberada na doca; fuga no vagão.
+
+MUDANÇAS NO CENTRO
+• Tambores imóveis.
+• Após 4 e 3, bandejas se movem.
+• Após 5, o desvio muda.
+• Na fuga, luzes passam pelas janelas.
+
+CRIATURA
+Criatura do café
+Antecipação por som e sombra. Usar no máximo um susto grande a cada 5 minutos.
+Entre sustos, sustentar tensão com sinais pequenos e oportunidades de observar.
+O gancho não causa dano e não é usado como arma.
+
+TRÊS MOMENTOS DE IMPACTO
+• Revelação dos torrefadores gigantes.
+• A balança move uma bandeja sobre o salão.
+• Fuga em vagão por uma curva elevada.
+
+PONTOS DE SALVAMENTO
+• Entrada da doca.
+• Anel após liberar bandejas.
+• Vagão antes da partida.
+Salvar estado dos puzzles, localização segura, mudanças do centro e posição de retomada.
+Em fuga, reiniciar no último ponto seguro, sem perda dos puzzles concluídos.
+
+FALAS DE NATHAN
+• Essas batidas vêm dos tambores.
+• A balança ainda funciona.
+• O vagão é a única saída daqui.
+
+VOZ DO PASSEIO
+• Distribua os grãos conforme a marca de peso.
+• Mantenha a carga dentro do vagão.
+• A torrefação agradece sua visita.
+A identidade da voz não é revelada nesta fase.
+
+SONS
+• Batidas metálicas espaçadas
+• grãos no cesto
+• balança
+• bandeja no trilho
+• rodas do vagão
+• batida de perseguição
+
+CONTROLES
+Celular: analógico esquerdo move, arrasto direito olha. Botão contextual interage.
+Gancho: botão segurar para selecionar e puxar, soltar para largar. Alvo com contorno.
+PC: WASD move, mouse olha, E interage, segurar e soltar botão contextual do gancho.
+Ajustar tamanho e posição do HUD. Legendas e sinais visuais acompanham sons importantes.
+As interações críticas devem funcionar com toque único alternativo ao segurar.
+
+MODELAGEM E IMPLEMENTAÇÃO
+Fixar passarelas a pilares, corrimãos a bases e dutos a suportes. Evitar peças flutuantes.
+Planta mostra três níveis com coordenadas em metros. Corte A–A atravessa áreas 1 e 4.
+A prancha objetos.png fornece vistas esquemáticas e dimensões de largura × profundidade × altura.
+objetos_referencia_3d.jpg é uma referência artística em perspectiva. Conferir medidas na prancha.
+Ambientes gerados são referências visuais, sem correspondência geométrica exata com as plantas.
+Testar colisão, acessibilidade, leitura das pistas, repetição dos retornos e duração real.
+Em celular, usar LOD, iluminação pré-calculada onde possível e texturas compartilhadas.

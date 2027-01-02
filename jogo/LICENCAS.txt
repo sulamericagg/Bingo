@@ -17,3 +17,6 @@ Mapa-mundi do globo: Natural Earth (dominio publico).
 Sons CC0 do Freesound: florianreichelt 459964, daboy291 138091, IENBA 698697, tonmayster 685111, TRP 616840, qubodup 741035, Pipelenisf 620616
 Texturas ambientCG (CC0). Texturas Poly Haven (CC0): dark_wooden_planks, old_planks_02, hessian_230, rusty_metal_04, herringbone_parquet, dark_wood, leather_red_02, decrepit_wallpaper, rock_face_03, metal_plate_02, wood_textured_concrete, long_white_tiles, green_metal_rust, blue_metal_plate, rusty_metal_02, leafy_grass, asphalt_02, pine_bark. Fontes Limelight, Barlow Condensed e La Belle Aurore (Kimberly Geswein) (OFL 1.1). three.js (MIT).
 Musicas: trilha original da Team Ross Productions. Todos os direitos reservados.
+
+Curva de cor AgX (aproximacao minima)
+  Benjamin Wrensch, licenca MIT - https://iolite-engine.com/blog_posts/minimal_agx_implementation

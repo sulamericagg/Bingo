@@ -1,0 +1,144 @@
+CHOCCOFUN | FASE 9 — FINAL
+
+Contexto: fábrica nos Apalaches, fechada em dezembro de 1930. Exploração em 2027.
+Terror em primeira pessoa para celular e PC. Sem armas e sem barra de vida.
+O gancho apenas puxa e solta objetos marcados. As falhas geram reação ambiental.
+Duração de projeto: 12 a 18 minutos, a validar em teste com jogadores.
+
+ESPAÇO
+Centro: Arena de contenção, raio 22 m. Anéis em +0, +4 e +8 m.
+Escada central e passarela norte ligam os anéis. Corredores radiais têm 2,1 m de largura.
+Dimensões abaixo são comprimento radial × largura tangencial. Cantos chanfrados.
+Cada percurso entre duas áreas passa pelo anel e, se necessário, pela escada.
+As imagens de ambiente são referências artísticas. Usar a planta para as medidas.
+
+1. Câmara das cápsulas | 15 × 13 m | piso +0 m
+   Pista visível: A parede circular rompe e revela a arena. A saída da câmara desemboca no anel inferior.
+2. Tomada de ar | 12 × 10 m | piso +0 m
+   Pista visível: A grelha aponta para o fluxo de ar. Acionar o ventilador auxiliar revela o caminho até a extração.
+3. Galeria de extração | 13 × 11 m | piso +4 m
+   Pista visível: O indicador de fluxo fica vermelho. Alinhar os dutos móveis com as marcas de fumaça para limpar o anel.
+4. Ponte suspensa | 15 × 11 m | piso +4 m
+   Pista visível: O ponto de pega tem aro de latão. Puxar a ponte com o gancho e soltar no encaixe marcado.
+5. Reserva fria | 12 × 10 m | piso +8 m
+   Pista visível: O diagrama gravado mostra a sequência ponte, frio e trava. Liberar o frio estabiliza a ponte.
+6. Galeria de relés | 14 × 12 m | piso +8 m
+   Pista visível: As linhas gravadas ligam três módulos às zonas da arena. Conectar os módulos pela continuidade visível.
+
+ROTEIRO E ESTADOS
+0–2 min | 1 → centro
+Victor desperta, rompe a parede da câmara e desaparece no volume da arena. O jogador sobe pelo núcleo de escadas.
+O estrondo denuncia a direção. A parede rachada enquadra a saída.
+
+2–5 min | centro → 2 → 3 → centro
+No 2, encaixar a tomada auxiliar. No 3, orientar os dutos pelas marcas de fluxo. Voltar ao centro após a névoa baixar.
+Se o duto estiver errado, o indicador pulsa e a névoa volta lentamente. O jogador pode tentar de novo.
+
+5–9 min | centro → 4 → 5 → 4 → centro
+No 4, puxar a ponte com o gancho e soltar no encaixe. No 5, liberar o circuito frio. A ponte estabilizada abre a passagem superior.
+A ponte fora do encaixe retorna devagar. A marca no trilho mostra a posição correta.
+
+9–13 min | centro → 6 → centro
+No 6, ler as linhas do painel e conectar os módulos de relés. Cada ligação correta reduz a atividade de um setor. Voltar ao anel.
+Uma ligação incorreta apaga só o módulo local. O diagrama fica disponível.
+
+13–16 min | centro → saída de cena
+O sistema de contenção entra em sobrecarga narrativa. Victor cai e parece imóvel. A estrutura cede, a fumaça verde entra, Nathan tosse e desmaia. Tela preta, som de arrastar e vozes. Acorda na ambulância com o bilhete de dois furos.
+Nunca mostrar sobrevivência nem explicar o segundo furo.
+
+PUZZLES POR ÁREA
+P1 — Câmara das cápsulas
+Pista: Fissura e corrente de ar na parede.
+Solução: Atravessar a abertura após a ruptura roteirizada.
+Erro: A passagem fica bloqueada até terminar a cena.
+Recompensa: Acesso ao anel inferior.
+
+P2 — Tomada de ar
+Pista: Seta de fluxo na tomada.
+Solução: Encaixar a tomada auxiliar no suporte.
+Erro: Conector retorna; seta permanece visível.
+Recompensa: Ventilador auxiliar ativo.
+
+P3 — Galeria de extração
+Pista: Marcas de fumaça nos dutos.
+Solução: Girar os dutos móveis até coincidir as faixas.
+Erro: Névoa retorna lentamente e o visor pisca.
+Recompensa: Anel livre de névoa.
+
+P4 — Ponte suspensa
+Pista: Aro de latão e marca na calha.
+Solução: Puxar a ponte pelo aro e soltar na marca.
+Erro: Ponte recolhe lentamente sem prender o jogador.
+Recompensa: Ponte posicionada.
+
+P5 — Reserva fria
+Pista: Diagrama ponte → frio → trava.
+Solução: Liberar o circuito frio depois de posicionar a ponte.
+Erro: Indicador âmbar pede a ponte na posição.
+Recompensa: Ponte travada e passagem superior aberta.
+
+P6 — Galeria de relés
+Pista: Linhas gravadas até três módulos.
+Solução: Conectar os módulos pelas linhas correspondentes.
+Erro: Somente o módulo errado apaga.
+Recompensa: Contenção inicia sequência final.
+
+MUDANÇAS NO CENTRO
+• Inicial, névoa verde e parede rompida.
+• Após 3, visibilidade melhora.
+• Após 5, ponte fica estável.
+• Após 6, luzes da contenção pulsam e a estrutura cede.
+
+CRIATURA
+Victor mutado
+Antecipação por som e sombra. Usar no máximo um susto grande a cada 5 minutos.
+Entre sustos, sustentar tensão com sinais pequenos e oportunidades de observar.
+O gancho não causa dano e não é usado como arma.
+
+TRÊS MOMENTOS DE IMPACTO
+• Ruptura da parede circular revela o vazio monumental.
+• A névoa se dissipa e mostra os três níveis.
+• A queda aparente de Victor precede o desabamento.
+
+PONTOS DE SALVAMENTO
+• Entrada da câmara antes da ruptura.
+• Anel após extração.
+• Anel após ponte estabilizada.
+• Antes da sequência final dos relés.
+Salvar estado dos puzzles, localização segura, mudanças do centro e posição de retomada.
+Em fuga, reiniciar no último ponto seguro, sem perda dos puzzles concluídos.
+
+FALAS DE NATHAN
+• O ar está pesado. Preciso ligar a extração.
+• A ponte está presa. O frio deve segurar a trava.
+• Aquelas linhas chegam até o centro.
+
+VOZ DO PASSEIO
+• A contenção solicita circulação de ar.
+• Aguarde a estabilização da ponte.
+• Agradecemos sua visita à ChoccoFun.
+A identidade da voz não é revelada nesta fase.
+
+SONS
+• Ruptura da parede
+• ventilação em camadas
+• corrente e encaixe
+• cristais de frio
+• relés cerâmicos
+• tosse, arrasto e vozes na tela preta
+
+CONTROLES
+Celular: analógico esquerdo move, arrasto direito olha. Botão contextual interage.
+Gancho: botão segurar para selecionar e puxar, soltar para largar. Alvo com contorno.
+PC: WASD move, mouse olha, E interage, segurar e soltar botão contextual do gancho.
+Ajustar tamanho e posição do HUD. Legendas e sinais visuais acompanham sons importantes.
+As interações críticas devem funcionar com toque único alternativo ao segurar.
+
+MODELAGEM E IMPLEMENTAÇÃO
+Fixar passarelas a pilares, corrimãos a bases e dutos a suportes. Evitar peças flutuantes.
+Planta mostra três níveis com coordenadas em metros. Corte A–A atravessa áreas 1 e 4.
+A prancha objetos.png fornece vistas esquemáticas e dimensões de largura × profundidade × altura.
+objetos_referencia_3d.jpg é uma referência artística em perspectiva. Conferir medidas na prancha.
+Ambientes gerados são referências visuais, sem correspondência geométrica exata com as plantas.
+Testar colisão, acessibilidade, leitura das pistas, repetição dos retornos e duração real.
+Em celular, usar LOD, iluminação pré-calculada onde possível e texturas compartilhadas.

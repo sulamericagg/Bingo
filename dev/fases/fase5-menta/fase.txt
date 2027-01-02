@@ -1,0 +1,143 @@
+CHOCCOFUN | FASE 5 — MENTA
+
+Contexto: fábrica nos Apalaches, fechada em dezembro de 1930. Exploração em 2027.
+Terror em primeira pessoa para celular e PC. Sem armas e sem barra de vida.
+O gancho apenas puxa e solta objetos marcados. As falhas geram reação ambiental.
+Duração de projeto: 12 a 18 minutos, a validar em teste com jogadores.
+
+ESPAÇO
+Centro: Rotunda fria, raio 18 m. Anéis em +0, +4 e +8 m.
+Escada central e passarela norte ligam os anéis. Corredores radiais têm 2,1 m de largura.
+Dimensões abaixo são comprimento radial × largura tangencial. Cantos chanfrados.
+Cada percurso entre duas áreas passa pelo anel e, se necessário, pela escada.
+Expansão sugerida da menta. Ajustar os pontos de conexão à versão já existente.
+
+1. Anteâmara fria | 12 × 11 m | piso +0 m
+   Pista visível: O visor de gelo mostra uma figura parada. A placa avisa para não apontar luz forte para o gelo.
+2. Drenagem de gelo | 13 × 10 m | piso +0 m
+   Pista visível: A inclinação do piso e as marcas de água indicam o dreno livre.
+3. Galeria dos refletores | 14 × 11 m | piso +4 m
+   Pista visível: Riscos no chão mostram o percurso seguro da luz refletida.
+4. Serpentina de retorno | 12 × 10 m | piso +4 m
+   Pista visível: Os símbolos gravados ligam a serpentina aos três visores.
+5. Depósito de placas frias | 13 × 11 m | piso +8 m
+   Pista visível: As placas têm encaixes diferentes e contornos correspondentes na parede.
+6. Passarela do degelo | 14 × 10 m | piso +8 m
+   Pista visível: O gelo estala sobre a passarela. O visor mostra a porta de saída liberada.
+
+ROTEIRO E ESTADOS
+0–3 min | 1 → centro
+Entrar na rotunda e observar a silhueta distante. A luz forte a faz mudar de posição. Usar iluminação indireta.
+O assobio vem antes do estalo. Nenhum susto imediato.
+
+3–6 min | centro → 2 → centro
+No 2, puxar a grade de drenagem com o gancho e soltar no suporte. A água segue a inclinação marcada.
+Se a grade ficar fora do suporte, ela volta ao ponto seguro.
+
+6–9 min | centro → 3 → 4 → centro
+No 3, mover o refletor por trilhos até o risco no piso. No 4, associar símbolos da serpentina aos visores revelados.
+A luz direta atrai a silhueta; apagar e esperar atrás da coluna permite retomar.
+
+9–12 min | centro → 5 → centro
+No 5, encaixar as placas frias nos contornos correspondentes. A rotunda perde parte do gelo e abre a passarela.
+Placa errada não encaixa. O contorno correto continua visível.
+
+12–15 min | centro → 6 → saída
+Cruzar a passarela do degelo em luz baixa. A silhueta aparece em outro plano, sem perseguição longa. A porta leva à próxima fase.
+O último estalo anuncia a troca de posição da criatura.
+
+PUZZLES POR ÁREA
+P1 — Anteâmara fria
+Pista: Aviso de luz junto ao visor.
+Solução: Entrar com iluminação indireta.
+Erro: Luz forte atrai a silhueta; aguardar atrás de coluna.
+Recompensa: Acesso à rotunda.
+
+P2 — Drenagem de gelo
+Pista: Inclinação e marcas de água no piso.
+Solução: Puxar a grade e soltar no suporte.
+Erro: Grade fora do suporte retorna.
+Recompensa: Drenagem restabelecida.
+
+P3 — Galeria dos refletores
+Pista: Risco no chão e reflexo no vidro.
+Solução: Deslizar o refletor até o risco.
+Erro: Reflexo fora do risco não ativa o visor.
+Recompensa: Símbolos dos visores iluminados.
+
+P4 — Serpentina de retorno
+Pista: Símbolos iguais na serpentina e nos visores.
+Solução: Associar as três formas visíveis.
+Erro: Associação errada apaga só o visor local.
+Recompensa: Acesso às placas frias.
+
+P5 — Depósito de placas frias
+Pista: Contornos na parede.
+Solução: Encaixar cada placa fria no contorno correspondente.
+Erro: Placa errada não encaixa.
+Recompensa: Degelo parcial e passarela aberta.
+
+P6 — Passarela do degelo
+Pista: Visor com porta liberada e estalos.
+Solução: Cruzar a passarela usando luz indireta.
+Erro: Ao atrair a silhueta, recuar à coluna segura.
+Recompensa: Saída para a próxima fase.
+
+MUDANÇAS NO CENTRO
+• Gelo opaco.
+• Após 2, água escoa.
+• Após 4, símbolos visíveis.
+• Após 5, o gelo recua e a passarela abre.
+
+CRIATURA
+Silhueta da menta
+Antecipação por som e sombra. Usar no máximo um susto grande a cada 5 minutos.
+Entre sustos, sustentar tensão com sinais pequenos e oportunidades de observar.
+O gancho não causa dano e não é usado como arma.
+
+TRÊS MOMENTOS DE IMPACTO
+• Rotunda fria aparece em vários níveis.
+• Reflexo revela símbolos no gelo.
+• Degelo abre a passarela superior.
+
+PONTOS DE SALVAMENTO
+• Anteâmara.
+• Anel após drenagem.
+• Anel após placas frias.
+Salvar estado dos puzzles, localização segura, mudanças do centro e posição de retomada.
+Em fuga, reiniciar no último ponto seguro, sem perda dos puzzles concluídos.
+
+FALAS DE NATHAN
+• A luz está incomodando alguma coisa.
+• O gelo está cedendo aos poucos.
+• Preciso chegar à passarela.
+
+VOZ DO PASSEIO
+• Evite iluminar diretamente as câmaras.
+• A drenagem foi restabelecida.
+• A passagem superior está disponível.
+A identidade da voz não é revelada nesta fase.
+
+SONS
+• Assobio distante
+• gelo estalando
+• água no dreno
+• refletor no trilho
+• placa encaixando
+• passarela rangendo
+
+CONTROLES
+Celular: analógico esquerdo move, arrasto direito olha. Botão contextual interage.
+Gancho: botão segurar para selecionar e puxar, soltar para largar. Alvo com contorno.
+PC: WASD move, mouse olha, E interage, segurar e soltar botão contextual do gancho.
+Ajustar tamanho e posição do HUD. Legendas e sinais visuais acompanham sons importantes.
+As interações críticas devem funcionar com toque único alternativo ao segurar.
+
+MODELAGEM E IMPLEMENTAÇÃO
+Fixar passarelas a pilares, corrimãos a bases e dutos a suportes. Evitar peças flutuantes.
+Planta mostra três níveis com coordenadas em metros. Corte A–A atravessa áreas 1 e 4.
+A prancha objetos.png fornece vistas esquemáticas e dimensões de largura × profundidade × altura.
+objetos_referencia_3d.jpg é uma referência artística em perspectiva. Conferir medidas na prancha.
+Ambientes gerados são referências visuais, sem correspondência geométrica exata com as plantas.
+Testar colisão, acessibilidade, leitura das pistas, repetição dos retornos e duração real.
+Em celular, usar LOD, iluminação pré-calculada onde possível e texturas compartilhadas.
