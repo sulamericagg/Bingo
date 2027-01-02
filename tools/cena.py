@@ -20,7 +20,7 @@ def material(n):
     return m
 def prepara(sala='A'):
     bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.max_bounces=8;sc.cycles.diffuse_bounces=6;sc.cycles.caustics_reflective=False;sc.cycles.caustics_refractive=False
-    md={'D':'vapor','E':'vapor','C':'chiclete','F':'wafer','G':'caramelo','H':'escritorio','I':'escritorio','J':'escritorio'}.get(sala);P,L=(__import__(md).monta(sala) if md in ('vapor','escritorio') else __import__(md).monta()) if md else cenario.monta();ms=set();import chumba;[chumba.chumba(P[n][0],n) for n in P if len(n)==1]
+    md={'D':'vapor','E':'vapor','C':'chiclete','F':'wafer','G':'caramelo','M':'menta','H':'escritorio','I':'escritorio','J':'escritorio'}.get(sala);P,L=(__import__(md).monta(sala) if md in ('vapor','escritorio') else __import__(md).monta()) if md else cenario.monta();ms=set();import chumba;[chumba.chumba(P[n][0],n) for n in P if len(n)==1]
     for p,_ in P.values(): ms|=set(p.m)
     M={n:material(n) for n in ms};O={}
     for n,(p,pos) in P.items(): o=malha(n,p,M);o.location=pos;O[n]=o
