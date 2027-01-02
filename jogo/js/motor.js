@@ -1,5 +1,6 @@
 // Motor grafico: materiais com luz pre-calculada (path tracing), lanterna com sombra, reflexo no piso e pos-processamento.
 import * as THREE from 'three';
+import {RUGA_V,RUGA_F} from './rugas.js';
 const V2=THREE.Vector2,V3=THREE.Vector3,V4=THREE.Vector4;
 // o three so esconde com 'false'; 0 e undefined continuavam desenhando
 for(const c of [THREE.Object3D,THREE.Material]) Object.defineProperty(c.prototype,'visible',{configurable:true,get(){return this._vis!==false;},set(v){this._vis=!!v;}});
@@ -15,6 +16,9 @@ attribute vec2 uv1;
 attribute float tom; varying float vT;
 #endif
 varying vec3 vP; varying vec3 vN; varying vec2 vU; varying vec2 vL; varying float vA;
+#ifdef RUGAS
+${RUGA_V}
+#endif
 uniform sampler2D uSuj; uniform float uT;
 #include <common>
 #include <skinning_pars_vertex>
@@ -28,6 +32,9 @@ uniform vec2 uBra; uniform float uAf,uMt;
 #endif
 #endif
 void main(){ vec3 transformed=position; vec3 objectNormal=normal; vU=uv; vL=uv1; vA=1.;
+#ifdef RUGAS
+ vRg=position;
+#endif
 #ifdef TOM
  vT=tom;
 #endif
@@ -94,6 +101,9 @@ ${LUZ}
 #ifdef MONSTRO
 uniform float uMolha; uniform vec3 uAmb;
 #endif
+#ifdef RUGAS
+${RUGA_F}
+#endif
 #ifdef TOM
 varying float vT;
 #endif
@@ -154,6 +164,9 @@ void main(){ CORTA
  { vec3 tj=texture2D(uSuj,U0*.33).rgb; float tq=clamp(vT*mix(.55,1.2,tj.r),0.,1.15); alb*=mix(vec3(.10,.075,.07),vec3(1.),tq)*mix(vec3(.78,.86,.66),vec3(1.),smoothstep(.25,.6,tj.b)); ro=clamp(ro*mix(1.25,.9,tj.g),.08,1.); }
 #endif
  vec2 nx=(nr.xy*2.-1.)*uNf; vec3 n=normalize(N+Tg*im*nx.x-Bt*im*nx.y);
+#ifdef RUGAS
+ { float sr; n=enruga(vP,n,sr); alb*=sr; }
+#endif
 #ifndef MONSTRO
  vec3 aN=abs(N); vec2 g=aN.y>.6?vP.xz:(aN.x>aN.z?vP.zy:vP.xy); vec3 sj=texture2D(uSuj,g*.11).rgb; vec3 sk=texture2D(uSuj,g*.43+.37).rgb;
  alb*=mix(.66,1.12,sj.r)*mix(.86,1.08,sk.g); ro=clamp(ro+(sj.g-.5)*.28,.06,1.);

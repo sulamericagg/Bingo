@@ -4,6 +4,47 @@ import math,random
 from geo import *
 def arco(cx,cy,r,a0,a1,n=8): return [(cx+r*math.cos(math.radians(a0+(a1-a0)*i/n)),cy+r*math.sin(math.radians(a0+(a1-a0)*i/n))) for i in range(n+1)]
 def sentido(pts): return pts
+def portal(P,x0,x1,frente,ya=6.5,yb=9.5,ht=3.0,lam=None):
+    """portal de porta guilhotina: batente de chapa com trilho, azulejo por fora, canto redondo, verga com caixa de contrapeso, roldanas, rebites e soleira.
+    frente=-1 olha para -x (corredor), +1 para +x (salao). lam=(peca de luz) acende a lampada da verga"""
+    xf=x0 if frente<0 else x1;e=frente
+    def cx_(m,a,b,c,d,z0,z1,*r): # a,b contados da face para dentro do batente
+        u,v=sorted((xf-e*a,xf-e*b));caixa(P,m,u,c,z0,v,d,z1,*r)
+    L_=x1-x0
+    for y,s in ((ya,1),(yb,-1)):
+        Y=lambda a,b:sorted((y+s*a,y+s*b))
+        a,b=Y(-.02,.15);cx_('azulvinho',.03,L_,a,b,0,ht,.035,3)            # coluna de azulejo
+        a,b=Y(.10,.235);cx_('chapazul',.0,L_-.02,a,b,0,ht-.02,.012,2)      # batente de chapa
+        a,b=Y(.235,.262);cx_('ferro',.035,.075,a,b,0,ht-.3,.006);cx_('ferro',L_-.10,L_-.06,a,b,0,ht-.3,.006)   # aba do trilho
+        a,b=Y(.06,.275);cx_('ferro',-.02,L_-.01,a,b,0,.34,.012,2)          # chapa de chute, gasta
+        for k in range(9): cil(P,'latao',.013,0,.010,8,T(xf+e*.0005,y+s*.168,.46+k*.235)@R('Y',90*e),b=.004)
+        for k in (0,1,2): cil(P,'latao',.012,0,.010,8,T(xf+e*.020,y+s*.10,.07+k*.10)@R('Y',90*e),b=.004);cil(P,'latao',.012,0,.010,8,T(xf+e*.020,y+s*.235,.07+k*.10)@R('Y',90*e),b=.004)
+    # canto redondo de chapa (a porta aparece por um vao em arco)
+    r=.62;n=10
+    for y,s in ((ya+.235,1),(yb-.235,-1)):
+        A=[(y+s*(r-r*math.cos(math.pi/2*k/n)),ht-.27-r+r*math.sin(math.pi/2*k/n)) for k in range(n+1)];xa,xb=xf-e*.012,xf-e*(L_-.03)
+        for k in range(n):
+            (p,q),(u,v)=A[k],A[k+1]
+            for x_,inv in ((xa,e>0),(xb,e<0)):
+                f=[(x_,y,ht-.25),(x_,p,q),(x_,u,v)];f=f if (s>0)==inv else f[::-1];P.add(f,[(0,1,2)],[uvcaixa(f,(0,1,2),'chapazul')],'chapazul')
+            g=[(xa,p,q),(xb,p,q),(xb,u,v),(xa,u,v)];g=g if (s>0)==(e<0) else g[::-1];quad(P,'ferro',*g)
+        tubo(P,'latao',[(xa+e*.006,p,q) for p,q in A],.011,6)
+        for k in range(1,n,2):
+            p,q=A[k];cil(P,'latao',.011,0,.009,8,T(xa,p-s*.035,q+.03)@R('Y',90*e),b=.003)
+    # verga: caixa de chapa com tampas aparafusadas
+    cx_('chapazul',-.05,L_-.02,ya+.07,yb-.07,ht-.28,ht+.0,.03,3)
+    cx_('ferro',-.065,-.03,ya+.20,yb-.20,ht-.285,ht-.262,.006);cx_('ferro',-.065,-.03,ya+.20,yb-.20,ht-.055,ht-.03,.006)
+    for i in range(3):
+        c=ya+.68+i*(yb-ya-1.36)/2
+        if i!=1: cx_('ferro',-.062,-.045,c-.34,c+.34,ht-.245,ht-.072,.008);[cil(P,'latao',.011,0,.009,8,T(xf+e*.062,c+a*.305,ht-.158+b*.062)@R('Y',90*e),b=.003) for a in (-1,1) for b in (-1,1)]
+    m=(ya+yb)/2
+    # roldanas do contrapeso nas pontas, com o cabo entrando na caixa
+    for y in (ya+.20,yb-.20):
+        M=T(xf+e*.05,y,ht-.155)@R('Y',90*e);torno(P,'ferro',[(0,0),(.095,0),(.10,.008),(.088,.016),(.088,.030),(.10,.038),(.095,.046),(.03,.046),(.026,.062),(0,.064)],22,M)
+        tubo(P,'aco' if 0 else 'ferro',[(xf+e*.073,y+(.09 if y<m else -.09),ht-.155),(xf+e*.073,y+(.09 if y<m else -.09),ht-.285)],.006,6)
+    # soleira de chapa com canal
+    caixa(P,'ferro',x0-.03,ya+.10,-.01,x1+.03,yb-.10,.014,.005);
+    for k in range(7): cil(P,'latao',.012,.014,.019,8,T(xf-e*.03,ya+.35+k*(yb-ya-.7)/6,0))
 def monta():
     random.seed(7);O={};L={'A':[],'B':[]}   # objetos, lampadas (pos, forca, raio, cor)
     HP=1.2;TT=5.0   # patamar da entrada e teto da recepcao
@@ -324,6 +365,30 @@ def monta():
     for i,(mat,x) in enumerate((('art_cartaz29',19.6),('art_retrato',21.9),('art_mapa',24.2))):
         w=.42 if i!=2 else .5;y=9.485;quad(P,mat,(x-w,y,1.2),(x+w,y,1.2),(x+w,y,1.2+2*w*1.38),(x-w,y,1.2+2*w*1.38),[(0,0),(1,0),(1,1),(0,1)])
         for a,b in (((x-w,1.2),(x+w,1.2)),((x+w,1.2),(x+w,1.2+2.76*w)),((x+w,1.2+2.76*w),(x-w,1.2+2.76*w)),((x-w,1.2+2.76*w),(x-w,1.2))): tubo(P,'madeira',[(a[0],y,a[1]),(b[0],y,b[1])],.024,6)
+    # portal da porta de aco, arco no meio e canto redondo: o corredor nao pode ser uma caixa
+    portal(P,25.58,25.895,-1);luminaria(P,P,25.53,8.0,2.52,(-1,0),.8);caixa(P,'latao',25.50,7.90,2.66,25.545,8.10,2.72,.01);L['A'].append(((25.22,8.0,2.56),9,.05,AMB))
+    for yc,zc,r,s_,xs in ((9.12,2.62,.38,1,((18.3,25.6),)),(6.60,2.90,.10,-1,((18.3,25.6),))):
+        n_=7
+        for xa,xb in xs:
+            m_=int((xb-xa)/.9)
+            for i in range(m_):
+                u,v=xa+(xb-xa)*i/m_,xa+(xb-xa)*(i+1)/m_
+                for k in range(n_):
+                    a0_,a1_=math.pi/2*k/n_,math.pi/2*(k+1)/n_;p=(yc+s_*r*math.cos(a0_),zc+r*math.sin(a0_));q=(yc+s_*r*math.cos(a1_),zc+r*math.sin(a1_))
+                    g=[(u,*p),(v,*p),(v,*q),(u,*q)];quad(P,'reboco',*(g if s_<0 else g[::-1]))
+    for xr in (21.18,):   # costela de chapa: pilar, canto redondo e viga, com luva em cada cano que atravessa
+        for y,s_ in ((6.5,1),(9.5,-1)):
+            a,b=sorted((y,y+s_*.11));caixa(P,'azulvinho',xr-.13,a,0,xr+.13,b,2.5,.03,3);a,b=sorted((y,y+s_*.13));caixa(P,'ferro',xr-.085,a,0,xr+.085,b,2.72,.01,2)
+            for k in range(8): cil(P,'latao',.012,0,.01,8,T(xr+(.055 if k%2 else -.055),y+s_*.13,.35+k*.27)@R('X',-90*s_),b=.004)
+            r=.45;n_=9;A=[(y+s_*(.13+r-r*math.cos(math.pi/2*k/n_)),2.68-r+r*math.sin(math.pi/2*k/n_)) for k in range(n_+1)]
+            for k in range(n_):
+                (p,q),(u,v)=A[k],A[k+1]
+                for x_,inv in ((xr-.07,0),(xr+.07,1)):
+                    f=[(x_,y+s_*.06,2.74),(x_,p,q),(x_,u,v)];f=f if (s_>0)==(inv==1) else f[::-1];P.add(f,[(0,1,2)],[uvcaixa(f,(0,1,2),'ferro')],'ferro')
+                g=[(xr-.085,p,q),(xr+.085,p,q),(xr+.085,u,v),(xr-.085,u,v)];quad(P,'ferro',*(g if s_<0 else g[::-1]))
+        caixa(P,'ferro',xr-.085,6.5,2.68,xr+.085,9.5,2.74,.008);caixa(P,'ferro',xr-.035,6.5,2.73,xr+.035,9.5,3.0,.006)
+        for k,r in enumerate((.06,.04,.07,.04)): torno(P,'ferro',[(r,-.06),(r+.03,-.06),(r+.03,.06),(r,.06)],14,T(xr,8.6+k*.17,2.84)@R('Y',90))
+        torno(P,'ferro',[(.045,-.06),(.07,-.06),(.07,.06),(.045,.06)],14,T(xr,6.66,2.915)@R('Y',90))
     # carrinho de bandejas
     for z in (.15,.5,.85,1.2,1.55): caixa(P,'ferro',22.3,6.6,z,23.1,7.05,z+.02,.004)
     for x in (22.32,23.08):
@@ -335,6 +400,7 @@ def monta():
     fx=[(0,.35,'azulvinho'),(.35,2.35,'azulejo'),(2.35,3.0,'azulvinho'),(3.0,8,'reboco')]
     J=[(3+k*4.4,3+k*4.4+3.4,3.5,6.9) for k in range(6)]   # janelas na parede norte
     parede(P,[(56,16),(26,16)],fx,[(30-b,30-a,c,d) for a,b,c,d in J]);parede(P,[(26,0),(56,0)],fx)
+    portal(P,26.0,26.24,1)
     parede(P,[(26,16),(26,0)],fx,[(6.5,9.5,0,3.0)]);parede(P,[(56,0),(56,16)],fx,[(6.5,9.5,0,3.0),(10.2,13.4,.9,2.3)])
     for z in (2.35,3.0): 
         for a,b in (((56,15.98),(26,15.98)),((26,.02),(56,.02)))+((((26.02,16),(26.02,9.66)),((26.02,6.34),(26.02,0)),((55.98,0),(55.98,6.34)),((55.98,9.66),(55.98,16))) if z<2.9 else (((26.02,16),(26.02,0)),((55.98,0),(55.98,16)))): tubo(P,'latao',[(*a,z),(*b,z)],.016,6)

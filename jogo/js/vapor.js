@@ -22,7 +22,7 @@ export async function cria(c){ const {j,ef,lig,it,dep,espera,fala,obje,salva,obj
  const fus=VX.map((x,i)=>{ const f=new Fuligem(P3(x,15.446,1.12),.183,i*1.7+.5); G.add(f.m); return f; });
  // cabo no chao, do quadro ate o comando da porta
  const fio=cabo([[18.80,2.8,.70],[18.84,2.83,.10],[19.05,3.3,.02],[19.35,4.7,.02],[19.86,5.9,.02],[20.05,6.9,.02],[21.2,7.32,.02],[22.7,7.40,.02],[24.2,7.05,.02],[24.9,6.74,.03],[25.0,6.60,.16],[25.0,6.585,.92]],await matFio(c.sE,'B')); G.add(fio);
- const jt=X.jato({p:[20,6.68,2.85],n:110}),pt=X.jato({p:[TB[0]+.05,TB[1]-.72,1.28],n:60,po:1}),pd=X.jato({p:[25.93,8,2.32],n:130,po:1,larg:1.45}); G.add(jt,pt,pd);
+ const jt=X.jato({p:[20.12,6.67,2.855],n:130}),pt=X.jato({p:[TB[0]+.05,TB[1]-.72,1.28],n:60,po:1}),pd=X.jato({p:[25.93,8,2.32],n:130,po:1,larg:1.45}); G.add(jt,pt,pd);
  const jc=M.cx(19.25,6.5,20.75,7.35);
  // ---------- cinema: a camera sai da cabeca dele, com cortes, e volta
  const {filme,corta,camera}=c.cine;

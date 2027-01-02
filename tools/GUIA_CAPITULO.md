@@ -27,3 +27,6 @@ Coordenadas: planta em metros, x leste, y norte, z altura; no three é (x, z, -y
 
 ## Cada chefe é diferente (pedido do dono, 2027-01-02)
 Nenhum capítulo repete a forma do outro. Vale fuga em vagão, barco, puzzle de energia. Referência de nível: Poppy Playtime, sem copiar.
+
+- **Roupa e pele que amassam sozinhas** (`jogo/js/rugas.js`): todo boneco com ossos e tecido ou pele mole usa `Rugas`. Crie `new Rugas(esqueleto, ossosPorNome, juntas)` (modelo pronto: `GENTE`), chame `veste(material)` em cada material `uber`/`solto` e `passo(dt)` depois da animacao. A dobra nasce so do lado que aperta, entra e sai com gradiente, e nao custa textura. Peca rigida (metal, casca de wafer) nao leva.
+- **Porta nunca encosta na parede em seco**: use `portal()` de `tools/cenario.py` (batente, canto redondo, verga com roldana, soleira) e as duas faces da folha. Vapor ou gosma sempre sai de um rasgo modelado (`rasgo()` em `tools/vapor.py`), nunca do ar.

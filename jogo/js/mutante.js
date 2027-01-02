@@ -1,6 +1,9 @@
 // A metade que virou chocolate e gosma: presa nos mesmos ossos do Victor, cresce em tempo real de dentro da roupa, pulsa, e os fios pendem sempre para baixo.
-import * as THREE from 'three'; import {U,Q,LUZ,textura,mats} from './motor.js'; import {amb} from './efeitos.js';
+import * as THREE from 'three'; import {U,Q,LUZ,textura,mats} from './motor.js'; import {amb} from './efeitos.js'; import {RUGA_V,RUGA_F} from './rugas.js';
 const VT=`varying vec3 vP,vN; varying vec2 vU; varying float vA;
+#ifdef RUGAS
+${RUGA_V}
+#endif
 #if TIPO==1
 attribute vec4 color;
 #endif
@@ -13,6 +16,9 @@ void main(){ vec3 objectNormal=normal;
 #include <skinnormal_vertex>
  vec3 transformed=position;
 #include <morphtarget_vertex>
+#ifdef RUGAS
+ vRg=transformed;
+#endif
 #include <skinning_vertex>
  vec4 w=modelMatrix*vec4(transformed,1.); vP=w.xyz; vN=mat3(modelMatrix)*objectNormal; vU=uv;
 #if TIPO==1
@@ -23,6 +29,9 @@ void main(){ vec3 objectNormal=normal;
  gl_Position=projectionMatrix*viewMatrix*w; }`;
 // TIPO 0 carne de chocolate, 1 gosma, 2 vidro com liquido, 3 latao
 const FT=`precision highp float; varying vec3 vP,vN; varying vec2 vU; varying float vA; uniform sampler2D uC,uN,uR,uE,uEa,uEc; uniform vec3 uAm; uniform vec2 uSL; uniform float uPul; ${LUZ}
+#ifdef RUGAS
+${RUGA_F}
+#endif
 vec2 eq(vec3 d){ return vec2(atan(d.x,-d.z)*.15915494+.5,acos(clamp(d.y,-1.,1.))*.31830989); }
 vec3 amb_(vec3 r,float ro){ vec2 e=eq(r); return pow(textureLod(uEa,e,ro*6.2).rgb,vec3(2.2))*6.*uSL.x+pow(textureLod(uEc,e,ro*6.2).rgb,vec3(2.2))*8.*uSL.y; }
 void main(){
@@ -39,6 +48,9 @@ void main(){
  alb=pow(alb,vec3(1.25))*vec3(.40,.72,.42);
   #else
  alb*=vec3(.66,.58,.54);
+   #ifdef RUGAS
+ { float sr; n=enruga(vP,n,sr); alb*=sr; }
+   #endif
   #endif
  float ro=clamp(texture2D(uR,vU).g,.08,1.);
  #endif
@@ -69,9 +81,9 @@ const TP={mut_carne:0,mut_gosma:1,mut_vidro:2,mut_latao:3},qa=new THREE.Quaterni
 export class Mutante{
  constructor(){ this.k=0; this.p=0; this.pul={value:0}; this.ms=[]; this.fios=[]; }
  // os: ossos do corpo por nome
- async carrega(c,s,sala,os,pai){ const lo=Q.tex<=512,f=await c.glb(lo?'victor_mutante_lod.glb':'victor_mutante.glb'),tam=Math.min(2048,Q.tex*2),T=(k,cor)=>textura('assets/modelos/victor_mutante_'+k+'.jpg',{cor,rep:false,tam}); const [C,N,R,E]=await Promise.all([T('c',true),T('n',false),T('r',false),T('e',false)]);
+ async carrega(c,s,sala,os,pai,ru){ const lo=Q.tex<=512,f=await c.glb(lo?'victor_mutante_lod.glb':'victor_mutante.glb'),tam=Math.min(2048,Q.tex*2),T=(k,cor)=>textura('assets/modelos/victor_mutante_'+k+'.jpg',{cor,rep:false,tam}); const [C,N,R,E]=await Promise.all([T('c',true),T('n',false),T('r',false),T('e',false)]);
   const un={uC:{value:C},uN:{value:N},uR:{value:R},uE:{value:E},uEa:{value:s.ea},uEc:{value:s.ec},uAm:{value:amb},uSL:U['uS'+sala]||{value:new THREE.Vector2(1,1)},uPul:this.pul}; for(const k of ['uT','uSuj','uLp','uLd','uLc','uLi','uSm','uSmM','uSr','uPp','uPc','uFog','uFd']) un[k]=U[k];
-  const faz=(t,prof)=>{ const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VT,fragmentShader:FT,defines:{TIPO:t,...(prof?{PROF:'1'}:{})},transparent:t===1||t===2,colorWrite:!prof,depthWrite:t!==2&&(t!==1||!!prof)}); mats.push(m); return m; },F={}; for(const k in TP) F[k]=faz(TP[k]); const prof=faz(1,true);
+  const faz=(t,prof)=>{ const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VT,fragmentShader:FT,defines:{TIPO:t,...(prof?{PROF:'1'}:{})},transparent:t===1||t===2,colorWrite:!prof,depthWrite:t!==2&&(t!==1||!!prof)}); mats.push(m); return m; },F={}; for(const k in TP) F[k]=faz(TP[k]); if(ru) ru.veste(F.mut_carne); const prof=faz(1,true);
   this.cena=f.scene; f.scene.traverse(o=>{ if(o.isMesh) this.ms.push(o); });
   const meus=[]; f.scene.traverse(o=>{ if(o.isBone) meus.push(o); }); for(const o of meus) if(o.name.startsWith('mut_')&&os[o.parent?.name]) os[o.parent.name].add(o); for(const o of meus) if(o.name.startsWith('mut_fio')){ o.userData.p0=o.position.clone(); this.fios.push(o); }
   for(const o of [...this.ms]){ o.skeleton=new THREE.Skeleton(o.skeleton.bones.map(b=>os[b.name]||b),o.skeleton.boneInverses); const n=o.material.name; o.material=F[n]; o.frustumCulled=false; o.userData.semReflexo=true; o.renderOrder=n==='mut_gosma'?2:n==='mut_vidro'?1:0; if(n==='mut_gosma'){ o.userData.semSombra=true; const d=new THREE.SkinnedMesh(o.geometry,prof); d.bind(o.skeleton,o.bindMatrix); d.frustumCulled=false; d.renderOrder=1.5; d.morphTargetInfluences=o.morphTargetInfluences; d.userData.semSombra=d.userData.semReflexo=true; o.parent.add(d); } if(n==='mut_vidro') o.userData.semSombra=true; }

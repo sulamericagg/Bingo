@@ -10,7 +10,7 @@ export function jato({p,n=90,po=0,larg=.1}){ const g=new THREE.InstancedBufferGe
 #ifdef PO
  c.z+=(s.z-.5)*2.*lg; c.x+=(s.w-.5)*.16+(s.y-.5)*.5*f*f; c.y-=f*f*3.2*(.5+.5*s.y); c.y=max(c.y,o.y<1.6?.70:.06+.2*s.w); z=.10+.42*f; a=(1.-f)*smoothstep(0.,.08,f)*.55;
 #else
- float an=s.z*6.283; float e=pow(f,1.3); c+=vec3(cos(an)*.62*e*s.w,-min(f*3.6,2.35+.2*s.y),-.10-.40*e+sin(an)*.50*e*s.w); c.y+=max(0.,f-.66)*1.9*s.y; z=.16+.95*f; a=(1.-f)*smoothstep(0.,.05,f)*.42;
+ float an=s.z*6.283; float e=pow(f,1.3); c+=vec3(cos(an)*.62*e*s.w,-min(f*3.6,2.35+.2*s.y),-.02-.48*e+sin(an)*.50*e*s.w); c.y+=max(0.,f-.66)*1.9*s.y; z=.035+1.10*pow(f,.8); a=(1.-f)*smoothstep(0.,.02,f)*mix(.85,.42,smoothstep(0.,.14,f));
 #endif
  a*=step(s.w*.9,uV)*min(1.,uV*1.5); float g=s.y*6.283+uT*(s.z-.5)*2.,cc=cos(g),ss=sin(g); vec2 k=mat2(cc,ss,-ss,cc)*position.xy*z; vec4 v=viewMatrix*vec4(c,1.); v.xy+=k; w=c; a*=smoothstep(.25,1.1,-v.z); gl_Position=projectionMatrix*v; }`,fragmentShader:`uniform sampler2D uSuj; uniform float uLi,uT; uniform vec3 uLp,uLd; uniform vec4 uLig; varying vec2 q; varying float a,r; varying vec3 w; void main(){ float d=1.-smoothstep(.08,.5,length(q)); float n=textureLod(uSuj,q*.28+r*3.+uT*.01,1.).r; float k=a*d*smoothstep(.22,.75,n); if(k<.004) discard; vec3 l=w-uLp; float D=length(l),li=uLi*smoothstep(.80,.97,dot(l/D,uLd))/(1.+D*D*.16); vec3 b=
 #ifdef PO

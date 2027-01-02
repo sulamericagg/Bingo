@@ -12,6 +12,22 @@ def moldura(P,x0,x1,ya,yb,h):
     """batente de azulejo que atravessa a parede, do corredor ate a sala"""
     for x in (x0,x1): caixa(P,'azulvinho',x-.10,ya,-.0,x+.10,yb,h+.1,.03,2)
     caixa(P,'azulvinho',x0-.099,ya+.001,h-.02,x1+.099,yb-.001,h+.2,.03,2);quad(P,'terracreme',(x0,ya,.003),(x1,ya,.003),(x1,yb,.003),(x0,yb,.003))
+def rasgo(P,mat,x0,x1,y,z,r,cx,comp=.085,ab=52,seed=4,na=44,nu=46):
+    """trecho de cano deitado em x que estourou por baixo: a chapa falta no meio e as beiradas abriram para fora em linguas tortas"""
+    import numpy as np
+    rg=np.random.RandomState(seed);ph=rg.rand(6)*6.28;V={};E={}
+    for i in range(nu+1):
+        for j in range(na):
+            u=x0+(x1-x0)*i/nu;a=math.pi*2*j/na;b=(a+math.pi)%(2*math.pi)-math.pi;p=(u-cx)/comp+.25*math.sin(b*5+ph[5]);q=b/math.radians(ab);t=math.atan2(q,p);e=math.hypot(p,q)
+            lim=1+.22*math.sin(3*t+ph[0])+.16*math.sin(5*t+ph[1]);e/=lim;l=max(0,1.28-e);l=l*l*(.055+.035*math.sin(4*t+ph[2])+.02*math.sin(9*t+ph[3]));R_=r+min(l,.05);d=.4*l*(1 if p>0 else -1)
+            V[i,j]=(u+d,y+R_*math.sin(a),z-R_*math.cos(a));E[i,j]=(e,t)
+    for i in range(nu):
+        for j in range(na):
+            k=(j+1)%na;e,t=E[i,j];
+            if e<.50+.34*(math.sin(7*t+ph[4])>.1)+.10*math.sin(13*t): continue
+            g=[V[i,j],V[i+1,j],V[i+1,k],V[i,k]];m='ferrugem' if e<1.9+.5*math.sin(6*t) else mat
+            n_=(Vector(g[1])-Vector(g[0])).cross(Vector(g[3])-Vector(g[0]));c=Vector(g[0])-Vector((g[0][0],y,z));h=g if n_.dot(c)>0 else g[::-1];quad(P,m,*h)
+            if e<3: h2=[(a_,y+(b_-y)*(1-.0022/r),z+(c_-z)*(1-.0022/r)) for a_,b_,c_ in h[::-1]];quad(P,'ferrugem',*h2)
 def sala_D():
     rg=random.Random(5);O={};P=Peca();L={'D':[],'Dr':[]};X0,X1,Y0,Y1=18.6,25.5,9.8,15.8;ZP=-.75;ZV=3.0;movel=lambda n,pos,Q:O.__setitem__(n,(Q,pos))
     fx=[(ZP,0,'tijolo'),(0,.32,'azulvinho'),(.32,1.6,'azulejo'),(1.6,1.82,'azulvinho'),(1.82,ZV,'tijolo')]
@@ -36,7 +52,7 @@ def sala_D():
     caixa(P,'latao',22.3,11.44,-.03,23.8,11.53,.010,.006)
     for a,b in ((X0+.05,22.3),(23.8,X1-.05)): grade(P,'latao',a,11.44,b,11.44,0,1.0)
     for x in (22.3,23.8): tubo(P,'latao',[(x,11.44,0),(x,11.44,1.0),(x,12.7,.2),(x,12.7,ZP)],.022,8);tubo(P,'latao',[(x,11.44,.55),(x,12.715,-.26)],.014,8);[torno(P,'latao',[(0,0),(.05,0),(.05,.008),(.03,.02),(.022,.03)],16,T(x,y_,z_)) for y_,z_ in ((11.44,0),(12.7,ZP))]
-    moldura(P,22.45,23.6,9.49,9.92,2.3);PL(P,'art_placa_caldeira',(22.45,9.475,2.44),(23.6,9.475,2.44),(23.6,9.475,2.84),(22.45,9.475,2.84))
+    moldura(P,22.45,23.6,9.415,9.92,2.3);caixa(P,'madeira',22.48,9.40,2.44,23.57,9.49,2.80,.012,2);PL(P,'art_placa_caldeira',(22.50,9.396,2.455),(23.55,9.396,2.455),(23.55,9.396,2.785),(22.50,9.396,2.785))
     # caldeira deitada
     cx,cy,cz,r=21.0,14.1,.45,.92;M=T(cx,cy,cz)@R('Y',90)
     torno(P,'petroleo',[(0,-1.72),(.45,-1.70),(.78,-1.60),(r,-1.42),(r,1.42),(.86,1.5),(.84,1.56),(0,1.56)],40,M)
@@ -48,7 +64,7 @@ def sala_D():
     torno(P,'ferro',[(.0,1.57),(.52,1.57),(.56,1.60),(.56,1.66),(.50,1.69),(.44,1.66),(0,1.66)],30,M);caixa(P,'latao',cx+1.66,cy+.42,cz-.2,cx+1.74,cy+.58,cz-.1,.01);caixa(P,'latao',cx+1.66,cy+.42,cz+.1,cx+1.74,cy+.58,cz+.2,.01)
     for k in range(5): caixa(P,'lampada',cx+1.655,cy-.24+k*.1,cz-.18,cx+1.672,cy-.24+k*.1+.05,cz+.04,.004)
     tubo(P,'latao',[(cx+1.68,cy-.44,cz-.08),(cx+1.80,cy-.44,cz-.08),(cx+1.80,cy-.44,cz+.16),(cx+1.68,cy-.44,cz+.16)],.016,8);leque(P,'latao',.62,M@T(-.58,0,1.58)@R('Z',90),esp=.02)
-    L['Dr'].append(((cx+1.95,cy,cz-.15),16,.10,FOGO));monte(P,'cacau',23.1,14.0,.55,.09,3,22,6,ZP)
+    L['Dr'].append(((cx+1.95,cy,cz-.15),16,.10,FOGO));L['Dr']+=[((23.6,7.4,2.45),9,.06,(1,.66,.34)),((20.5,7.4,2.45),9,.06,(1,.66,.34))];monte(P,'cacau',23.1,14.0,.55,.09,3,22,6,ZP)
     # chamine e canos ate os registros
     tubo(P,'ferro',[(cx-.9,cy,cz+.8),(cx-.9,cy,4.22)],.19,16);torno(P,'ferro',[(.19,3.93),(.25,3.95),(.30,4.06),(.31,4.2)],24,T(cx-.9,cy,0));flange(P,'ferro',(cx-.9,cy,1.5),(0,0,1),.26);torno(P,'petroleo',[(0,0),(.34,0),(.34,.3),(.2,.46),(0,.48)],24,T(cx+.35,cy,cz+r-.05))
     tubo(P,'vinho',[(cx+.35,cy,cz+1.3),(cx+.35,cy,2.35),(cx+.35,15.62,2.35),(X1,15.62,2.35)],.075,12,curva=.2)
@@ -83,9 +99,9 @@ def sala_E():
     for i in range(4):
         for k in range(3): a,b,y=X0+i*1.725,X0+(i+1)*1.725,Y0+k*2;quad(P,'pisoxadrez',(a,y,0),(b,y,0),(b,y+2,0),(a,y+2,0));quad(P,'concreto',(a,y+2,H),(b,y+2,H),(b,y,H),(a,y,H))
     for x in (20.3,22.6,24.6): caixa(P,'vinho',x-.08,Y0,H-.24,x+.08,Y1,H,.015,1,None,('z+',))
-    moldura(P,19.4,20.6,6.08,6.51,2.3);PL(P,'art_placa_torra',(20.6,6.525,2.44),(19.4,6.525,2.44),(19.4,6.525,2.84),(20.6,6.525,2.84))
+    moldura(P,19.4,20.6,6.08,6.585,2.3);PL(P,'art_placa_torra',(20.5,6.525,2.53),(19.5,6.525,2.53),(19.5,6.525,2.855),(20.5,6.525,2.855))
     # cano rachado em cima da porta
-    tubo(P,'vinho',[(18.62,6.40,2.915),(18.62,6.66,2.915),(21.4,6.66,2.915),(21.4,6.40,2.915)],.045,12,curva=.09);flange(P,'ferro',(20.0,6.66,2.915),(1,0,0),.075,.06)
+    tubo(P,'vinho',[(18.62,6.40,2.915),(18.62,6.66,2.915),(19.96,6.66,2.915)],.045,22,curva=.09,tampa=False);tubo(P,'vinho',[(20.30,6.66,2.915),(21.4,6.66,2.915),(21.4,6.40,2.915)],.045,22,curva=.09,tampa=False);flange(P,'ferro',(19.86,6.66,2.915),(1,0,0),.075,.06);rasgo(P,'vinho',19.95,20.31,6.66,2.915,.045,20.12)
     for x in (18.62,21.4): flange(P,'ferro',(x,6.515,2.915),(0,1,0),.075,.03)
     # torrador: tambor deitado, fornalha embaixo
     tx,ty,tz=23.4,5.05,1.45;Q=Peca();torno(Q,'petroleo',[(0,-.95),(.55,-.95),(.72,-.84),(.74,-.8),(.74,.8),(.72,.84),(.55,.95),(0,.95)],36,R('Y',90))
@@ -132,6 +148,6 @@ def sala_E():
     caixa(P,'vinho',24.62,6.38,.92,25.38,6.56,1.78,.04,3);caixa(P,'amarelo',24.70,6.555,1.0,25.30,6.57,1.70,.008)
     for x in (24.86,25.14): torno(P,'latao',[(0,0),(.062,0),(.062,.03),(.045,.035),(.045,.012),(0,.012)],20,T(x,6.57,1.55)@R('X',-90))
     torno(P,'latao',[(0,0),(.12,0),(.12,.02),(.095,.03),(.095,.01),(0,.01)],26,T(25.0,6.57,1.2)@R('X',-90));Q=Peca();cil(Q,'turquesa',.085,0,.06,26,R('X',-90),b=.02);movel('botaop',(25.0,6.575,1.2),Q)
-    tubo(P,'petroleo',[(25.0,6.535,1.76),(25.0,6.535,3.0)],.03,8);L['Er'].append(((24.4,7.6,2.3),9,.06,AMB))
+    tubo(P,'petroleo',[(25.0,6.535,1.76),(25.0,6.535,3.0)],.03,8);L['Er']+=[((20.5,7.4,2.45),9,.06,AMB),((23.6,7.4,2.45),9,.06,AMB)]
     O['E']=(P,(0,0,0));return O,L
 def monta(s): return sala_D() if s=='D' else sala_E()
