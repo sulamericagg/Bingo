@@ -1,0 +1,4 @@
+victor_mutante.glb, victor_mutante_lod.glb e victor_mutante_*.jpg
+Tudo gerado por tools/victor_mutante.py (forma, relevo e cor por cálculo).
+Nenhum modelo, textura ou escultura de terceiros foi usado.
+A forma foi ajustada por cima do victor_corpo.glb (base MakeHuman, CC0), sem copiar a malha dele.

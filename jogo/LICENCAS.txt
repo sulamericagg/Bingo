@@ -7,7 +7,13 @@ Licenca CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 - Vintage Microphone, de Klasy: https://sketchfab.com/3d-models/vintage-microphone-a5986b39102f47c5b32b212365dd7276
 - Rotary Phone, de lobstor: https://sketchfab.com/3d-models/rotary-phone-09f3f6bd3c914283924caf0754e0d00a
 - Grass pack (lowpoly, game-ready), de LOLIPOP: https://sketchfab.com/3d-models/grass-pack-lowpoly-game-ready-422f42f618d342c6958b02613dc57403
+- Skeleton, de Diego Lujan Garcia: https://sketchfab.com/3d-models/skeleton-4de7b96a351a4a35b1b6e5415277ff07
+- Human Male Skull, de Ruslan Gadzhiev: https://sketchfab.com/3d-models/human-male-skull-f1eaaef50e5845c796d6834fd1b702e5
+- Female Human Skeleton - ZBrush - Anatomy Study, de Ruslan Gadzhiev: https://sketchfab.com/3d-models/female-human-skeleton-zbrush-anatomy-study-5f28b52cab3e439490727e0aede55a6b
 
+Base do corpo, da cabeca, dos dentes e da pele do fundador: MakeHuman / MPFB2, MakeHuman Community (CC0 1.0).
+Obras em dominio publico, Cleveland Museum of Art (CC0): Thomas Cole, View of Schroon Mountain, 1838 (1917.1335); tapete Lotto, Turquia (2015.61).
+Mapa-mundi do globo: Natural Earth (dominio publico).
 Sons CC0 do Freesound: florianreichelt 459964, daboy291 138091, IENBA 698697, tonmayster 685111, TRP 616840, qubodup 741035, Pipelenisf 620616
-Texturas ambientCG (CC0). Texturas Poly Haven (CC0): dark_wooden_planks, old_planks_02, hessian_230, rusty_metal_04. Fontes Limelight e Barlow Condensed (OFL). three.js (MIT).
+Texturas ambientCG (CC0). Texturas Poly Haven (CC0): dark_wooden_planks, old_planks_02, hessian_230, rusty_metal_04, herringbone_parquet, dark_wood, leather_red_02, decrepit_wallpaper, rock_face_03, metal_plate_02, wood_textured_concrete, long_white_tiles, green_metal_rust, blue_metal_plate, rusty_metal_02, leafy_grass, asphalt_02, pine_bark. Fontes Limelight, Barlow Condensed e La Belle Aurore (Kimberly Geswein) (OFL 1.1). three.js (MIT).
 Musicas: trilha original da Team Ross Productions. Todos os direitos reservados.

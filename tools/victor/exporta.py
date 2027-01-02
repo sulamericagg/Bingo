@@ -91,6 +91,7 @@ def gera(lod=False):
     if lod:
         import bpy,rend;rend.limpa()
         o=rend.malha('d',P1[:NV],FB,uv=UB.reshape(-1,2),T=np.arange(len(FB)*4).reshape(-1,4));vg=o.vertex_groups.new(name='g');fz=np.zeros(NV);fz[FB[cl==3].ravel()]=.9;fz[FB[(cl==0)&(c[:,2]>.06)&(c[:,1]>.07)&(c[:,1]<.2)].ravel()]=1
+        la=np.array([int(inv[i]) for r in J['AB'][0][:8]+J['AB'][1][:3] for i in r if inv[i]>=0]);fz[la]=1.17;dcv=cabeludo(P1[:NV],normP(P1)[:NV]);fz=np.where((dcv>-7)&(dcv<13)&(P1[:NV,2]>-.02),np.maximum(fz,1.1),fz)
         for i in range(NV): vg.add([i],float(1-.85*fz[i]),'REPLACE')
         m=o.modifiers.new('d','DECIMATE');m.ratio=.44;m.vertex_group='g';m.vertex_group_factor=1.0;me=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();me.calc_loop_triangles();p=np.array([v.co for v in me.vertices])[:,[0,2,1]]*[1,1,-1]
         from scipy.spatial import cKDTree
@@ -121,7 +122,7 @@ def gera(lod=False):
     us,ix=np.unique(F,return_inverse=True);bV,bF,bU,bN=[H['base_'+k] for k in 'VFUN']
     if lod:
         from dentes import dec
-        uc=bU[bF].reshape(-1,2);bV2,tt,uuv=dec(bV,bF,uc,np.arange(len(uc)).reshape(-1,3),.28);w=cKDTree(bV).query(bV2)[1];iv,bU,bF=solda(uuv,tt);bV,bN=bV2[iv],bN[w][iv]
+        uc=bU[bF].reshape(-1,2);bV2,tt,uuv=dec(bV,bF,uc,np.arange(len(uc)).reshape(-1,3),.46,np.where(cabeludo(P1,normP(P1))[cKDTree(P1).query(bV)[1]]<9,.02,1.));w=cKDTree(bV).query(bV2)[1];iv,bU,bF=solda(uuv,tt);bV,bN=bV2[iv],bN[w][iv]
     print('cabelo: volume',len(bF),'mechas',len(F));g.no('cabelo',[g.prim(bV,bN,bU,bF,pele),g.prim(H['cab_V'][us],H['cab_N'][us],H['cab_U'][us],ix.reshape(-1,3),fio)]);tot+=len(F)+len(bF)
     L=np.load(S+'w/gel.npz');F=L['F'];F=F[:L['nfio']] if lod else F;us,ix=np.unique(F,return_inverse=True)
     gm=None
