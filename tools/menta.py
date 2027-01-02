@@ -250,7 +250,7 @@ def monta():
                 for z_a,z_b,mt in ((ZB,ZB+.22,'vinho'),(ZB+.22,9,'tijolomenta')):
                     lo=max(c,z_a);ta,tb=(min(vz(a),z_b),min(vz(b),z_b)) if d is None else (min(d,z_b),)*2
                     if max(ta,tb)-lo<1e-3: continue
-                    v=[(b,y,lo),(a,y,lo),(a,y,max(lo,ta)),(b,y,max(lo,tb))];v=v if dirn<0 else v[::-1];e=ESC[mt];P.add(v,[(0,1,2,3)],[[(p[0]/e,p[2]/e) for p in v]],mt)
+                    v=[(b,y,lo),(a,y,lo),(a,y,max(lo,ta)),(b,y,max(lo,tb))];v=v if dirn>0 else v[::-1];e=ESC[mt];P.add(v,[(0,1,2,3)],[[(p[0]/e,p[2]/e) for p in v]],mt)
     frontao(28.6,-1,[(122.9,124.9,0,2.5),(125.3,126.9,.85,2.35)]);zc=1.25;rf=1.22;frontao(13.6,1,[(BX-1.4,BX+1.4,zc-1.4,zc+1.4)])
     Mf=T(BX,13.6,zc)@R('Z',180);furado(P,'tijolomenta',Mf,2.8,2.8,rf);tambor(P,Mf,rf,1.5,'petroleo');torno(P,'granito',[(rf+.02,-.05),(rf+.24,-.05),(rf+.24,.01),(rf+.02,.01),(rf+.02,-.05)],36,Mf@R('X',-90));movel('hel0',(BX,13.6-.40,zc),helice(rf-.07,5))
     L['Mr'].append(((BX,12.35,zc+.1),26,.25,AZ));luminaria(P,P,BX-.9,12.5,zc+.2,(1,0),.6) if 0 else None
@@ -400,17 +400,17 @@ def monta():
     G0,G1,rp=-56,50,3.35;ng=12
     for k in range(ng):
         a,b=G0+(G1-G0)*k/ng,G0+(G1-G0)*(k+1)/ng
-        if k==6: continue   # passagem para a porta do cafe
+        if k in (5,6,7): continue   # passagem para a porta do cafe
         for s in (1,-1):
             r_=rp+s*.05;v=[(*pol(r_,a),ZD+.06),(*pol(r_,b),ZD+.06),(*pol(r_,b),ZD+2.30),(*pol(r_,a),ZD+2.30)];quad(P,'manta',*(v if s>0 else v[::-1]))
         quad(P,'zinco',(*pol(rp-.07,a),ZD+2.33),(*pol(rp+.07,a),ZD+2.33),(*pol(rp+.07,b),ZD+2.33),(*pol(rp-.07,b),ZD+2.33));[quad(P,'zinco',*[(*pol(rp+s*.07,g),ZD+z) for g,z in ((a,2.24),(b,2.24),(b,2.33),(a,2.33))][::s]) for s in (1,-1)];[quad(P,'zinco',*[(*pol(rp+s*.07,g),ZD+z) for g,z in ((a,0),(b,0),(b,.10),(a,.10))][::s]) for s in (1,-1)]
-        if k%2==0 or k in (5,7): [pingente(P,*pol(rp+rg.choice((-.07,.07)),a+(b-a)*t),ZD+2.25,rg.uniform(.04,.20),.012,rg) for t in (.2,.5,.8)]
-    for k in [*range(ng+1)]: g=G0+(G1-G0)*k/ng;x,y=pol(rp,g);caixa(P,'ferro',-.05,-.05,ZD,.05,.05,ZD+2.38,.008,1,T(x,y,0)@R('Z',g));caixa(P,'ferro',-.10,-.10,ZD,.10,.10,ZD+.02,.005,1,T(x,y,0)@R('Z',g))
+        if k%2==0: [pingente(P,*pol(rp+rg.choice((-.07,.07)),a+(b-a)*t),ZD+2.25,rg.uniform(.04,.20),.012,rg) for t in (.2,.5,.8)]
+    for k in [q for q in range(ng+1) if q not in (6,7)]: g=G0+(G1-G0)*k/ng;x,y=pol(rp,g);caixa(P,'ferro',-.05,-.05,ZD,.05,.05,ZD+2.38,.008,1,T(x,y,0)@R('Z',g));caixa(P,'ferro',-.10,-.10,ZD,.10,.10,ZD+.02,.005,1,T(x,y,0)@R('Z',g))
     P.solto=2
     for k in (1,4,8,11): g=G0+(G1-G0)*k/ng;tubo(P,'ferro',[(*pol(rp,g),ZD+2.36),(*pol(RD-.02,g),ZD+2.60)],.018,8)
     P.solto=0
     for k in (1,4,8,11): g=G0+(G1-G0)*k/ng;caixa(P,'ferro',-.07,-.015,-.07,.07,.01,.07,.006,1,T(*pol(RD,g),ZD+2.60)@R('Z',g-90))   # travas do painel na parede
-    D['anel']=[G0,G1,rp,G0+(G1-G0)*6/ng,G0+(G1-G0)*7/ng]
+    D['anel']=[G0,G1,rp,G0+(G1-G0)*5/ng,G0+(G1-G0)*8/ng]
     # cela: forro acolchoado, fundo redondo, rolo da manta na frente
     Cx,Cy=CDX,38.1;y0=CDY+RD*math.cos(math.radians(hc));pc=[(Cx+1.5,y0),(Cx+1.5,Cy)]+arco(Cx,Cy,1.5,0,180,12)[1:]+[(Cx-1.5,y0)];parede(P,pc,[(ZD,ZD+2.5,'manta')],passo=99);nx=12
     for k in range(nx):
@@ -459,4 +459,7 @@ def monta():
     for k in range(26): g=rg.uniform(0,360);r_=rg.uniform(1.2,4.8);z=ZD+3.0+(5.05-3.0)*math.sqrt(max(0,1-(r_/RD)**2))*.96;pingente(P,*pol(r_,g),z+.03,rg.uniform(.12,.55),rg.uniform(.018,.036),rg)
     for w,y in ((-1.3,37.4),(1.3,38.4),(-.7,39.3)): tufo(P,Cx+w,y,ZD,-w*.5,-.5,.6,9,.3,rg)
     L['Mr']+=[((*pol(3.9,160),ZD+3.3),7,.3,AZ),((*pol(3.6,235),ZD+2.9),4.5,.25,VERDE),((*pol(4.4,-28),ZD+2.9),1.8,.2,AZ),((CDX,CDY,ZD+4.3),8,.4,AZ)];luminaria(P,P,*pol(RD-.02,228),ZD+2.45,(-math.cos(math.radians(228)),-math.sin(math.radians(228))),.9) if 0 else None
+    D['corneta']=[]
+    for x,y,z,dx,dy,wx,wy in ((127.72,37.72,2.45,-.7,-.6,128.13,38.13),(121.55,28.1,1.35,.4,-.8,121.55,28.62),(*pol(5.02,224),ZD+2.62,.7,.6,*pol(RD,224))): corneta(P,x,y,z,(dx,dy,-.35),.85);P.solto=2;tubo(P,'latao',[(wx,wy,z+.04),(x,y,z)],.026,8);P.solto=0;caixa(P,'ferro',wx-.06,wy-.06,z-.04,wx+.06,wy+.06,z+.12,.01);D['corneta'].append([round(x,2),round(y,2),round(z,2)])
+    Mi=Ml@T(.80,0,1.18);caixa(P,'madeira',-.13,-.03,-.18,.13,.02,.20,.008,1,Mi);PL(P,'art_doc_isola',*[tuple(Mi@Vector(v)) for v in ((-.105,-.032,-.145),(.105,-.032,-.145),(.105,-.032,.145),(-.105,-.032,.145))]);D['docI']=[round(v,3) for v in Mi@Vector((0,-.05,0))]
     json.dump(dict(col=[[round(v,3) for v in c] for c in COL],cam=[[round(v,4) for v in c] for c in CV],fosso=FOSSO,escada=ESCADA,gelo=GELOS,**D),open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../jogo/assets/modelos/M_col.json'),'w'));O['M']=(P,(0,0,0));return O,L

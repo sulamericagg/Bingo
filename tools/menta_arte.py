@@ -37,7 +37,7 @@ if 't' in so:
     c1,c2,ci=celulas(36,8);veio=sm(.0065,.0008,c2-c1);b1=ruido(4,5);b2=ruido(18,4);b3=ruido(90,2);bol=celulas(900,9)[0];bolha=sm(.0062,.004,bol)*sm(.45,.7,b1)
     gel=C(92,132,140)*(.55+.75*b1[...,None])+C(120,140,140)*(veio*.45+bolha*.35+.25*sm(.55,.9,b2))[...,None];so_=sm(.50,.78,b1*.5+b2*.5)[...,None];gel=gel*(1-.45*so_)+C(30,40,38)*.45*so_
     fer=sm(.55,.80,ruido(12,5))[...,None];met=C(112,118,114)*(.62+.6*b3[...,None]);met=met*(1-.7*fer)+C(104,62,36)*.7*fer;nev=sm(.42,.70,ruido(7,4)*.6+b3*.4)[...,None];met=met*(1-.62*nev)+C(206,220,222)*.62*nev;som=(1-.55*sm(13,6,u)*(1-aco))[...,None];cor=gel*som*(1-aco[...,None])+met*aco[...,None]
-    tampa=sm(.66,.84,ruido(3,4)*.75+b2*.25);h=np.maximum(aco*(.93+.07*to*(trav>barra)),.06+.22*b2+.10*veio+.62*tampa);cheio=(tampa*(1-aco*.55))[...,None]*.55;cor=cor*(1-cheio)+C(182,202,206)*(.75+.35*b3[...,None])*cheio
+    tampa=sm(.74,.90,ruido(3,4)*.75+b2*.25);h=np.maximum(aco*(.93+.07*to*(trav>barra)),.06+.22*b2+.10*veio+.62*tampa);cheio=(tampa*(1-aco*.55))[...,None]*.45;cor=cor*(1-cheio)+C(182,202,206)*(.75+.35*b3[...,None])*cheio
     grava('gradegelo',cor,bor(h,.9),np.where(aco>.5,.42+.25*nev[...,0]+.2*fer[...,0],.16+.30*b2+.35*tampa),22)
     # ---------- gelo macico: leitoso, com veios, bolhas presas e trincas
     wa,wb=(ruido(5,5)-.5)*120,(ruido(5,5)-.5)*120;tor=lambda q:cv2.remap(np.pad(q.astype(np.float32),128,'wrap'),x+wa+128,y+wb+128,cv2.INTER_LINEAR)
