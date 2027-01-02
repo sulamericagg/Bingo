@@ -49,7 +49,8 @@ def t4():   # hera que pende de cima
         x=r.uniform(-.38,.38);h=r.uniform(.25,.98)*(1-abs(x)*.6);p=haste((x,0,1),(x+r.gauss(0,.07),0,1-h),.004,g(.16,.12,.06),0,9);ramagem(p,.075,int(75*h),g(.13,.23,.05),.03)
     for k in range(160): folha((r.uniform(-.42,.42),r.uniform(-.1,0),1-r.random()**2*.28),(r.gauss(0,1),-.3,r.gauss(-.5,.7)),(0,-1,.5),.075,.05,cor(g(.15,.26,.055),.35))
 def t5():
-    for k in range(900): a=r.uniform(0,2*pi);q=r.random()**.55*.44;folha((q*math.cos(a),r.uniform(-.2,.1),.5+q*math.sin(a)*.95),(r.gauss(0,1),-.2,r.gauss(-.3,.8)),(r.gauss(0,.4),-1,.5),.075*r.uniform(.6,1.2),.05,cor(g(.13,.23,.05),.38))
+    G=[(r.uniform(-.26,.26),r.uniform(-.28,.26),r.uniform(.09,.19)) for _ in range(9)]
+    for k in range(620): a=r.uniform(0,2*pi);gx,gz,gr=r.choice(G);q=r.random()**.55*gr;folha((gx+q*math.cos(a),r.uniform(-.2,.1),.5+gz+q*math.sin(a)),(r.gauss(0,1),-.2,r.gauss(-.3,.8)),(r.gauss(0,.4),-1,.5),.075*r.uniform(.6,1.2),.05,cor(g(.13,.23,.05),.38))
 def moita(n,L,c,x0,z0,rx,rz,bol=8):
     B=[(x0+r.uniform(-rx,rx)*.62,z0+r.uniform(-rz,rz)*.62,r.uniform(.30,.48)) for _ in range(bol)]
     for k in range(n):

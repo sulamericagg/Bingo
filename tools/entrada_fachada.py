@@ -1,14 +1,14 @@
 """Fachada conforme a foto do dono (01-Fachada-2027.jpg). Medidas tiradas da foto: camera em (7.5,-25,2.2), 2500 px de distancia focal em 2576 de largura, horizonte em y=886."""
 from entrada import *
 from mathutils.geometry import delaunay_2d_cdt
-ESC.update(azvinho27=2.3,azverde27=1.7,ferroesc=1.2,concreto27=2.4,cobre27=1.4,paralelo=3.3,grama27=2.6,vidro27=1.8,esmalte27=.9,prata27=1.6,amarelo27=.7,poste27=1.1,corda27=.5,chapa27=2.,porta27=2.)
+ESC.update(azvinho27=2.3,azverde27=1.7,ferroesc=1.2,concreto27=2.4,cobre27=1.4,paralelo=2.8,latao27=.8,grama27=2.6,vidro27=1.8,esmalte27=.9,prata27=1.6,amarelo27=.7,poste27=1.1,corda27=.5,chapa27=2.,porta27=2.)
 YS=-28.;CAIXOTE=(.35,-13.3);POSTE=(2.08,-12.5)
 SOL=Vector((-.50,.665,-.555)).normalized()          # para onde a luz vai: sol da tarde, baixo, pela direita de quem olha
 CHAPA_X=16.55;ESTACAS=set()
 # copas que fazem sombra: x, y, z, raio. As mesmas viram folhagem no jogo
 def gasto(P,mat,pts,z0,z1,s,rec=.0,seed=0,passo=.42,j=.014):
     """cimalha comida pelo tempo: mesma volta do caminho, com quina irregular e dentes"""
-    r=random.Random(seed*77+int(z0*100));Q=[Vector(pts[0])]
+    r=random.Random(seed*77+int(z0*100));Q=[Vector(pts[0])];j=j if ERA>2000 else .001
     for a,b in zip(pts,pts[1:]):
         a,b=Vector(a),Vector(b);n=max(1,round((b-a).length/passo));Q+=[a.lerp(b,k/n) for k in range(1,n+1)]
     n=len(Q);e=ESC[mat];N=[];vs=[];fs=[];uv=[];L=0;Ls=[]
@@ -16,7 +16,7 @@ def gasto(P,mat,pts,z0,z1,s,rec=.0,seed=0,passo=.42,j=.014):
         ds=[(Q[k+1]-Q[k]).normalized() for k in (i-1,i) if 0<=k<n-1];d=sum(ds,Vector((0,0))).normalized();m=Vector((-d.y,d.x));m/=max(.5,m.dot(Vector((-ds[0].y,ds[0].x))));N.append(m);L+=(Q[i]-Q[i-1]).length if i else 0;Ls.append(L)
     h=z1-z0;b=min(.028,h*.2);off=r.random()
     for i in range(n):
-        q=r.random()<.10;ja,jb=r.uniform(-j,j),r.uniform(-j,j);sa=s+r.uniform(-j,j*.5)-(.04 if q else 0);sb=s+r.uniform(-j,j*.5)-(.05 if r.random()<.12 else 0)
+        q=r.random()<.10 and ERA>2000;ja,jb=r.uniform(-j,j),r.uniform(-j,j);sa=s+r.uniform(-j,j*.5)-(.04 if q else 0);sb=s+r.uniform(-j,j*.5)-(.05 if r.random()<.12 and ERA>2000 else 0)
         for o,z in ((-rec,z0),(sa-b,z0+ja*.4),(sa,z0+b+ja),(sb,z1-b+jb),(sb-b,z1+jb*.5),(-rec,z1+.012)): p=Q[i]+N[i]*o;vs.append((p.x,p.y,z))
     V_=[0,s,s+b,s+b+h,s+2*b+h,2*s+2*b+h+rec]
     for i in range(n-1):
@@ -30,7 +30,7 @@ def estria(P,x,w,y,z0,z1,d=.30,seed=0):
     """barra de concreto com caneluras, topo lascado"""
     r=random.Random(seed);p=[(-w/2,0),(-w/2,-d+.03),(-w/2+.03,-d),(-w*.20,-d),(-w*.14,-d+.055),(w*.14,-d+.055),(w*.20,-d),(w/2-.03,-d),(w/2,-d+.03),(w/2,0)];n=len(p);e=ESC['concreto27'];hs=[z0]+[z0+(z1-z0)*k/4 for k in (1,2,3)]+[z1];vs=[];off=r.random()
     for k,z in enumerate(hs):
-        for a,b in p: vs.append((x+a*(1+(r.uniform(-.05,.02) if 0<k<4 else 0)),y+b*(1+r.uniform(-.06,.02)),z+(r.uniform(-.07,.03) if k==4 else 0)))
+        for a,b in p: vs.append((x+a*(1+(r.uniform(-.05,.02) if 0<k<4 else 0)),y+b*(1+r.uniform(-.06,.02)),z+(r.uniform(-.07,.03) if k==4 and ERA>2000 else 0)))
     fs=[];uv=[];s=[0]
     for a,b in zip(p,p[1:]): s.append(s[-1]+math.dist(a,b))
     for k in range(4):
@@ -114,9 +114,9 @@ def leque27(P,x,y,z,w):
     """leque de latao: varetas em telhado, aro grosso, no com gota"""
     M=T(x,y,z)@R('X',90);n=13;r0,r1=.13*w,.50*w;p=lambda r,t,e:tuple(M@Vector((r*math.cos(t),r*math.sin(t),e)));a0,a1=math.radians(4),math.radians(176)
     for k in range(n):
-        a=a0+(a1-a0)*k/n;b=a0+(a1-a0)*(k+1)/n;m=(a+b)/2;v=[p(r0,a,.035),p(r1,a,.030),p(r1*1.045,m,.115),p(r1,b,.030),p(r0,b,.035),p(r0,m,.075),p(r1,a,-.02),p(r1*1.045,m,-.02),p(r1,b,-.02)];P.add(v,[(0,1,2,5),(5,2,3,4),(1,6,7,2),(2,7,8,3)],[uvcaixa(v,q,'latao') for q in ((0,1,2,5),(5,2,3,4),(1,6,7,2),(2,7,8,3))],'latao')
-        for c in ((a,) if k<n-1 else (a,b)): tubo(P,'latao',[p(r0,c,.045),p(r1*1.01,c,.040)],.011,5)
-    caixa(P,'latao',x-w*.5,y-.05,z-.035,x+w*.5,y+.02,z+.012,.012);torno(P,'latao',[(0,-.20),(.03,-.195),(.058,-.155),(.045,-.115),(.03,-.10),(.085,-.055),(.105,.0),(.085,.055),(.03,.09),(0,.095)],18,T(x,y-.075,z))
+        a=a0+(a1-a0)*k/n;b=a0+(a1-a0)*(k+1)/n;m=(a+b)/2;v=[p(r0,a,.035),p(r1,a,.030),p(r1*1.045,m,.115),p(r1,b,.030),p(r0,b,.035),p(r0,m,.075),p(r1,a,-.02),p(r1*1.045,m,-.02),p(r1,b,-.02)];P.add(v,[(0,1,2,5),(5,2,3,4),(1,6,7,2),(2,7,8,3)],[uvcaixa(v,q,'latao27') for q in ((0,1,2,5),(5,2,3,4),(1,6,7,2),(2,7,8,3))],'latao27')
+        for c in ((a,) if k<n-1 else (a,b)): tubo(P,'latao27',[p(r0,c,.045),p(r1*1.01,c,.040)],.011,5)
+    caixa(P,'latao27',x-w*.5,y-.05,z-.035,x+w*.5,y+.02,z+.012,.012);torno(P,'latao27',[(0,-.20),(.03,-.195),(.058,-.155),(.045,-.115),(.03,-.10),(.085,-.055),(.105,.0),(.085,.055),(.03,.09),(0,.095)],18,T(x,y-.075,z))
 def lamp27(P,x,y,z):
     """luminaria de esmalte creme, braco de ferro em gancho"""
     F='ferroesc';cil(P,F,.075,0,.03,14,T(x+.11,y,z)@R('X',90),b=.006);[cil(P,'aco',.009,.03,.042,6,T(x+.11+.05*math.cos(a),y,z+.05*math.sin(a))@R('X',90)) for a in (.8,2.3,3.9,5.5)]
@@ -130,7 +130,8 @@ COPAS=[(14.9,-20.9,7.1,1.9),(16.6,-22.3,7.9,1.9),(13.6,-22.0,6.6,1.5),(15.9,-19.
 ARAUC=[(-12.2,35,17.7,3.5,3),(-20,46,18.2,2.7,5),(26.6,15,15.6,3.7,8),(40,30,17,3.4,9),(-33,24,16,3.5,10)]
 def galhos(h,rc,sd):
     r=random.Random(sd);g=[]
-    for k in range(17): t=k/16;a=k*2.4+r.uniform(-.2,.2);r_=rc*(1-.55*t)*r.uniform(.82,1.08);z0=h*(.70+.26*t);g.append((a,z0,r_,min(h*1.0,z0+h*(.075+.05*(1-t)))))
+    for n,z0,rr,z1 in ((9,.90,.62,.985),(11,.84,1.,.945),(6,.78,.80,.865)):   # guarda-chuva: tres andares, pontas erguidas
+        for k in range(n): g.append((2*pi*k/n+r.uniform(-.2,.2)+z0*9,h*(z0+r.uniform(-.01,.01)),rc*rr*r.uniform(.84,1.08),h*(z1+r.uniform(-.015,.012))))
     return g
 def morro(x,y):
     d=abs(x-8)/60;return max(0,min(1,(y-34)/22))*(8.5+8*min(1,d*1.3)+2.2*math.sin(x*.11+.7)+1.3*math.sin(x*.29+y*.2))*(1. if x>8 else .95)
@@ -145,7 +146,7 @@ def monta_K():
             x0,x1,y1,y0=X[i],X[i+1],Y[j],Y[j+1]
             if x0>=5. and x1<=11. and y1<.5: continue
             quad(P,'grama27',(x0,y0,altura(x0,y0)),(x1,y0,altura(x1,y0)),(x1,y1,altura(x1,y1)),(x0,y1,altura(x0,y1)))
-    for x0,x1 in ((-24,-2.4),(18.4,41)): quad(P,'grama27',(x0,.45,0),(x1,.45,0),(x1,6.1,0),(x0,6.1,0))
+    for x0,x1 in ((-24,-2.4),(-2.4,1.9),(14.1,18.4),(18.4,41)): quad(P,'grama27',(x0,.45,0),(x1,.45,0),(x1,6.1,0),(x0,6.1,0))
     for i in range(8):
         for j in range(33): a,b,c,d=5+i*.75,5.75+i*.75,.4-j*.9,-.5-j*.9;quad(P,'paralelo',(a,d,cam(a,d)),(b,d,cam(b,d)),(b,c,cam(b,c)),(a,c,cam(a,c)))
     for s,x in ((-1,4.90),(1,11.10)):
@@ -267,14 +268,14 @@ def monta_K():
         for k in range(9): z=7+k*(h-8)/8;tubo(P,Fe,[(xl(z),y-.5,z),(x-f(z)*.8,y-.3,z)],.03,4,tampa=False)
     P.solto=0
     # poste de madeira com transformador, a esquerda
-    px,py=POSTE;g0=altura(px,py);PV=P;P=Peca();P.solto=1;cil(P,'poste27',.19,g0-.2+.24,7.8,14,T(px,py,0),r2=.15);bloco(px,py,.24);P.solto=1
+    px,py=POSTE;g0=altura(px,py);PV=P;P=Peca();P.solto=1;cil(P,'poste27',.165,g0-.2+.24,7.8,14,T(px,py,0),r2=.13);bloco(px,py,.24);P.solto=1
     for z,x0,x1 in ((6.34,px-.58,px+.96),(5.94,px-.44,px+.30)):
         caixa(P,'poste27',x0,py-.235,z-.06,x1,py-.125,z+.06,.012);cil(P,Fe,.016,-.28,.22,6,T(px,py,z)@R('X',90));torno(P,Fe,[(.172,z-.03),(.187,z-.03),(.187,z+.03),(.172,z+.03)],14,T(px,py,0))
     for s in (-1,1): tubo(P,Fe,[(px+s*.42,py-.19,6.30),(px+s*.14,py-.15,5.98)],.016,5)
     IS=[(px-.50,6.40),(px-.22,6.40),(px+.42,6.40),(px+.62,6.40),(px+.86,6.40)]
     for x,z in IS: torno(P,'cacau',[(.012,z-.02),(.012,z+.03),(.045,z+.04),(.05,z+.06),(.025,z+.075),(.042,z+.09),(.02,z+.12),(0,z+.125)],10,T(x,py-.18,0))
     for x,z in ((px-.36,5.88),(px+.76,6.28)): torno(P,'cacau',[(0,z-.20),(.03,z-.19),(.045,z-.15),(.02,z-.13),(.04,z-.10),(.015,z-.07),(.012,z)],10,T(x,py-.18,0))
-    tx,ty=px+.47,py-.16;E27='esmalte27';cil(P,E27,.225,4.92,5.50,20,T(tx,ty,0),b=.02);torno(P,E27,[(.0,5.57),(.10,5.555),(.235,5.52),(.245,5.50),(.235,5.48),(.22,5.48)],20,T(tx,ty,0));[torno(P,Fe,[(.224,z-.012),(.234,z-.012),(.234,z+.012),(.224,z+.012)],20,T(tx,ty,0)) for z in (5.02,5.40)]
+    tx,ty=px+.47,py-.16;E27='esmalte27' if ERA>2000 else 'marfim';cil(P,E27,.225,4.92,5.50,20,T(tx,ty,0),b=.02);torno(P,E27,[(.0,5.57),(.10,5.555),(.235,5.52),(.245,5.50),(.235,5.48),(.22,5.48)],20,T(tx,ty,0));[torno(P,Fe,[(.224,z-.012),(.234,z-.012),(.234,z+.012),(.224,z+.012)],20,T(tx,ty,0)) for z in (5.02,5.40)]
     for a in (-.9,-.3,.3,.9): caixa(P,E27,-.006,-.262,4.98,.006,-.22,5.44,0,1,T(tx,ty,0)@R('Z',math.degrees(a)))
     for z in (5.05,5.38): caixa(P,Fe,px+.13,ty-.02,z-.03,tx-.20,ty+.06,z+.03,.004);torno(P,Fe,[(.168,z-.035),(.184,z-.035),(.184,z+.035),(.168,z+.035)],14,T(px,py,0))
     for dx,dy in ((-.07,0),(.08,.03)): torno(P,'cacau',[(.0,5.84),(.02,5.83),(.02,5.79),(.045,5.78),(.045,5.76),(.025,5.745),(.045,5.73),(.045,5.71),(.025,5.695),(.05,5.68),(.05,5.66),(.03,5.64),(.03,5.53),(0,5.53)],10,T(tx+dx,ty+dy,0))
@@ -288,9 +289,9 @@ def monta_K():
     P.solto=0
     # guarita: porta aberta para o caminho, mesa, cadeira e a caixa de ferramentas
     gx0,gx1,gy0,gy1=-3.9,-1.3,-10.9,-8.5;G0=.16;caixa(P,'concreto27',gx0-.12,gy0-.12,-.1,gx1+.35,gy1+.12,G0,.02)
-    def pano_(pts,bur,faixas,inv=False): parede(P,pts,faixas,bur,.9)
+    def pano_(pts,bur,faixas): parede(P,pts,faixas,bur,.9)
     Fg=[(G0,1.06,'azverde27'),(1.06,1.14,'concreto27'),(1.14,2.55,'reboco')];Fi=[(G0,2.55,'reboco')];e=.12
-    pano_([(gx1,gy1),(gx0,gy1),(gx0,gy0),(gx1,gy0),(gx1,gy1)],[(.6,2.0,1.2,2.1),(2.6+.5,2.6+1.9,1.2,2.1),(5.0+.6,5.0+2.0,1.2,2.1),(7.6+.75,7.6+1.65,G0,2.2)],Fg)
+    W0=P;P=Peca();pano_([(gx1,gy1),(gx0,gy1),(gx0,gy0),(gx1,gy0),(gx1,gy1)],[(.6,2.0,1.2,2.1),(2.6+.5,2.6+1.9,1.2,2.1),(5.0+.6,5.0+2.0,1.2,2.1),(7.6+.75,7.6+1.65,G0,2.2)],Fg);P.f=[f[::-1] for f in P.f];P.uv=[u[::-1] for u in P.uv];W0.une(P);P=W0
     i0,i1,k0,k1=gx0+e,gx1-e,gy0+e,gy1-e;pano_([(i0,k0),(i1,k0),(i1,k1),(i0,k1),(i0,k0)][::1],[(.6-e,2.0-e,1.2,2.1),(i1-i0+.75-e,i1-i0+1.65-e,G0,2.2),(i1-i0+k1-k0+.6-e,i1-i0+k1-k0+2.0-e,1.2,2.1),(2*(i1-i0)+k1-k0+.5-e,2*(i1-i0)+k1-k0+1.9-e,1.2,2.1)],Fi)
     for a,b,c,d in ((gx0+.6,gy1,gx0+2.,gy1),(gx0+.6,gy0,gx0+2.,gy0)):   # batentes de madeira e caixilho
         y=c_=b;s=1 if b==gy1 else -1;ya,yb=sorted((b+s*.02,b-s*(e+.02)))
@@ -346,7 +347,7 @@ def monta_K():
             for p,q_ in zip(a,b): cabo(P,p,q_,.05,.006,5,Fe)
         for a,b in zip(pts_,pts_[1:]):
             d=(Vector(b)-Vector(a));n=max(1,round(d.length/.6));[bloco(a[0]+d.x*k/n,a[1]+d.y*k/n,.12) for k in range(1,n)]
-    q=Peca();caixa(q,Co,-.07,-.07,0,.07,.07,3.1,.014,1);a,b=Vector((14.75,-3.05,altura(14.75,-3.05)+1.75)),Vector((17.0,-4.0,altura(17,-4.)+.02));d=b-a;une(q,Matrix.Translation(a-d.normalized()*.25)@d.to_track_quat('Z','Y').to_matrix().to_4x4());[bloco(a.x+d.x*t,a.y+d.y*t,.16,) for t in (.55,.75,.95)]
+    q=Peca();ERA>2000 and caixa(q,Co,-.07,-.07,0,.07,.07,3.1,.014,1);a,b=Vector((14.75,-3.05,altura(14.75,-3.05)+1.75)),Vector((17.0,-4.0,altura(17,-4.)+.02));d=b-a;une(q,Matrix.Translation(a-d.normalized()*.25)@d.to_track_quat('Z','Y').to_matrix().to_4x4());[bloco(a.x+d.x*t,a.y+d.y*t,.16,) for t in (.55,.75,.95)]
     F=[((-12,YS),(4.9,YS)),((11.1,YS),(28,YS)),((-12,.3),(-12,YS)),((28,YS),(28,.3))];P.solto=1
     for a,b in F:
         n=round(math.dist(a,b)/2.44)
@@ -366,13 +367,13 @@ def monta_K():
     for x,y,h,sd in TRONCOS: arvore(P,x,y,h,sd,altura(x,y) if y>YS else 0)
     for x,y,h,rc,sd in ARAUC:
         b=3. if y>0 else 0;cil(P,'casca',h*.022,b,h*.97,8,T(x,y,0),r2=h*.010)
-        for a,z0,r_,z1 in galhos(h,rc,sd): tubo(P,'casca',[(x,y,z0),(x+r_*.45*math.cos(a),y+r_*.45*math.sin(a),z0+(z1-z0)*.25),(x+r_*.8*math.cos(a),y+r_*.8*math.sin(a),z0+(z1-z0)*.65),(x+r_*math.cos(a),y+r_*math.sin(a),z1)],.05+.004*h,4,.5,2)
+        for a,z0,r_,z1 in galhos(h,rc,sd): tubo(P,'casca',[(x,y,z0),(x+r_*.45*math.cos(a),y+r_*.45*math.sin(a),z0+(z1-z0)*.25),(x+r_*.8*math.cos(a),y+r_*.8*math.sin(a),z0+(z1-z0)*.65),(x+r_*math.cos(a),y+r_*math.sin(a),z1)],.03+.0022*h,4,.5,2)
     for s in (-1,1):   # encosta atras da fabrica
         n=16;X_=[8+s*(4+k*6.5) for k in range(n+1)]
         for k in range(n):
             for j in range(4): q=[(X_[k+a],38+j_*7.,morro(X_[k+a],38+j_*7.)-2.2) for a,j_ in ((0,j),(1,j),(1,j+1),(0,j+1))];q=q if s>0 else q[::-1];quad(P,'grama27',*q)
     P.solto=0
-    D,d=farois();L['K']=[dict(t='spot',p=p,d=d,w=9000,r=.05,c=(1,.84,.62),a=92) for p in D];L['Kr']=[dict(t='ceu',dia=1),dict(t='sol',d=tuple(SOL),w=8.5,c=(1,.80,.56),folhas=COPAS)]
+    D,d=farois();L['K']=[dict(t='spot',p=p,d=d,w=9000,r=.05,c=(1,.84,.62),a=92) for p in D];L['Kr']=[dict(t='ceu',dia=1),dict(t='sol',d=tuple(SOL),w=9.2,c=(1,.88,.72),folhas=COPAS)]
     if ERA<2000:
         O={k:v for k,v in O.items() if k in ('portinha','tampaC')};troca={**NOVO,'art_letreiro27':'art_letreiro30'}
         for q in (P,*[v[0] for v in O.values()]): q.m=[troca.get(m,m) for m in q.m]
@@ -388,12 +389,12 @@ def capim():
     def luz(p,i):
         L=me.polygons[i];w=poly_3d_calc([V_[v] for v in L.vertices],p);u=sum((uv[a].uv*b for a,b in zip(L.loop_indices,w)),Vector((0,0)));y,x=min(n-2,max(1,int((1-u.y)*n))),min(n-2,max(1,int(u.x*n)));return cu[y-1:y+2,x-1:x+2].reshape(-1,3).mean(0)
     def poe(x,y,z,h,giro,tipo,c,lp=0): S_.append([round(float(v),3) for v in (x,y,z,h,giro,tipo,min(lp,4.),*c)])
-    SU,CE=np.array((1.,.80,.56)),np.array((.62,.68,.78));E0=max(1e-3,float(np.percentile(cu.reshape(-1,3).max(1),97)));print('luz cheia',round(E0,2))
+    SU,CE=np.array((1.,.88,.72)),np.array((.60,.68,.80));E0=max(1e-3,float(np.percentile(cu.reshape(-1,3).max(1),97)));print('luz cheia',round(E0,2))
     def aberta(p,k=1.):   # folha no ar: sol se nada na frente, mais o ceu
         s=bv.ray_cast(p-SOL*.3,-SOL,60)[0] is None;return (SU*(.80 if s else .06)+CE*.20)*E0*k
     def planta(x,y,h,tipo,z0=6,ok=('grama27','concreto27','paralelo','reboco'),giro=None,mi=.6):
         p,nn,i,_=bv.ray_cast(Vector((x,y,z0)),Vector((0,0,-1)))
-        if p is None or nn.z<mi or mt[me.polygons[i].material_index] not in ok: return
+        if p is None or nn.z<mi or (z0==2. and p.z>altura(x,y)+.25) or mt[me.polygons[i].material_index] not in ok: return
         q=p+Vector((0,0,h*.55));lp=0
         for f in D:
             f=Vector(f);r=q-f;l=r.length;c=r.normalized().dot(d)
@@ -402,34 +403,38 @@ def capim():
         poe(x,y,p.z+(.012 if tipo==7 else -.03*h),h,rg.uniform(0,3.14) if giro is None else giro,tipo,luz(p,i)*.55+aberta(q)*.45 if h>.3 else luz(p,i),lp)
     livre=lambda x,y:not(4.72<x<11.28) and not(-4.1<x<-.9 and -11.1<y<-8.2) and math.hypot(x-CARRO[0],y-CARRO[1])>1.0 and math.hypot(x-CARRO[0]-.13,y-CARRO[1]-1.3)>1.0 and math.hypot(x-CARRO[0]+.13,y-CARRO[1]+1.3)>1.05
     ruido=lambda x,y:.5+.5*math.sin(.7*x+1.3*math.sin(.5*y))*math.cos(.6*y+1.1*math.sin(.4*x))
-    for _ in range(7200):   # mato: baixo junto do caminho, alto para os lados
+    for _ in range(9800):   # mato: baixo junto do caminho, alto para os lados
         x,y=rg.uniform(-11.8,27.8),rg.uniform(YS+.3,-.35);m=ruido(x,y);b=min(1,max(0,(abs(x-8)-3.2)/4.5))
-        if not livre(x,y) or rg.random()>.50+.3*m: continue
-        al=rg.random()<.12+.5*b*m;planta(x,y,rg.uniform(.55,1.0) if al else rg.uniform(.36,.62),rg.choice((0,0,14,1,2) if al else (1,1,3,3,1,13) if rg.random()<.85 else (2,15)))
+        if not livre(x,y) or rg.random()>.62+.3*m: continue
+        al=rg.random()<.12+.5*b*m;planta(x,y,rg.uniform(.55,1.0) if al else rg.uniform(.36,.62),rg.choice((0,0,0,14,1,2) if al else (1,1,3,3,3,1,13) if rg.random()<.9 else (2,15)))
     for s in (-1,1):   # beira do meio-fio, pe da parede
         for k in range(110): y=-.6-k*.25+rg.uniform(-.1,.1);x=8+s*(3.28+rg.random()**2*.5);rg.random()<.8 and livre(x,y) and planta(x,y,rg.uniform(.22,.48),rg.choice((1,3,3)))
         for k in range(34): x=8+s*(6.3+k*.62+rg.uniform(-.2,.2));p=bv.ray_cast(Vector((x,-6,.5)),Vector((0,1,0)));p[0] and livre(x,p[0].y-.18) and planta(x,p[0].y-rg.uniform(.12,.45),rg.uniform(.5,1.25),rg.choice((0,2,6,6,15,13)),2.)
         for k in range(50): planta((-12 if s<0 else 28)-s*rg.uniform(.05,.5),-.6-k*.54,rg.uniform(.6,1.3),rg.choice((0,2,6,14)))
     for k in range(80): x=rg.uniform(-12,28);(x<4.7 or x>11.3) and planta(x,YS+rg.uniform(.1,.6),rg.uniform(.6,1.2),rg.choice((0,2,6,14)))
     for _ in range(150): planta(8+rg.choice((-1,1))*(3.-rg.random()**2*2.8),rg.uniform(YS,-.7),rg.uniform(.10,.24),3,.6)   # frestas do caminho
-    for _ in range(150): x=rg.uniform(4.6,11.4);planta(x,rg.uniform(YS,-.5),rg.uniform(.35,.8),7,.6)   # folhas secas
+    for _ in range(85): x=rg.uniform(4.6,11.4);planta(x,rg.uniform(YS,-.5),rg.uniform(.35,.8),7,.6)   # folhas secas
     # hera: cai dos frisos, sobe na cerca e no pe dos pilares
     def hera(x,y,z,h,nx,ny,tipo=4):
         q=Vector((x+nx*.35,y+ny*.35,z-h*.4));poe(x,y,z,h,math.atan2(nx,-ny),tipo,aberta(q,rg.uniform(.75,1.05)))
+    def ramo(f,s0,z,n,lg,alt):   # moita de hera: uma cabeca cheia e fios que descem, cada vez menores para as pontas
+        for k in range(n): t=rg.gauss(0,.42);p,N=f(s0+t*lg);h=alt*rg.uniform(.45,1.)*max(.35,1-abs(t));hera(p.x+N.x*rg.uniform(0,.06),p.y+N.y*rg.uniform(0,.06),z+rg.uniform(-.02,.05),h,N.x,N.y);rg.random()<.55 and planta(p.x-N.x*.08,p.y-N.y*.08,rg.uniform(.18,.40),rg.choice((1,3,3,2)),z+.6)
     for s in (-1,1):
-        T_=torre(s)
-        for z,sai,pr in ((4.10,.135,.30),(5.56,.115,.14),(6.47,.155,.34),(2.92,.115,.16)):
-            for a,b in zip(T_[1:-1],T_[2:-1] if 1 else ()):
-                if rg.random()>pr*1.6*(.35+ruido(a[0]*3,z*5)): continue
-                a_,b_=Vector(a),Vector(b);e=(b_-a_).normalized();N=Vector((-e.y,e.x));p=a_.lerp(b_,rg.random())+N*sai;hera(p.x,p.y,z+.03,rg.uniform(.45,1.05),N.x,N.y);rg.random()<.7 and planta(p.x-N.x*.08,p.y-N.y*.08,rg.uniform(.2,.42),rg.choice((1,3,2)),z+.6)
+        T_=torre(s)[1:-1]
+        def na(u,sai):
+            u=min(.999,max(0,u))*(len(T_)-1);i=int(u);a,b=Vector(T_[i]),Vector(T_[min(i+1,len(T_)-1)]);e=(b-a).normalized();N=Vector((-e.y,e.x));return a.lerp(b,u-i)+N*sai,N
+        L_=((4.10,.135,((.30,7,1.0),(.62,9,1.2),(.80,4,.7))),(5.56,.115,((.5,3,.5),)),(6.47,.155,((.15,6,.8),(.45,4,.5),(.85,5,.7))),(2.92,.115,((.22,4,.7),(.7,3,.5))))
+        for z,sai,M_ in L_:
+            for u,n_,al in M_: ramo(lambda q,sai=sai:na(q,sai),(u if s>0 else 1-u)+rg.uniform(-.05,.05),z+.03,n_,.16,al)
         cx=14.05 if s>0 else 1.95
-        for k in range(52): x=cx+s*(4.9+rg.random()*19);z,sai=rg.choice(((5.94,.145),(5.94,.145),(3.47,.115),(7.27,.155)));hera(x,6-sai,z+.03,rg.uniform(.5,1.2),0,-1);rg.random()<.6 and planta(x,6-sai+.08,rg.uniform(.25,.6),rg.choice((1,2,3)),z+.7)
+        for z,sai,N_ in ((5.94,.145,9),(3.47,.115,3),(7.27,.155,5)):
+            for _ in range(N_): x=cx+s*(4.9+rg.random()**1.3*18);ramo(lambda q,sai=sai:(Vector((q,6-sai)),Vector((0,-1))),x,z+.03,rg.randrange(3,9),1.1,rg.uniform(.5,1.1))
     for x0,x1,y,z in ((1.8,14.2,-.20,7.12),(3.9,5.4,-.2,9.08),(10.6,12.,-.2,9.08),(5.5,6.6,-.25,9.76),(9.5,10.5,-.25,9.76),(3.,13.,-.16,8.98),(1.95,3.6,-.53,5.84),(12.4,14.05,-.53,5.84)):
         for k in range(max(2,int((x1-x0)*1.5))): x=rg.uniform(x0,x1);(4.3<x<11.8 and z==7.12) or (rg.random()<.75 and planta(x,y+rg.uniform(.02,.12),rg.uniform(.16,.34),rg.choice((1,3,3,2)),z+.5));rg.random()<.16 and not(4.<x<12 and z<9) and hera(x,y-.02,z+.02,rg.uniform(.28,.5),0,-1)
     def trepa(a,b,n,zm,sai=.06):
         a,b=Vector(a),Vector(b);e=(b-a).normalized();N=Vector((e.y,-e.x));N=N if N.y<0 else -N
-        for k in range(n): t=rg.random();p=a.lerp(b,t);z=altura(p.x,p.y)+zm*rg.random()**.8;h=rg.uniform(.55,1.);q=p+N*(sai+rg.uniform(-.1,.12));poe(q.x,q.y,z,h,math.atan2(N.x,-N.y)+rg.uniform(-.5,.5),5,aberta(Vector((q.x+N.x*.3,q.y+N.y*.3,z)),rg.uniform(.6,1.05)))
-    trepa((-12,-3.2),(-3.,-3.),70,2.1);trepa((-3.,-3.),(-.3,-2.65),22,1.9);trepa((14.35,-.95),(14.45,-3.),26,2.1);trepa((20.,-3.2),(28,-3.2),46,1.7)
+        for k in range(n): t=rg.random();p=a.lerp(b,t);z=altura(p.x,p.y)+zm*rg.random()**.8;h=rg.uniform(.55,1.);q=p+N*(sai+rg.uniform(-.1,.12));poe(q.x,q.y,z+(h*.5 if k%3==0 else 0),h,math.atan2(N.x,-N.y)+rg.uniform(-.5,.5),4 if k%3==0 else 5,aberta(Vector((q.x+N.x*.3,q.y+N.y*.3,z)),rg.uniform(.6,1.05)))
+    trepa((-12,-3.2),(-3.,-3.),120,2.0);trepa((-3.,-3.),(-.3,-2.65),40,1.7);trepa((14.35,-.95),(14.45,-3.),40,2.0);trepa((20.,-3.2),(28,-3.2),80,1.6)
     for x,y,h in ((1.45,-.55,1.5),(1.2,-.2,1.9),(.6,-.3,1.5),(14.6,-.7,1.6),(14.9,-.4,1.3),(-1.,-1.8,1.7),(-2.6,-2.2,1.6),(20.2,-2.4,1.5),(23,-2.3,1.7)): planta(x,y,h,6,2.5)
     # copas: arvores do patio, araucarias, mata do morro e da estrada
     for x,y,z,R_ in COPAS:
@@ -440,8 +445,8 @@ def capim():
             p=Vector((x,y,z))+Vector((v.x,v.y,v.z*.75))*R_;poe(*p,rg.uniform(1.,1.6),rg.uniform(-.5,.5),rg.choice((12,10,12)),aberta(p,rg.uniform(.55,1.05)*(.75+.3*v.z)))
     for x,y,h,rc,sd in ARAUC:
         for a,z0,r_,z1 in galhos(h,rc,sd):
-            for t,g_ in ((1.,1.),(.70,.72)): p=Vector((x+r_*t*math.cos(a+(1-t)*.5),y+r_*t*math.sin(a+(1-t)*.5),z1-(1-t)*.5));poe(*p,rc*.56*g_*rg.uniform(.9,1.15),rg.uniform(-.3,.3),rg.choice((8,9)),aberta(p,rg.uniform(.8,1.15)))
-        poe(x,y,h*1.01,rc*.5,0,8,aberta(Vector((x,y,h))))
+            p=Vector((x+r_*math.cos(a),y+r_*math.sin(a),z1+.1));poe(*p,rc*.46*rg.uniform(.85,1.15),rg.uniform(-.2,.2),rg.choice((8,9)),aberta(p,rg.uniform(.7,1.05)))
+        poe(x,y,h*.995,rc*.42,0,8,aberta(Vector((x,y,h))))
     for s in (-1,1):
         for k in range(330):
             x=8+s*(6+rg.random()*94);y=38+rg.random()**.7*28;z=morro(x,y);rg.random()<min(1,z/5) and poe(x,y,z+rg.uniform(-.5,1.3),rg.uniform(4.2,7.5),rg.uniform(-.3,.3),rg.choice((10,11,10)),(SU*rg.uniform(.35,.85)+CE*.24)*E0)

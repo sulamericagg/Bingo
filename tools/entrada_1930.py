@@ -10,8 +10,9 @@ v=lisa(60)[...,None]*.6+lisa(14)[...,None]*.4
 g=lisa(3)*.05;sal('esmaltenovo',np.array([34,86,72])*(.86+.28*v),g,70+30*lisa(20))
 sal('vidronovo',np.array([58,74,76])*(.8+.4*v),lisa(40)*.02,26+14*lisa(30))
 p=lisa(1.3)*.5+lisa(6)*.5;sal('pedranova',np.array([206,192,162])*(.86+.24*v)*(.93+.14*p[...,None]),p*.25,175+30*p)
-for n,c in (('azverdenovo',(112,160,112)),('azvinhonovo',(140,34,40))):   # azulejo inteiro, com esmalte e rejunte claro
-    q=8;t=N//q;y,x=np.mgrid[0:N,0:N];d=np.minimum(np.minimum(x%t,t-1-x%t),np.minimum(y%t,t-1-y%t)).astype(np.float32);k=np.clip((d-3)/3,0,1);b=np.clip((d-4)/12,0,1);to=rng.uniform(.88,1.10,(q,q)).astype(np.float32).repeat(t,0).repeat(t,1)
+sal('latao30',np.array([214,164,66])*(.86+.24*v),g,60+30*lisa(20));sal('verde30',np.array([108,138,84])*(.86+.28*v),g,80+30*lisa(20))
+for n,c,q in (('azverdenovo',(118,142,92),8),('azvinhonovo',(104,18,24),16)):   # azulejo inteiro, com esmalte e rejunte claro
+    t=N//q;y,x=np.mgrid[0:N,0:N];d=np.minimum(np.minimum(x%t,t-1-x%t),np.minimum(y%t,t-1-y%t)).astype(np.float32);e=1 if q>8 else 2;k=np.clip((d-e)/1.5,0,1);b=np.clip((d-e-1)/8,0,1);to=rng.uniform(.88,1.10,(q,q)).astype(np.float32).repeat(t,0).repeat(t,1)
     sal(n,np.array(c)*(to*(.94+.10*lisa(9)))[...,None]*k[...,None]+np.array([196,184,158])*(1-k[...,None]),.35*k+.25*np.sqrt(b)+.02*lisa(8),48*k+190*(1-k)+14*lisa(12),2.2)
 # placa verde com letras de latao em relevo
 def placa(nome,suja):

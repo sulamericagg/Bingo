@@ -8,7 +8,7 @@ from mathutils.geometry import tessellate_polygon
 AQ=os.path.dirname(os.path.abspath(__file__));pi=math.pi
 ESC.update(portaverde=1.9,chapazul=2.1,ferrugem=1.1,gramado=2.2,asfalto=3.,casca=.9,vidraca=1.6,calcada=2.,terra=2.4,azulverde=1.5,azulvinho=1.5,concreto=2.6)
 ERA=int(os.environ.get('ERA','2027'))   # 1930: fachada nova em folha, para as cenas antigas (ERA=1930 TRAB=outra_pasta assa.py uv|glb|luz K)
-NOVO=dict(ferroesc='verde30',chapa27='verde30',porta27='verde30',vidro27='vidronovo',concreto27='pedranova',azverde27='azverdenovo',azvinho27='azvinhonovo',cobre27='verde30',esmalte27='latao',grama27='grama27',ferrugem='esmaltenovo',chapazul='esmaltenovo',portaverde='esmaltenovo',vidraca='vidronovo',concreto='pedranova',azulverde='azverdenovo',azulvinho='azvinhonovo')
+NOVO=dict(latao27='latao30',ferroesc='verde30',chapa27='verde30',porta27='verde30',vidro27='vidronovo',concreto27='pedranova',azverde27='azverdenovo',azvinho27='azvinhonovo',cobre27='verde30',esmalte27='latao',grama27='grama27',ferrugem='esmaltenovo',chapazul='esmaltenovo',portaverde='esmaltenovo',vidraca='vidronovo',concreto='pedranova',azulverde='azverdenovo',azulvinho='azvinhonovo')
 COL=[];bloco=lambda *q:COL.append([round(v,3) for v in q])
 CARRO=(3.45,-14.3,-5.)          # x, y, giro em graus: a frente aponta para o portao
 PX0,PX1,PZ1=8.86,9.94,2.34;PXM=(PX0+PX1)/2      # vao da portinha
@@ -308,7 +308,7 @@ def monta_L():
         x,y=(rg.uniform(X0+.1,X1-.1),rg.choice((rg.uniform(.4,.9),rg.uniform(6.7,7.3))));s=rg.uniform(.015,.05);pedra(P,rg.choice(('reboco','reboco','concreto')),x,y,s*.2,s*1.6,s*1.2,s*.5,900+k,8)
     for sx,cx_ in ((1,X1-RC),(-1,X0+RC)): [COL.append([round(cx_+sx*(RC+.30)*math.cos(math.radians(a)),3),round(Y1-RC+(RC+.30)*math.sin(math.radians(a)),3),.30]) for a in range(5,90,10)]
     bloco(X0-1,-.3,X0,Y1+1,-1,9);bloco(X1,.3,X1+1,Y1+1,-1,9);bloco(X0,Y1,X1,Y1+1,-1,9)
-    D,d=farois();L['L']=[dict(t='spot',p=p,d=d,w=15000,r=.05,c=(1,.80,.55),a=92) for p in D];L['Lr']=[dict(t='area',p=(7.95,4.55,H+.52),s=(3.2,2.6),w=95,c=(.45,.62,1.),g=(0,0,0)),dict(t='area',p=(8,.28,4.75),s=(8.6,.9),w=34,c=(.45,.62,1.),g=(90,0,180)),dict(t='area',p=(7.95,4.5,-.47),s=(3.4,3.1),w=46,c=(.50,.62,.95),g=(0,0,0)),dict(t='area',p=(PXM,.08,1.1),s=(.95,2.1),w=22,c=(.55,.62,.9),g=(90,0,180))]
+    D,d=farois();L['L']=[dict(t='spot',p=p,d=d,w=15000,r=.05,c=(1,.80,.55),a=92) for p in D];L['Lr']=[dict(t='area',p=(7.95,4.55,H+.52),s=(3.2,2.6),w=95,c=(.45,.62,1.),g=(0,0,0)),dict(t='area',p=(8,.28,4.75),s=(8.6,.9),w=34,c=(.45,.62,1.),g=(90,0,180)),dict(t='area',p=(7.95,4.5,-.47),s=(3.4,3.1),w=46,c=(.50,.62,.95),g=(0,0,0)),dict(t='area',p=(PXM,.08,1.1),s=(.95,2.1),w=26,c=(.62,.66,.78),g=(90,0,180)),dict(t='spot',p=(PXM+.50*40,-.665*40,1.15+.555*40),d=(-.50,.665,-.555),w=34000,r=.28,c=(1,.88,.72),a=4.3)]   # o ultimo e o sol que entra pela portinha
     O={'L':(P,(0,0,0)),**O};json.dump(C,open(AQ+'/../jogo/assets/modelos/L_ass.json','w'));return O,L
 def monta(s):
     if s=='K': from entrada_fachada import monta_K
