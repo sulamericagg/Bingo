@@ -47,7 +47,7 @@ def tufo(P,x,y,z,nx,ny,nz,n,t,rg):
     N=Vector((nx,ny,nz)).normalized()
     for k in range(n):
         d=N+Vector((rg.uniform(-.8,.8),rg.uniform(-.8,.8),rg.uniform(-.25,.8)));q=rg.random()**1.6;cristal(P,(x+rg.uniform(-t,t)*.55*abs(1-abs(nx)*.7),y+rg.uniform(-t,t)*.55*abs(1-abs(ny)*.7),z+rg.uniform(0,.02)),d,t*(.28+.95*q),t*(.07+.09*rg.random()),rg)
-def borda(P,pts,w,h,seed,mat='geada',passo=.30,corta=.34,z=None):
+def borda(P,pts,w,h,seed,mat='geada',passo=.17,corta=.34,z=None):
     """neve empurrada no pe da parede: some e volta, nunca uma faixa reta. pts: caminho com o interior a esquerda"""
     rg=random.Random(seed);f=[rg.uniform(0,6.28) for _ in range(4)];Q=[];V=[Vector((p[0],p[1],p[2] if len(p)>2 else 0)) for p in pts];s=0
     for a,b in zip(V,V[1:]):
@@ -56,7 +56,7 @@ def borda(P,pts,w,h,seed,mat='geada',passo=.30,corta=.34,z=None):
         s+=l
     Q.append((V[-1],s,(V[-1]-V[-2]).normalized()));v=[];F=[];m=5
     for p,u,t in Q:
-        k=.5+.28*math.sin(u*1.7+f[0])+.22*math.sin(u*4.1+f[1])+.12*math.sin(u*9.3+f[2]);k=max(0,(k-corta)/(1-corta));n_=Vector((-t.y,t.x,0));a=w*(.10+k)*(1+.25*math.sin(u*6+f[3]));e=h*k
+        k=.5+.28*math.sin(u*1.7+f[0])+.17*math.sin(u*3.3+f[1])+.07*math.sin(u*7.3+f[2]);k=max(0,(k-corta)/(1-corta))*min(1,u/.55,(s-u)/.55)**.7;n_=Vector((-t.y,t.x,0));a=w*(.10+k)*(1+.25*math.sin(u*6+f[3]));e=h*.72*k
         for c,d in ((-.02,1.),(.18,.80),(.45,.42),(.76,.13),(1.,0.)): q=p+n_*(a*c);v.append((q.x,q.y,q.z+e*d*(1+.15*math.sin(u*13+c*9))-(.012 if c==1. else 0)))
     for i in range(len(Q)-1): F+=[(i*m+k,i*m+k+1,(i+1)*m+k+1,(i+1)*m+k) for k in range(m-1)][::1]
     F=[f[::-1] for f in F];P.add(v,F,[uvcaixa(v,f,mat) for f in F],mat)

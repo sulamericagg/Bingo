@@ -24,3 +24,8 @@ Coordenadas: planta em metros, x leste, y norte, z altura; no three é (x, z, -y
 - Nenhuma senha ou chave. Nenhum nome de modelo de IA em arquivo.
 - Meta: 30 quadros por segundo num Samsung A32. Triângulos, texturas e chamadas de desenho perto da sala G.
 - Criatura com pernas usa `jogo/js/pes.js`: cada pé acha a altura do piso, o quadril desce e o pé acompanha a rampa.
+
+## Segundo exemplo: capítulo 5 (sala M, menta)
+Sala em `tools/menta.py`, texturas, placas e sons em `tools/menta_arte.py`, criatura com pernas em `tools/menta_bicho.py`, jogo em `jogo/js/cap5.js` e `jogo/js/menta.js`.
+Testes que servem de molde: `rascunho.sh` (geometria e luz rápida), `folha5.cjs` (vários ângulos em uma foto), `conta.cjs` (triângulos e chamadas de desenho de qualquer capítulo), `bicho5.cjs` (a criatura é justa?) e `robo5.cjs` (joga tudo).
+Luz da sala M: o canal `lamp` são as lâmpadas da fábrica e o canal `ceu` é o verde e o azul que vêm de trás dos ventiladores. Refletor que acende e apaga usa a luz viva (`uPp` e `uPc`), uma por vez.
