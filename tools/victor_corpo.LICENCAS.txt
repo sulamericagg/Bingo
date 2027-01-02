@@ -1,0 +1,11 @@
+Corpo vestido do Victor: o que foi usado e com que licenca
+
+- Corpo de apoio (nao vai no jogo; serve para o pano cair em cima e para os pesos dos ossos):
+  MakeHuman / MPFB, malha base, alvos "macrodetails" e pesos do esqueleto "game_engine".
+  https://github.com/makehumancommunity/mpfb2 (pasta src/mpfb/data). Licenca CC0 1.0.
+- Roupa, gola, punhos, gravata, suspensorio, cinto, broche, botoes e sapatos: modelados por codigo neste repositorio.
+- Dobras: simulacao de pano do Blender, a partir dos moldes deste repositorio.
+- Texturas: geradas por codigo. As manchas de gel da camisa foram tiradas da prancha do personagem, que e do dono do jogo
+  e nao esta neste repositorio.
+- Animacoes: feitas por codigo neste repositorio, sem captura de movimento.
+- Nenhum modelo, textura ou movimento de outro jogo ou filme.

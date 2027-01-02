@@ -1,0 +1,14 @@
+Cabeca e maos do Victor: de onde veio cada coisa
+
+Malha humana de base, alvos de forma e de expressao, pesos dos ossos da mao
+  MPFB2 (MakeHuman Community), pasta src/mpfb/data. CC0 1.0. https://github.com/makehumancommunity/mpfb2 (LICENSE.ASSETS.md)
+Dentes (teeth_base), lingua (tongue01), pele old_caucasian_male (so poros e ruguinhas do rosto e da mao)
+  makehuman_system_assets_cc0.zip, MakeHuman Community. CC0 1.0. https://files.makehumancommunity.org/asset_packs/
+Cor do rosto, das orelhas e do cabelo
+  projetada das pranchas do autor do jogo. As pranchas nao estao no repositorio.
+Olhos, cilios, mechas, gel, unhas, veias e relevo
+  gerados pelos scripts em tools/victor.
+Ferramentas usadas, sem arquivo delas no jogo
+  Blender como modulo Python (bpy, GPL; vale para a ferramenta, nao para o resultado), NumPy, SciPy, OpenCV.
+  MediaPipe Face Landmarker (Apache 2.0): so achou os 478 pontos guardados em pontos_prancha.json e pontos_base.json.
+Nenhum material de outro jogo ou filme.
