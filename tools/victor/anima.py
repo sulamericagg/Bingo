@@ -85,7 +85,10 @@ def gera(chaves,dur,laco=False,ruido=None,base=PAR,solo=False,cola=None):
             for i in range(1,B): Q[f][1][i]=Q[f][1][PAI[i]]+G[f][PAI[i]]@(POS[i]-POS[PAI[i]])
         e=np.maximum(0,-minimo(S,np.array(G),np.array([q[1] for q in Q])));e=np.where(C['ike'][:,0]+C['ikd'][:,0]>1.999,0,e)
         for f in range(n): Q[f][1][:,1]+=e[f]
-    gravata(G,laco);X=np.array([q[1] for q in Q]);return dict(G=np.array(G),X=X,falta=max(q[2] for q in Q),C=C)
+    if solo:
+        from anima2 import gravata2;gravata2(G,np.array([q[1] for q in Q]))
+    else: gravata(G,laco)
+    X=np.array([q[1] for q in Q]);return dict(G=np.array(G),X=X,falta=max(q[2] for q in Q),C=C)
 def pele(S,G,X):
     """vertices de todas as pecas num quadro"""
     A=G;t=X-np.einsum('bij,bj->bi',A,POS);o=[]
@@ -172,9 +175,20 @@ def clipes():
     C['bre']=np.stack([2+13*np.cos(w-.35),0*w,5+1.5*np.sin(w)],1);C['brd']=np.stack([2-11*np.cos(w-.35),0*w,-6+1.5*np.sin(w)],1);C['ane']=np.stack([-20+7*np.cos(w-.8),0*w,0*w],1);C['and_']=np.stack([-20-7*np.cos(w-.8),0*w,0*w],1);C['cle'][:,2]=-3+1.5*np.cos(2*w);C['cld'][:,2]=3-1.5*np.cos(2*w);C['mae'][:,0]=5*np.cos(w-1.2);C['mad'][:,0]=-5*np.cos(w-1.2)
     Q=[quadro(C,f) for f in range(n)];G=[q[0] for q in Q];gravata(G,True);A['anda_pesado']=dict(G=np.array(G),X=np.array([q[1] for q in Q]),falta=max(q[2] for q in Q),C=C);I['anda_pesado']=dict(laco=True,velocidade_m_s=round(vel,3),nota='anda no lugar: mova o personagem para +z nessa velocidade e o pe nao escorrega')
     return A,I
+def maos_no_piso(G,h):
+    """a mao (feita por outra sessao, uns 19 cm) deita no chao em vez de atravessar"""
+    from anima2 import ergue
+    for f in range(len(G)):
+        X=np.zeros((B,3))
+        for i,p in enumerate(PAI): X[i]=h[f] if p<0 else X[p]+G[f][p]@(POS[i]-POS[p])
+        for s in 'ed':
+            k=ix('mao_'+s);v=G[f][k]@(un(junta('mao_fim_'+s)-POS[k])*.19);e=ergue(v,X[k][1],.020)
+            if e is not None: G[f][k]=mira(un(v),un(e))@G[f][k]
 def saida():
     from glb import quat
-    A,I=clipes();O={}
+    A,I=clipes()
+    for a in A.values(): maos_no_piso(a['G'],a['X'][:,0])
+    import anima2;c=A['caido'];Gc=[list(g) for g in c['G']];anima2.gravata2(Gc,c['X']);c['G']=np.array(Gc);P,g=A['leva_pancada'],A['grita'];A2,I2=anima2.clipes2({k:v[-1] for k,v in P['C'].items()},(P['G'][-1],P['X'][-1,0]),(g['G'][0],g['X'][0,0]));A|=A2;I|=I2;O={}
     for n,a in A.items():
         G=a['G'].copy()
         if I[n]['laco']: G[-1]=G[0];a['X'][-1]=a['X'][0]
@@ -192,4 +206,5 @@ def confere():
             if n=='anda_pesado': q&=c['f'+s][1:,4]>-.01;q&=c['f'+s][:-1,4]>-.01
             if q.any(): es=max(es,np.linalg.norm(d[q][:,[0,2]],axis=1).max())
         v=np.degrees(np.array([max(np.arccos(np.clip((np.trace(G[f].transpose(0,2,1)@G[f+1],axis1=1,axis2=2)-1)/2,-1,1))) for f in range(len(G)-1)]));print('%-14s %.2fs perna curta %.1f mm  escorrega %.2f mm/quadro  chao min %.1f mm  maior giro %.0f graus/quadro'%(n,(len(G)-1)/30,a['falta']*1000,es*1000,mn.min()*1000,v.max()))
-if __name__=='__main__': confere()
+if __name__=='__main__':
+    import anima;anima.confere()      # o mesmo modulo que anima2 importa

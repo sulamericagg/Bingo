@@ -155,5 +155,54 @@
    0.883,
    0.012
   ]
+ },
+ "engolido": {
+  "laco": false,
+  "comeca": "fim de leva_pancada, mesma origem",
+  "gosma_bate_s": [
+   0.1,
+   0.97
+  ],
+  "rosto_s": [
+   1.84,
+   3.12
+  ],
+  "costas_no_chao_s": 3.52,
+  "braco_para_cima_s": [
+   5.72,
+   7.0
+  ],
+  "mao_para_cima": "esquerda",
+  "monte": {
+   "centro": [
+    0.118,
+    0.0,
+    0.237
+   ],
+   "nota": "onde ele para encolhido"
+  },
+  "duracao_s": 8.0,
+  "quadril_final": [
+   0.352,
+   0.214,
+   0.031
+  ]
+ },
+ "rompe": {
+  "laco": false,
+  "comeca": "fim de engolido",
+  "em_pe_s": 0.97,
+  "fim_em": [
+   0.252,
+   0,
+   0.131
+  ],
+  "nota": "termina na pose inicial de grita, deslocado de fim_em",
+  "duracao_s": 2.2,
+  "quadril_final": [
+   0.252,
+   0.92,
+   0.143
+  ]
  }
 }
