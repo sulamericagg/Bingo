@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mutação do Victor</title>
+<style>body{margin:0;background:#fff;overflow:hidden;font:14px sans-serif}#c{position:fixed;left:8px;bottom:8px;background:#fffc;padding:8px}label{display:block}</style>
+<div id="c"></div>
+<script type="importmap">{"imports":{"three":"../../jogo/vendor/three.module.min.js"}}</script>
+<script type="module">
+/* Visor da mutação: abrir por um servidor local na raiz do repositório.
+   Parâmetros: cresce, pulsa, braco (graus que o braço baixa), ang, cx, cy, larg, lod, fixo, corpo */
+import * as THREE from 'three'; import {GLTFLoader} from '../../jogo/vendor/GLTFLoader.js';
+const q=new URLSearchParams(location.search), n=(k,d)=>q.has(k)?+q.get(k):d, M='../../jogo/assets/modelos/';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth,innerHeight); document.body.prepend(r.domElement);
+r.toneMapping=THREE.NoToneMapping; r.setClearColor(0xffffff);
+const s=new THREE.Scene();
+{ // ambiente de estúdio: fundo cinza e três painéis de luz
+  const e=new THREE.Scene(), cx=(w,h,p,c,i)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(i),side:2}));m.position.set(...p);m.lookAt(0,0,0);e.add(m)};
+  e.background=new THREE.Color(.16,.16,.17);
+  for(const z of [1,-1]){cx(2.2,5,[-5,3.5,5*z],0xfff4e4,7);cx(1,5,[6,3,4*z],0xe8f0ff,5)} cx(5,5,[0,7,0],0xffffff,3); cx(12,12,[0,-6,0],0x887766,.35);
+  const p=new THREE.PMREMGenerator(r); s.environment=p.fromScene(e,.015).texture; s.environmentIntensity=.9;
+}
+for(const z of [1,-1]){const l=new THREE.DirectionalLight(0xfff2e2,.9);l.position.set(-2,3,3*z);s.add(l)}
+const tl=new THREE.TextureLoader(), tx=(k,cor)=>new Promise(o=>tl.load(M+'victor_mutante_'+k+'.jpg',t=>{t.flipY=false;t.anisotropy=8;if(cor)t.colorSpace=THREE.SRGBColorSpace;o(t)}));
+const [c,nm,ro,em]=await Promise.all([tx('c',1),tx('n'),tx('r'),tx('e')]);
+// normal OpenGL + UV de glTF sem tangente: o y da normal inverte (o GLTFLoader faz o mesmo)
+const base={map:c,normalMap:nm,normalScale:new THREE.Vector2(1,-1),roughnessMap:ro};
+const gel=m=>{m.onBeforeCompile=h=>{h.fragmentShader=h.fragmentShader.replace('#include <opaque_fragment>',`
+  float fr=pow(1.-saturate(dot(normalize(normal),normalize(vViewPosition))),2.);
+  vec3 esp=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+  outgoingLight=(outgoingLight-esp)*mix(1.25,.75,fr);
+  
+#ifdef USE_COLOR_ALPHA
+ float esp1=vColor.a;
+#else
+ float esp1=1.;
+#endif
+  diffuseColor.a=clamp(mix(opacity,.95,fr),0.,1.)*esp1; esp*=smoothstep(0.,.35,esp1); float be=clamp(max(esp.r,esp.g)*.9,0.,1.);
+  float a2=diffuseColor.a+(1.-diffuseColor.a)*be; outgoingLight=(outgoingLight*diffuseColor.a+esp)/max(a2,.001); diffuseColor.a=a2;
+#include <opaque_fragment>`)}; return m};
+const mats={mut_carne:new THREE.MeshStandardMaterial({...base,emissiveMap:em,emissive:0xd2e01c,emissiveIntensity:1.25}),
+ mut_gosma:gel(new THREE.MeshStandardMaterial({...base,transparent:true,opacity:.74,vertexColors:true})),
+ mut_vidro:gel(new THREE.MeshStandardMaterial({color:0x8fb010,roughness:.06,transparent:true,opacity:.5,emissive:0x8fb010,emissiveIntensity:.35})),
+ mut_latao:new THREE.MeshStandardMaterial({...base,metalness:1})};
+const g=await new GLTFLoader().loadAsync(M+(q.has('lod')?'victor_mutante_lod.glb':'victor_mutante.glb')); s.add(g.scene); window.g=g;
+const os={}, ms=[]; let tri=0; g.scene.traverse(o=>{if(o.isBone)os[o.name]=o; if(o.isMesh){tri+=o.geometry.index.count/3;o.frustumCulled=false;ms.push(o);o.material=mats[o.material.name];o.renderOrder={mut_gosma:2,mut_vidro:1}[Object.keys(mats).find(k=>mats[k]==o.material)]||0}});
+console.log('triangulos',tri);
+// passe de profundidade: a gosma mostra só a camada da frente, sem retalhos de ordem trocada
+for(const o of [...ms]) if(o.material===mats.mut_gosma){const d=new THREE.SkinnedMesh(o.geometry,new THREE.MeshBasicMaterial({colorWrite:false,vertexColors:true,transparent:true,alphaTest:.3}));
+  d.bind(o.skeleton,o.bindMatrix); d.frustumCulled=false; d.renderOrder=1.5; d.morphTargetInfluences=o.morphTargetInfluences; o.parent.add(d)}
+/* Prende a mutação no esqueleto do victor_corpo: mesmos nomes de osso; os mut_* viram filhos dos ossos do corpo.
+   É só copiar esta função para o jogo. Depois dela as animações do corpo movem tudo. */
+function prende(mut,corpo){const B={};corpo.traverse(o=>{if(o.isBone||/^(quadril|coluna|peito|pescoco|cabeca|clavicula|braco|antebraco|mao|coxa|canela|pe_|dedos)/.test(o.name))B[o.name]=o});
+  const meus=[];mut.traverse(o=>{if(o.isBone)meus.push(o)}); for(const o of meus)if(o.name.startsWith('mut_')&&B[o.parent?.name])B[o.parent.name].add(o);
+  mut.traverse(o=>{if(o.isSkinnedMesh)o.skeleton=new THREE.Skeleton(o.skeleton.bones.map(b=>B[b.name]||b),o.skeleton.boneInverses)})}
+// depois de animar: os fios pendem na vertical do mundo e a raiz deles acompanha a massa enquanto ela cresce
+const qa=new THREE.Quaternion(); function pende(raiz,cresce=1){raiz.updateMatrixWorld(true);raiz.traverse(o=>{if(o.name.startsWith('mut_fio')){o.parent.getWorldQuaternion(qa);o.quaternion.copy(qa.invert());const e=o.userData.encolhido,p0=(o.userData.p0??=o.position.clone());if(e)o.position.set(p0.x+e[0]*(1-cresce),p0.y+e[1]*(1-cresce),p0.z+e[2]*(1-cresce))}})}
+let corpo=null; const pano=new THREE.MeshStandardMaterial({color:0x2c2c2f,roughness:.9});
+if(q.get('corpo')!='0') try{corpo=await new GLTFLoader().loadAsync(q.get('corpo')||M+'victor_corpo.glb'); corpo.scene.traverse(o=>{if(o.isMesh){if(!o.material.map)o.material=pano;o.frustumCulled=false}}); s.add(corpo.scene); corpo.scene.updateMatrixWorld(true); if(corpo.scene.getObjectByName('braco_e'))prende(g.scene,corpo.scene)}catch(e){console.log('sem corpo',e.message)}
+g.scene.updateMatrixWorld(true);
+const raiz=corpo?.scene.getObjectByName('braco_e')?corpo.scene:g.scene, osso=k=>raiz.getObjectByName(k), vx=new THREE.Vector3(1,0,0), q0=new THREE.Quaternion(), qT={};
+{const qb=new THREE.Quaternion().setFromUnitVectors(osso('antebraco_e').position.clone().normalize(),vx), qf=new THREE.Quaternion().setFromUnitVectors(osso('mao_e').position.clone().normalize(),vx); qT.braco_e=qb; qT.antebraco_e=qb.clone().invert().multiply(qf)}
+// braco: 0 = pose em T (como foi modelado), 75 = repouso do corpo; dir=1 abre também o outro braço
+const est={cresce:n('cresce',1),pulsa:n('pulsa',0),braco:n('braco',75)}; let mx=null; if(q.get('anim')&&corpo){mx=new THREE.AnimationMixer(corpo.scene);mx.clipAction(THREE.AnimationClip.findByName(corpo.animations,q.get('anim'))).play();mx.setTime(n('t',0))}
+const poe=()=>{for(const m of ms){m.morphTargetInfluences[0]=est.cresce;m.morphTargetInfluences[1]=est.pulsa}
+  if(!mx)for(const k in qT){osso(k).quaternion.copy(qT[k]).slerp(q0,est.braco/75); const d=osso(k.replace('_e','_d')); if(d){const a=osso(k).quaternion;d.quaternion.set(a.x,-a.y,-a.z,a.w)}}
+  pende(raiz,est.cresce)};
+poe();
+const larg=n('larg',1774*1.86/866), cam=new THREE.OrthographicCamera(-larg/2,larg/2,larg/2*innerHeight/innerWidth,-larg/2*innerHeight/innerWidth,.1,20);
+let ang=n('ang',0), lev=n('lev',0); const al=new THREE.Vector3(n('cx',0),n('cy',432.5*1.86/866),0);
+const ve=()=>{const a=ang*Math.PI/180,l=lev*Math.PI/180;cam.position.set(al.x+6*Math.sin(a)*Math.cos(l),al.y+6*Math.sin(l),6*Math.cos(a)*Math.cos(l));cam.lookAt(al);r.render(s,cam)}; ve();
+if(!q.has('fixo')){const C=document.getElementById('c'); for(const [k,a,b] of [['cresce',0,1],['pulsa',0,1],['braco',0,75]]){const l=document.createElement('label');l.textContent=k+' ';const i=document.createElement('input');i.type='range';i.min=a;i.max=b;i.step=.01;i.value=est[k];i.oninput=()=>{est[k]=+i.value;poe()};l.append(i);C.append(l)}
+ addEventListener('pointermove',e=>{if(e.buttons&&e.target==r.domElement){ang-=e.movementX*.5;lev=Math.max(-60,Math.min(60,lev+e.movementY*.4))}}); addEventListener('wheel',e=>{cam.zoom*=e.deltaY>0?.92:1.08;cam.updateProjectionMatrix()}); r.setAnimationLoop(ve)}
+window.pronto=1;
+</script>
