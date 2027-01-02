@@ -106,16 +106,9 @@ def le_glb_malhas(cam):
     return j, ac
 
 def corpo_em_T():
-    """malha do victor_corpo.glb levada à pose em T pelos próprios pesos"""
-    j, ac = le_glb_malhas(CORPO); O = {o['nome']: o for o in esqueleto()}; J = j['skins'][0]['joints']; IB = ac(j['skins'][0]['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
-    def quem(n):
-        pai = {c: i for i, q in enumerate(j['nodes']) for c in q.get('children', [])}
-        while j['nodes'][n].get('name') not in O: n = pai[n]
-        return O[j['nodes'][n]['name']]
-    A = []
-    for k, n in enumerate(J):
-        o = quem(n); M = np.eye(4); M[:3, :3] = o['RT']; M[:3, 3] = o['pT']-o['RT']@o['pos']; A.append(M)      # do repouso para o T
-    A = np.array(A); Vs, Fs, o = [], [], 0
+    """malha do victor_corpo.glb na pose de repouso dos nós (T), pelos próprios pesos"""
+    j, ac = le_glb_malhas(CORPO); J = j['skins'][0]['joints']; IB = ac(j['skins'][0]['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); MM = matrizes(j)
+    A = np.array([MM[n]@IB[k] for k, n in enumerate(J)]); Vs, Fs, o = [], [], 0
     for m in j['meshes']:
         for p in m['primitives']:
             a = p['attributes']; v = ac(a['POSITION']).astype(float); w = ac(a['WEIGHTS_0']).astype(float); w /= w.sum(1, keepdims=True); q = ac(a['JOINTS_0']).astype(int)
@@ -127,8 +120,8 @@ def recheio(P):
     d = tubo(P, [(0, y, z) for y, z in zip([.95, 1.19, 1.36, 1.47], [.02, .01, .005, -.015])], [(.11, .05), (.10, .05), (.12, .06), (.10, .05)])
     for s in (1, -1):
         d = np.minimum(d, tubo(P, [(s*.09, .95, .01), (s*.108, .505, .01), (s*.136, .09, -.02)], [(.05, .05), (.04, .04), (.035, .035)]))
-        d = np.minimum(d, tubo(P, [(s*.14, 1.475, -.02), (s*.43, 1.48, -.02), (s*.70, 1.48, -.02)], [(.045, .045), (.036, .036), (.026, .028)]))
-        d = np.minimum(d, tubo(P, [(s*.69, 1.48, -.018), (s*.79, 1.478, -.01), (s*.89, 1.474, -.005)], [(.020, .028), (.015, .042), (.007, .032)]))
+        d = np.minimum(d, tubo(P, [(s*.14, 1.49, -.02), (s*.45, 1.50, -.02), (s*.74, 1.50, -.02)], [(.045, .045), (.036, .036), (.026, .028)]))
+        d = np.minimum(d, tubo(P, [(s*.73, 1.50, -.018), (s*.83, 1.495, -.01), (s*.94, 1.49, -.005)], [(.020, .028), (.015, .042), (.007, .032)]))
     d = smin(d, tubo(P, [(0, 1.50, -.025), (0, 1.66, .0)], [(.052, .055), (.050, .053)]), .02)
     return np.minimum(d, tubo(P, [(0, 1.67, .025), (0, 1.77, .0)], [(.062, .083), (.080, .092)]))
 
@@ -232,7 +225,7 @@ def avalia(P, cords, det=1, k=.0032, marg=.03, info=False, pele=False):
             foco = 1-(K*w).sum(1); u = u+suave(.3, .7, foco)*np.clip((w*tt).sum(1)/(hh*np.clip(foco, .3, 3)), -.5, .5); u = np.where(j == 0, np.maximum(u, 0), u); u = np.where(j == len(c.p)-2, np.minimum(u, 1), u); u = np.clip(u, -.6, 1.6)
         U = u[:, None]; w = P[m]-(c.p[j]+U*ab-(.5*u*(1-u)*h2)[:, None]*(K*(1-U)+c.K[j+1]*U))
         dist = np.linalg.norm(w, axis=1); r = np.maximum(c.r[j]*(1-u)+c.r[j+1]*u, .0008); ss = c.s[j]*(1-u)+c.s[j+1]*u
-        if det and c.tipo < 5:
+        if det and c.tipo < 5 and c.tipo != 3:
             q = np.c_[(w*(c.n[j]*(1-U)+c.n[j+1]*U)).sum(1), (w*(c.b[j]*(1-U)+c.b[j+1]*U)).sum(1)]*(r/np.maximum(dist, 1e-4))[:, None]
             dd = dist-r-fibras(c, q, r, ss, det)
         else: dd = dist-r
@@ -251,7 +244,7 @@ def avalia(P, cords, det=1, k=.0032, marg=.03, info=False, pele=False):
 # eixo e meia altura do braço mutante, lidos da prancha 35 (e do punho da 28)
 EX = np.array([.10, .19, .27, .38, .48, .60, .71, .79, .86])
 ER = np.array([.088, .118, .128, .104, .104, .124, .112, .082, .072])
-EY = np.array([1.452, 1.455, 1.457, 1.450, 1.440, 1.438, 1.436, 1.436, 1.438])+.020    # + ajuste ao osso do corpo
+EY = np.array([1.452, 1.455, 1.457, 1.450, 1.440, 1.438, 1.436, 1.436, 1.438])+.040    # + ajuste ao osso do corpo
 def eixo(x):
     return np.c_[x, np.interp(x, EX, EY), np.interp(x, EX, np.linspace(-.012, -.012, len(EX)))], np.interp(x, EX, ER)
 
@@ -283,20 +276,22 @@ def cordoes(C):
         ro = R*(.93+.03*np.sin(x*21+i))-.004-.05*(1-np.sin(np.pi*t)**.35)
         poe(BRACO, np.c_[p[:, 0], p[:, 1]+ro*np.sin(f), p[:, 2]+ro*np.cos(f), r])
     # ---- mão fechada, palma para baixo, polegar na frente
-    zs = [.066, .022, -.022, -.062]; esc = [1, 1.07, 1.0, .88]; y = 1.458
+    zs = [.066, .022, -.022, -.062]; esc = [1, 1.07, 1.0, .88]; y = 1.478
     def mao(p):                                            # punho 24% maior, a partir do pulso
         p = np.array(p, float); o = np.array([.80, y, 0]); p[:, :3] = o+(p[:, :3]-o)*[1.16, 1.24, 1.20]; p[:, 3] *= 1.22; return p
-    for z, e in zip(zs, esc):
-        c = .86+.14*e                                      # dedo: base, nó, falanges dobradas para dentro
-        q = [(.82, y+.010, z*.50, .019), (.875, y+.028, z*.80, .021), (.926, y+.044, z*.96, .027), (.952, y+.047, z, .0345),
-             (.985, y+.040, z, .0275), (1.014*c+.14*(1-c), y+.020, z*1.02, .0335), (1.020*c+.14*(1-c), y-.012, z*1.02, .0275),
-             (1.004*c+.14*(1-c), y-.040, z*1.02, .0300), (.968, y-.048, z, .0255), (.935, y-.036, z*.95, .023)]
-        q = np.array(q); q[:, 3] *= e*np.r_[1, .95, .88, .84, .80, .80, .80, .80, .82, .85]; poe(BRACO, mao(q), 1)
-    poe(BRACO, mao([(.80, y-.012, .030, .030), (.85, y-.020, .060, .036), (.895, y-.026, .090, .032), (.938, y-.022, .110, .0345),
-                (.972, y-.022, .117, .0265), (1.000, y-.030, .108, .0285), (1.018, y-.036, .088, .021)]), 1)
-    poe(BRACO, mao([(.79, y, -.01, .050), (.87, y-.002, -.004, .056), (.93, y-.002, -.002, .054), (.965, y-.002, 0, .040)]), 6)
-    poe(BRACO, mao([(.86, y+.004, .03, .030), (.91, y+.006, .055, .032), (.95, y+.008, .064, .036), (.985, y+.004, .058, .030)]), 6)   # fecha o vão do indicador
-    for z in (.036, -.034): poe(BRACO, mao([(.78, y+.008, z*.45, .040), (.85, y+.016, z*.8, .043), (.91, y+.020, z*1.05, .040), (.945, y+.012, z*1.05, .027)]), 1)
+    def garra(a, b, c, r):                                 # unha curva, saindo de dentro da ponta do dedo
+        poe(BRACO, mao([(*a, r), (*((np.array(a)+b)/2), r*.92), (*b, r*.66), (*((np.array(b)+c)/2+[.002, -.001, 0]), r*.36), (*c, r*.07)]), 3)
+    for z, e, ab in zip(zs, esc, [.010, .003, -.004, -.012]):
+        c = lambda x: .86+(x-.86)*(.82+.18*e)              # dedo: base, nó, falanges curvadas, pontas soltas da palma
+        q = [(.82, y+.010, z*.50, .019), (.875, y+.028, z*.80, .021), (.926, y+.044, z*.97, .027), (.954, y+.047, z, .0335), (c(.995), y+.044, z+ab*.4, .0255),
+             (c(1.034), y+.026, z+ab*.8, .0315), (c(1.056), y-.010, z+ab, .0240), (c(1.056), y-.040, z+ab*1.1, .0270), (c(1.040), y-.066, z+ab*1.2, .0215), (c(1.022), y-.080, z+ab*1.2, .0150)]
+        q = np.array(q); ab2 = dict(zip(zs, [.040, .020, .002, -.016]))[z]; q[5:, 0] += ab2*np.linspace(.3, 1, 5); q[5:, 1] += ab2*.55*np.linspace(.3, 1, 5); q[:, 3] *= e*.86; poe(BRACO, mao(q), 1)
+        garra((c(1.046)+ab2, y-.064+ab2*.55, z+ab*1.2), (c(1.018)+ab2*1.15, y-.096+ab2*.5, z+ab*1.25), (c(.968)+ab2*1.5, y-.118+ab2*.3, z+ab*1.3), .0150*e)
+    poe(BRACO, mao([(.80, y-.012, .030, .030), (.85, y-.020, .060, .035), (.884, y-.034, .096, .031), (.910, y-.046, .124, .0325), (.932, y-.064, .142, .0245), (.948, y-.084, .146, .0260), (.956, y-.100, .140, .0170)]), 1)
+    garra((.946, y-.080, .147), (.962, y-.112, .134), (.978, y-.138, .108), .0155)
+    poe(BRACO, mao([(.79, y, -.01, .050), (.87, y-.002, -.004, .054), (.930, y+.000, -.002, .052), (.962, y+.002, 0, .040)]), 6)
+    poe(BRACO, mao([(.86, y+.004, .03, .030), (.91, y+.006, .052, .032), (.945, y+.012, .060, .028)]), 6)
+    for z in (.036, -.034): poe(BRACO, mao([(.78, y+.008, z*.45, .040), (.85, y+.016, z*.8, .043), (.91, y+.020, z*1.05, .040), (.945, y+.014, z*1.05, .027)]), 1)
     for i, z in enumerate([.045, .0, -.042]):              # tendões do dorso
         poe(BRACO, mao([(.74, y+.055, z*.5, .008), (.82, y+.055, z*.6, .011), (.88, y+.061, z*.9, .010), (.925, y+.062, z*1.02, .008), (.95, y+.050, z*1.0, .003)]))
     # ---- ombro: leques que saem do braço e agarram peito, pescoço e costas
@@ -305,7 +300,7 @@ def cordoes(C):
              ((.07, 1.27, -.10), .026), ((.14, 1.25, -.06), .028), ((.15, 1.26, .06), .028)]
     for i, (a, r) in enumerate(alvos):
         a = np.array(a); x0 = rg.uniform(.30, .40); p0, R0 = eixo(np.array([x0, .24]))
-        dy, dz = a[1]-1.472, a[2]+.012; f = np.arctan2(dy, dz) if abs(dy)+abs(dz) > .05 else 1.5
+        dy, dz = a[1]-1.492, a[2]+.012; f = np.arctan2(dy, dz) if abs(dy)+abs(dz) > .05 else 1.5
         f0 = f+rg.uniform(.2, .6)
         A = p0[0]+np.array([0, np.sin(f0), np.cos(f0)])*R0[0]*.72
         B = p0[1]+np.array([0, np.sin(f+.12), np.cos(f+.12)])*R0[1]*.90
@@ -315,6 +310,9 @@ def cordoes(C):
         for k in range(4):                                  # escorre: a direção vai virando para baixo
             v = nrm(v+np.array([rg.uniform(-.25, .25), -1.15 if cai else .1, 0])); pt = q(pt+v*.030*g, [.002, .0, -.003, -.007][k]); P.append((*pt, r*[.40, .27, .17, .08][k]))
         poe(OMBRO, P)
+    for a in ([(.20, 1.50, .03, .020), (.19, 1.60, -.05, .018), (.17, 1.67, -.13, .015), (.12, 1.67, -.21, .012), (.07, 1.62, -.265, .006)],
+              [(.27, 1.48, -.06, .022), (.27, 1.54, -.15, .019), (.235, 1.57, -.215, .015), (.17, 1.56, -.265, .011), (.10, 1.50, -.285, .005)],
+              [(.25, 1.42, -.08, .022), (.25, 1.42, -.165, .018), (.205, 1.42, -.205, .014), (.14, 1.37, -.215, .010), (.08, 1.33, -.19, .004)]): poe(OMBRO, a)
     # ---- tronco: feixes que descem do sovaco, colados na roupa
     def ponto(g, y, alt):
         return encosta(C, np.array([[.03+.16*np.sin(g), y, .0+.16*np.cos(g)]]), alt)[0]
@@ -341,8 +339,8 @@ def cordoes(C):
         k = np.argmax(D > alt, 0); k = np.where(D[-1] > alt, k, 62); q = np.minimum(R[k], np.interp(e[:, 1], [.72, .9], [.098, .135])); q = np.convolve(np.pad(q, 1, mode='edge'), [.25, .5, .25], 'valid'); return e+d*q[:, None]
     for i in range(11):
         y = np.linspace(1.09, .105, 16); e = eixo_perna(y); f = 2*np.pi*i/11+(1.09-y)*(3.1+.25*np.sin(i*2))+.16*np.sin(y*12+i*2)
-        P = na_pele(e, f, .008)
-        r = np.interp(y, [.1, .25, .5, .7, .98], [.013, .019, .024, .029, .026])*(1+.22*np.sin(y*rg.uniform(14, 20)+i))
+        P = na_pele(e, f, .013)
+        r = np.interp(y, [.1, .25, .5, .7, .98], [.015, .023, .029, .034, .030])*(1+.24*np.sin(y*rg.uniform(14, 20)+i))
         r[0] *= .5; P[0] -= (P[0]-e[0])*.3; P[-1] -= (P[-1]-e[-1])*.12; r[-1] *= .5
         poe(PERNA, np.c_[P, r])
     for i in range(8):
@@ -467,13 +465,20 @@ def lobos_corcova(C):
     """corcova: bolsões alongados que escorrem de cima para baixo, fundidos"""
     L = []
     def l(*p): c = Cordao(p, 6, .01); c.id = 0; L.append(c)
-    l((.02, 1.76, -.13, .055), (.05, 1.68, -.17, .105), (.06, 1.55, -.19, .125), (.05, 1.42, -.17, .10), (.04, 1.30, -.13, .05))
-    l((.10, 1.68, -.13, .07), (.20, 1.60, -.14, .105), (.24, 1.49, -.15, .105), (.20, 1.37, -.13, .07), (.17, 1.25, -.10, .03))
-    l((-.06, 1.69, -.12, .07), (-.15, 1.61, -.15, .10), (-.20, 1.50, -.15, .105), (-.17, 1.38, -.14, .075), (-.14, 1.26, -.11, .03))
-    l((-.24, 1.56, -.09, .05), (-.265, 1.47, -.10, .060), (-.24, 1.38, -.09, .035))
-    for x, y1, r in [(-.10, 1.12, .018), (-.03, 1.03, .020), (.05, 1.08, .024), (.11, .98, .018), (.165, 1.10, .020), (-.16, 1.18, .014)]:
-        y = np.linspace(1.36, y1, 6); P = encosta(C, np.c_[x+.008*np.sin(y*30), y, np.full(6, -.14)], .004)
-        c = Cordao(np.c_[P, r*np.array([1.6, 1.2, .9, .75, .8, .45])], 6); c.id = 0; L.append(c)
+    l((.06, 1.72, -.185, .045), (.065, 1.67, -.20, .085), (.07, 1.57, -.215, .115), (.06, 1.44, -.19, .095), (.05, 1.31, -.14, .045))
+    l((.12, 1.69, -.15, .050), (.20, 1.62, -.15, .092), (.255, 1.53, -.16, .088), (.23, 1.42, -.15, .066), (.19, 1.27, -.11, .030))
+    l((-.05, 1.67, -.16, .055), (-.13, 1.61, -.17, .085), (-.19, 1.52, -.16, .092), (-.17, 1.40, -.15, .068), (-.14, 1.27, -.11, .026))
+    l((-.22, 1.57, -.09, .040), (-.255, 1.49, -.10, .052), (-.235, 1.39, -.09, .030))
+    l((.00, 1.60, -.24, .050), (-.03, 1.50, -.265, .062), (-.02, 1.40, -.225, .048), (-.04, 1.31, -.16, .022)); l((.14, 1.55, -.26, .040), (.17, 1.46, -.255, .056), (.14, 1.36, -.21, .042), (.15, 1.25, -.13, .018))
+    l((.10, 1.72, -.20, .030), (.15, 1.66, -.235, .044), (.19, 1.58, -.245, .034)); l((-.10, 1.68, -.20, .026), (-.14, 1.60, -.235, .042), (-.11, 1.50, -.25, .030))
+    rg = np.random.default_rng(12)                         # línguas que escorrem e entram na camisa
+    for x in [-.17, -.135, -.10, -.065, -.03, .0, .03, .06, .09, .12, .15, .175]:
+        y1 = rg.uniform(.98, 1.24); y = np.linspace(1.38, y1, 8); u = np.linspace(0, 1, 8)
+        P = encosta(C, np.c_[x+.012*np.sin(y*22+x*60), y, np.full(8, -.15)], .003); P = P+C.grad(P)*(-.006*(u > .97))[:, None]
+        r = rg.uniform(.011, .021)*np.array([2.0, 1.5, 1.05, .8, .66, .62, .85, .55]); c = Cordao(np.c_[P, r], 6); c.id = 0; L.append(c)
+    for x, z in [(-.150, .01), (-.165, -.03)]:      # escorre por cima dos ombros para a frente
+        q = encosta(C, np.array([[x, 1.60, -.09], [x*1.02, 1.56, -.02], [x*1.03, 1.52, z+.03], [x*1.0, 1.46, z+.07], [x*.98, 1.46-rg.uniform(.05, .11), z+.09]]), .004)
+        c = Cordao(np.c_[q, np.array([.030, .022, .015, .009, .010])], 6); c.id = 0; L.append(c)
     return L
 
 def fios():
@@ -506,21 +511,32 @@ OSSOS = [('quadril', None, (0, .965, .012)), ('coluna1', 'quadril', (0, 1.07, .0
 def ponta_a_ponta(a, b):
     """menor rotação que leva a direção a na direção b"""
     a, b = nrm(np.array(a, float)), nrm(np.array(b, float)); v = np.cross(a, b); c = a@b; X = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3)+X+X@X/(1+c)
+def matrizes(j):
+    """matriz de mundo de cada nó do GLB"""
+    N = j['nodes']; pai = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
+    def loc(n):
+        x, y, z, w = n.get('rotation', [0, 0, 0, 1]); M = np.eye(4)
+        M[:3, :3] = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])*np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0]); return M
+    def mundo(i): return mundo(pai[i])@loc(N[i]) if i in pai else loc(N[i])
+    return [mundo(i) for i in range(len(N))]
 def esqueleto():
-    """ossos do victor_corpo (repouso com os braços baixos, rotações nulas) e a pose em T onde a mutação é modelada.
-    pos = repouso; RT, pT = rotação e posição na pose em T. Com victor_corpo.glb na pasta, as posições vêm dele."""
+    """ossos do victor_corpo na pose em T, que é o repouso dele: RT e pT são rotação e posição no mundo"""
     O = [dict(nome=n, pai=p, pos=np.array(q, float)) for n, p, q in OSSOS]; I = {o['nome']: o for o in O}
     if os.path.exists(CORPO):
-        j, _ = le_glb_malhas(CORPO); N = j['nodes']; pai = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
-        def mundo(i): return np.array(N[i].get('translation', [0, 0, 0]), float)+(mundo(pai[i]) if i in pai else 0)
-        for i, n in enumerate(N):
-            if n.get('name') in I: I[n['name']]['pos'] = mundo(i)
-    for o in O: o['RT'] = np.eye(3)
+        j, _ = le_glb_malhas(CORPO)
+        for n, M in zip(j['nodes'], matrizes(j)):
+            if n.get('name') in I: I[n['name']].update(RT=M[:3, :3], pT=M[:3, 3])
+        return O
+    for o in O: o['RT'] = np.eye(3)                        # sem o arquivo: medidas guardadas, braços levados ao T
     for s, k in (('e', 1), ('d', -1)):
         b, f, m = [I[n+'_'+s] for n in ('braco', 'antebraco', 'mao')]
         b['RT'] = ponta_a_ponta(f['pos']-b['pos'], (k, 0, 0)); f['RT'] = ponta_a_ponta(m['pos']-f['pos'], (k, 0, 0)); m['RT'] = f['RT']
     for o in O: o['pT'] = o['pos'] if not o['pai'] else I[o['pai']]['pT']+I[o['pai']]['RT']@(o['pos']-I[o['pai']]['pos'])
     return O
+def quat(R):
+    """rotação 3x3 para quaternion x, y, z, w"""
+    from scipy.spatial.transform import Rotation
+    return np.round(Rotation.from_matrix(R).as_quat(), 6).tolist()
 
 # ---------------------------------------------------------------- etapas
 def cordoes_prontos():
@@ -529,7 +545,7 @@ def cordoes_prontos():
 def etapa_forma():
     """campos e malhas finas"""
     C, L = cordoes_prontos(); diz(len(L), 'cordões')
-    h = VOX; caixas = [((.05, 1.10, -.19), (1.10, 1.68, .17)), ((-.12, .05, -.20), (.27, 1.68, .22))]
+    h = VOX; caixas = [((.05, 1.10, -.19), (1.10, 1.68, .17)), ((-.12, .05, -.20), (.27, 1.68, .22)), ((-.02, 1.28, -.37), (.36, 1.77, -.10))]
     lo, hi = np.min([c[0] for c in caixas], 0), np.max([c[1] for c in caixas], 0)
     def so_caixas(P):
         d = np.full(len(P), .03); m = np.zeros(len(P), bool)
@@ -558,8 +574,8 @@ def etapa_forma():
     np.savez(TMP+'/pelicula.npz', V=Vg, F=Fg)
     lob = lobos_corcova(C)
     def corc(P):
-        d = avalia(P, lob, 0, .011, .06); return d-.006*ruido(P*[1, .28, 1], 16)-.003*ruido(P*[1, .4, 1], 34)
-    fc, lc = grade(corc, (-.36, .93, -.37), (.37, 1.87, .04), .005, .035)
+        d = avalia(P, lob, 0, .008, .06); g = suave(1.18, 1.40, P[:, 1]); a = ruido(P*[1, .22, 1]+.02*ruido(P, 6)[:, None], 15); return d+g*(.013*np.sqrt(a*a+.02)-.006)-.003*ruido(P*[1, .35, 1], 36)-g*.005*ruido(P, 9)     # dobras que escorrem
+    fc, lc = grade(corc, (-.37, .93, -.38), (.39, 1.87, .17), .005, .035)
     Vc, Fc = malha_campo(fc, lc, .005); ce = Vc[Fc].mean(1); k = (C(Vc)[Fc].min(1) > -.02) | (np.abs(ce[:, 0]) > .15) | (ce[:, 1] > 1.50); Vc, Fc = limpa(Vc, Fc[k], 1500); diz('corcova', len(Fc))
     np.savez(TMP+'/corcova.npz', V=Vc, F=Fc)
     Vp, Fp = malha_campo(grade(corpo_provisorio, (-1.15, -.03, -.3), (1.15, 1.92, .3), .008)[0], (-1.15, -.03, -.3), .008)
@@ -568,8 +584,8 @@ def etapa_forma():
     print({n: len(np.load(TMP+'/%s.npz' % n)['F']) for n in ('carne', 'pelicula', 'corcova')})
 
 # quantos triângulos para cada peça: modelo principal e versão leve
-ALVO = dict(carne=22800, pelicula=5600, corcova=4400); ALVO_LOD = dict(carne=7300, pelicula=1500, corcova=900, caps=1100, fios=1000)
-CARNE, GEL, VIDRO, LATAO = range(4)
+ALVO = dict(carne=20600, pelicula=5300, corcova=4700); ALVO_LOD = dict(carne=6900, pelicula=1400, corcova=900, caps=1000, fios=1000, pano=520)
+CARNE, GEL, VIDRO, LATAO, PANO = range(5)
 
 def fios_prontos(seg=6):
     """gera os fios a partir da malha leve: o ponto de saída é sempre a beirada de baixo da massa"""
@@ -580,13 +596,48 @@ def fios_prontos(seg=6):
         a = baixo(br[br[:, 1] > 1.25], x, .055*f-.01)
         if a is not None: L.append((a+[0, .006, 0]+(eixo(a[:1])[0][0]-a)*[0, .05, .05], l+.006, 'mut_fio_%d' % (len(L)+1), .0040+.012*l))
     n = len(L); rg = np.random.default_rng(3)
-    for x, z, l in [(-.26, -.09, .10), (-.215, -.17, .07), (-.16, -.13, .05), (.24, -.16, .09), (.20, -.20, .06), (.12, -.20, .08), (-.08, -.19, .11), (.03, -.20, .06), (-.245, -.06, .05)]:
+    for x, z, l in [(-.26, -.09, .10), (-.215, -.17, .07), (-.16, -.13, .05), (.24, -.16, .09), (.20, -.20, .06), (.12, -.20, .08), (-.08, -.19, .11), (.03, -.20, .06), (-.245, -.06, .05), (-.19, -.21, .12), (-.12, -.25, .07), (-.02, -.27, .13), (.05, -.27, .08), (.15, -.25, .14), (.19, -.16, .05), (.27, -.13, .11)]:
         a = baixo(k[k[:, 1] > 1.20], x, z, .02)
         if a is not None: L.append((a+[0, .003, 0], l, 'mut_corcova', .0045+.01*l))
     V, F, D, A, o = [], [], [], [], 0
     for a, l, osso, r in L:
         v, f = malha_fio(a, l, r, seg); V.append(v); F.append(f+o); o += len(v); D += [osso]*len(v); A += [a]*len(v)
     return np.concatenate(V), np.concatenate(F), np.array(D), np.array(A), [(d, a) for a, _, d, _ in L[:n]]
+
+CREME, GRAFITE, VINHO = range(3)
+def retalhos(C):
+    """pano rasgado: tiras em ponta que levantam da camisa e da calça, sobras presas na carne e o suspensório esquerdo arrebentado"""
+    K = np.load(TMP+'/campos.npz'); F0 = Campo(K['lo'], float(K['h']), K['f'])
+    class Dois(Campo):
+        def __init__(s): pass
+        def __call__(s, P, o=1): return np.minimum(C(P), F0(P))
+    D = Dois(); rg = np.random.default_rng(31); V, F, T, n0 = [], [], [], 0
+    def tira(p, d, comp, larg, cor, alto, modo='ponta', nu=8, curva=0.):
+        nonlocal n0
+        p = np.array(p, float); d = nrm(np.array(d, float)); u = np.linspace(0, 1, nu); M, N, S = [], [], []
+        for k in range(nu):
+            al = {'ponta': -.004+.009*min(u[k]*4, 1)+alto*u[k]**1.6, 'sobra': -.003+.009*np.sin(np.pi*u[k])**.5+alto*max(0, u[k]-.6)*2, 'fita': .004+alto*u[k]**2}[modo]
+            b = encosta(D, p[None], .004, 8)[0]; g = D.grad(b[None])[0]; d = nrm(d-g*(d@g)+np.array([0, -curva/nu, 0])); M.append(b+g*(al-.004)); N.append(g); S.append(nrm(np.cross(g, d))); p = b+d*comp/(nu-1)
+        M, N, S = map(np.array, (M, N, S)); r1, r2 = ndi.gaussian_filter1d(rg.uniform(.45, 1.5, (2, nu)), .6, axis=1)
+        w = {'ponta': (1-u**1.4)*.5+.02, 'sobra': np.sin(np.pi*np.clip(u, .03, .97))**.6*.5, 'fita': np.full(nu, .5)}[modo]*larg
+        if modo == 'fita': r1[:], r2[:] = 1, 1; r1[-1] = .4
+        q = np.stack([M-S*(w*r1)[:, None], M-N*.0015, M+S*(w*r2)[:, None]], 1)
+        if modo != 'fita': q[:, 0] += N*(rg.uniform(-.002, .006)*u)[:, None]; q[:, 2] += N*(rg.uniform(-.002, .006)*u)[:, None]
+        f = []
+        for k in range(nu-1):
+            for m in range(2): a = n0+k*3+m; f += [(a, a+1, a+4), (a, a+4, a+3)]
+        V.append(q.reshape(-1, 3)); F.extend(f); T.extend([cor]*len(f)); n0 += nu*3
+    for y, x, c, l, dy, al in [(1.505, .045, .10, .070, -.25, .030), (1.455, .020, .15, .085, -.75, .026), (1.40, .038, .09, .060, .10, .040), (1.345, .012, .165, .095, -1.1, .022), (1.27, .030, .11, .070, -.35, .036), (1.215, .010, .14, .085, -1.3, .020), (1.165, .035, .08, .060, -.2, .030)]:
+        tira((x, y, .16), (1, dy, 0), c, l, CREME, al, curva=.9)
+    for y, x, c, l, dy, al in [(1.30, .0, .14, .085, -.8, .022), (1.23, .02, .10, .065, -.2, .030), (1.17, .0, .13, .080, -1.1, .018)]: tira((x, y, -.14), (1, dy, 0), c, l, CREME, al, curva=.9)
+    for y, x, c, l, dy, al in [(1.07, .020, .14, .085, -1.2, .020), (1.00, .045, .10, .065, -.4, .028), (.94, .020, .15, .085, -1.5, .018), (.87, .035, .12, .070, -1.0, .024)]:
+        tira((x, y, .16), (1, dy, 0), c, l, GRAFITE, al, curva=.9); tira((x-.005, y+.02, -.13), (1, dy*.9, 0), c*.9, l, GRAFITE, al*.8, curva=.9)
+    for y, g in [(.80, 20), (.74, 75), (.70, 150), (.62, 40), (.56, 110), (.50, -10), (.44, 65), (.40, 170), (.32, 25), (.27, 100), (.22, -30)]:
+        g = np.radians(g); tira((.11+.13*np.sin(g), y, .13*np.cos(g)), (rg.uniform(-.5, .5), -1, rg.uniform(-.5, .5)), rg.uniform(.11, .19), rg.uniform(.045, .075), GRAFITE, rg.uniform(.004, .018), 'sobra')
+    for x, f in [(.20, .1), (.25, 1.9), (.30, -1.0), (.35, .7), (.42, 2.9), (.47, -.4), (.16, -1.2)]:
+        e, R = eixo(np.array([x])); q = e[0]+np.array([0, np.sin(f), np.cos(f)])*(R[0]+.03); tira(q, (rg.uniform(.3, 1), -np.cos(f), np.sin(f)), rg.uniform(.09, .16), rg.uniform(.04, .065), CREME, rg.uniform(.006, .022), 'sobra')
+    tira((.070, 1.545, .05), (.10, -1, .3), .30, .030, VINHO, .050, 'fita', 11); tira((.078, 1.135, .16), (.35, 1, 0), .10, .030, VINHO, .034, 'fita', 7); tira((.03, 1.33, -.16), (1, .2, 0), .13, .030, VINHO, .040, 'fita', 7)
+    return np.concatenate(V), np.array(F), np.array(T)
 
 def regiao(ce):
     x, y, z = ce.T; r = np.full(len(ce), TRONCO)
@@ -601,14 +652,15 @@ def etapa_malha():
         z = np.load(TMP+'/%s.npz' % n); V, F = reduz(z['V'], z['F'], ALVO[n]); o = obj_b(n, V, F); obs.append((o, n)); diz(n, len(F))
     V, F, M = malha_capsulas(); o = obj_b('caps', V, F); o.data.polygons.foreach_set('material_index', M.astype(np.int32)); obs.append((o, 'caps')); diz('cápsulas', len(F))
     V, F, D, A, _ = fios_prontos(); o = obj_b('fios', V, F); obs.append((o, 'fios')); diz('fios', len(F))
+    Vp, Fp, Tp = retalhos(corpo_campo()); o = obj_b('pano', Vp, Fp); obs.append((o, 'pano')); diz('retalhos', len(Fp))
     for o, n in obs:
         so(o); o.data.uv_layers.new(name='UVMap'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-        bpy.ops.uv.smart_project(angle_limit=np.radians(72 if n != 'fios' else 89), island_margin=.0, correct_aspect=False); bpy.ops.object.mode_set(mode='OBJECT')
+        bpy.ops.uv.smart_project(angle_limit=np.radians(72 if n not in ('fios', 'pano') else 89), island_margin=.0, correct_aspect=False); bpy.ops.object.mode_set(mode='OBJECT')
         # mesma densidade por metro, menos para o que é liso
         uv = np.empty(len(o.data.loops)*2); o.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
         V, _ = tira_b(o); lv = np.empty(len(o.data.loops), int); o.data.loops.foreach_get('vertex_index', lv); P = V[lv].reshape(-1, 3, 3); U = uv.reshape(-1, 3, 2)
         a3 = np.linalg.norm(np.cross(P[:, 1]-P[:, 0], P[:, 2]-P[:, 0]), axis=1).sum(); d1, d2 = U[:, 1]-U[:, 0], U[:, 2]-U[:, 0]; a2 = np.abs(d1[:, 0]*d2[:, 1]-d1[:, 1]*d2[:, 0]).sum()
-        uv *= np.sqrt(a3/a2)*dict(carne=1, pelicula=.55, corcova=.5, caps=.6, fios=.3)[n]; o.data.uv_layers[0].data.foreach_set('uv', uv.ravel())
+        uv *= np.sqrt(a3/a2)*dict(carne=1, pelicula=.55, corcova=.5, caps=.6, fios=.3, pano=.8)[n]; o.data.uv_layers[0].data.foreach_set('uv', uv.ravel())
     so(obs[0][0])
     for o, _ in obs: o.select_set(True)
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
@@ -622,7 +674,7 @@ def etapa_malha():
             m = q.data; V, F = tira_b(q); lt = np.empty(len(m.loop_triangles)*3, int); m.loop_triangles.foreach_get('loops', lt)
             uv = np.empty(len(m.loops)*2); m.uv_layers[0].data.foreach_get('uv', uv); sai[n+'_V'], sai[n+'_F'], sai[n+'_U'] = V, F, uv.reshape(-1, 2)[lt].reshape(-1, 3, 2)
         i = cKDTree(tira_b(obs[4][0])[0]).query(sai['fios_V'])[1]; sai['fios_D'] = D[i]; sai['fios_A'] = A[i]
-        Vc, Fc = tira_b(obs[3][0]); sai['caps_M'] = M[cKDTree(Vc[Fc].mean(1)).query(sai['caps_V'][sai['caps_F']].mean(1))[1]]; np.savez(arq, **sai)
+        Vc, Fc = tira_b(obs[3][0]); sai['caps_M'] = M[cKDTree(Vc[Fc].mean(1)).query(sai['caps_V'][sai['caps_F']].mean(1))[1]]; sai['pano_T'] = Tp[cKDTree(Vp[Fp].mean(1)).query(sai['pano_V'][sai['pano_F']].mean(1))[1]]; np.savez(arq, **sai)
     guarda(TMP+'/leve.npz', False); guarda(TMP+'/lod.npz', True); diz('malhas e UV prontas')
 
 def rasteriza(U, n):
@@ -656,11 +708,13 @@ def carne_texel(a):
     cris = np.clip((nd*ng).sum(1), 0, 1); cor = cor*(.82+.30*fund*ao)[:, None]
     cor = cor*(.20+.80*fund)[:, None]*(.35+.65*ao)[:, None]
     veu = suave(.55, 1.5, ruido(p*[1, .35, 1], 11)+.55*ruido(p*[1, .3, 1], 38)+.5*ng[:, 1]); cor = cor*(1-.45*veu[:, None])+srgb([84, 82, 22])*(.45*veu*(.4+.6*ao))[:, None]
+    unha = np.array([c.tipo == 3 for c in L]+[False]*(1001-len(L)))[qual]
+    cor = np.where(unha[:, None], srgb([38, 27, 17])*(1+.35*ruido(p*[1, .3, 1], 60)[:, None]*.5)*(.35+.65*fund)[:, None], cor)
     # fissuras: só no fundo da fenda e em trechos
-    tr = suave(.35, 1.1, ruido(p, 6.5)+.35*ruido(p, 19)+.05)*(~raiz)*suave(1.52, 1.47, p[:, 1]-.2*suave(.1, .2, p[:, 0]))
+    tr = suave(.35, 1.1, ruido(p, 6.5)+.35*ruido(p, 19)+.05)*(~raiz)*(~unha)*suave(1.52, 1.47, p[:, 1]-.2*suave(.1, .2, p[:, 0]))
     larg = .0007+.0014*suave(.2, 1.8, ruido(p, 15)+.6)*tr; em = np.exp(-(fdist/larg)**2)*tr*suave(.0, -.005, Fb(p)); halo = np.exp(-(fdist/(larg*3.))**2)*tr*suave(.0, -.005, Fb(p))
     cor = cor*(1-.55*halo[:, None])+srgb([92, 108, 10])*(.55*halo)[:, None]; cor = cor*(1-em[:, None])+srgb([190, 215, 40])*em[:, None]
-    ru = np.clip(.20+.035*fino+.25*(1-fund)-.09*veu, .10, .7)
+    ru = np.clip(.20+.035*fino+.25*(1-fund)-.09*veu, .10, .7); ru = np.where(unha, .16, ru)
     return nd, cor, em, ru
 
 def etapa_assa():
@@ -668,7 +722,7 @@ def etapa_assa():
     z = np.load(TMP+'/leve.npz'); K = np.load(TMP+'/campos.npz'); C, L = cordoes_prontos(); lo, h = K['lo'], float(K['h'])
     Fb, G, Fc = Campo(lo, h, K['fb']), Campo(lo, h, K['g']), Campo(K['lc'], .005, K['fc'])
     N = TEX; im = {k: np.zeros((N, N, 3), np.float32) for k in 'cnre'}; cheio = np.zeros((N, N), bool)
-    for n in ('carne', 'pelicula', 'corcova', 'caps', 'fios'):
+    for n in ('carne', 'pelicula', 'corcova', 'caps', 'fios', 'pano'):
         V, F, U = z[n+'_V'], z[n+'_F'], z[n+'_U']; T, B = rasteriza(U, N); ys, xs = np.nonzero(T >= 0); t = T[ys, xs]; b = np.clip(B[ys, xs], 0, 1); b /= b.sum(1, keepdims=True)
         VN = normais(V, F); P = (V[F[t]]*b[..., None]).sum(1); Ng = nrm((VN[F[t]]*b[..., None]).sum(1))
         e1, e2 = V[F[:, 1]]-V[F[:, 0]], V[F[:, 2]]-V[F[:, 0]]; u1, u2 = U[:, 1]-U[:, 0], U[:, 2]-U[:, 0]; det = u1[:, 0]*u2[:, 1]-u1[:, 1]*u2[:, 0]; sg = np.where(det < 0, -1., 1.)
@@ -687,6 +741,10 @@ def etapa_assa():
         elif n == 'caps':
             lat = z['caps_M'][t] == 3; a = ruido(P, 40); R = np.where(lat[:, None], srgb([196, 142, 58])*(1+.10*a+.12*np.clip(ruido(P*[1, .1, 1], 160), -1, 1)*.6)[:, None], srgb([150, 176, 26])*np.ones((len(P), 1))); Ru = np.where(lat, .27+.07*a, .06)
             suj = suave(.5, 1.5, ruido(P, 55))*lat; R = R*(1-.5*suj[:, None])+srgb([44, 30, 12])*(.5*suj)[:, None]; Ru = Ru+.25*suj
+        elif n == 'pano':
+            i = z['pano_T'][t]; cor = np.stack([srgb([164, 143, 110]), srgb([38, 37, 39]), srgb([84, 26, 36])])[i]; tr = np.sin(P[:, 1]*5200+P[:, 0]*900)*np.sin(P[:, 0]*5200-P[:, 1]*900+P[:, 2]*3000)
+            molha = suave(-.3, 1.2, ruido(P, 16)); suja = suave(.3, 1.3, ruido(P, 24)+.4*ruido(P, 60)); R = cor*(1+.05*tr-.28*molha+.05*ruido(P, 90))[:, None]; R = R*(1-.5*suja[:, None])+srgb([66, 54, 20])*(.5*suja)[:, None]; Ru = .62-.34*molha
+            Nd = nrm(Ng+Tx*(.10*ruido(P, 70)+.05*tr)[:, None]+By*(.10*ruido(P+3, 70)-.05*tr)[:, None])
         else: R[:] = srgb([128, 130, 24]); Ru[:] = .07
         NT = np.stack([(Nd*Tx).sum(1), (Nd*By).sum(1), (Nd*Ng).sum(1)], -1); NT[:, 2] = np.maximum(NT[:, 2], .08); NT = nrm(NT)
         im['c'][ys, xs] = R; im['n'][ys, xs] = NT*.5+.5; im['r'][ys, xs] = Ru[:, None]; im['e'][ys, xs] = E[:, None]; cheio[ys, xs] = True; diz('assado', n, len(P))
@@ -703,11 +761,15 @@ MUT = [.20, .32, .44, .56, .69, .82]
 def ossos_todos(pontos_fio):
     O = esqueleto(); I = {o['nome']: o for o in O}; pai = ['braco_e']*2+['antebraco_e']*3+['mao_e']
     def poe(nome, dono, pT, gira=True):                    # gira: acompanha o osso; senão fica na vertical (fios)
-        d = I[dono]; pT = np.array(pT, float); o = dict(nome=nome, pai=dono, pT=pT, RT=d['RT'] if gira else np.eye(3), pos=d['pos']+d['RT'].T@(pT-d['pT'])); O.append(o); I[nome] = o
+        d = I[dono]; pT = np.array(pT, float); o = dict(nome=nome, pai=dono, pT=pT, RT=d['RT'] if gira else np.eye(3)); O.append(o); I[nome] = o
     for i, x in enumerate(MUT): poe('mut_%d' % (i+1), pai[i], eixo(np.array([x]))[0][0])
     poe('mut_corcova', 'peito', (0, 1.48, -.10))
     for n, a in pontos_fio: poe(n, 'mut_%d' % (1+np.searchsorted([.26, .38, .50, .625, .755], a[0])), a, False)
     return O
+
+def nas_costas(P):
+    """1 no que está agarrado à corcova, 0 no braço e no corpo"""
+    x, y, z = P.T; return suave(-.165, -.215, z)*suave(1.27, 1.36, y)*suave(.34, .28, x)
 
 def pesos(P, peca, nomes, dono=None):
     """pesos por posição: cadeia do braço em x, cadeia do tronco e da perna em y"""
@@ -718,10 +780,10 @@ def pesos(P, peca, nomes, dono=None):
     if peca == 'corcova':
         b = suave(1.20, 1.38, y); W[:, I['mut_corcova']] = b*.9; W[:, I['peito']] = b*.1; cadeia(y, [1.0, 1.12, 1.26], ['coluna1', 'coluna2', 'peito'], 1-b); return W
     if peca == 'capsulas': W[:, I['mut_corcova']] = 1; return W
-    br = suave(.135, .265, x+.25*np.clip(y-1.45, -.2, .05))*suave(1.22, 1.36, y)
+    cz = nas_costas(P); br = (1-cz)*suave(.135, .265, x+.25*np.clip(y-1.45, -.2, .05))*np.maximum(suave(1.22, 1.36, y), suave(.32, .48, x))
     cadeia(x, [.14, .26, .38, .50, .625, .755, .90], ['clavicula_e', 'mut_1', 'mut_2', 'mut_3', 'mut_4', 'mut_5', 'mut_6'], br)
     pes = suave(1.50, 1.60, y)*suave(.11, .06, x)*(1-br); W[:, I['pescoco']] += pes; cl = suave(.06, .14, x)*suave(1.30, 1.42, y)*(1-br-pes)*.6; W[:, I['clavicula_e']] += cl
-    tr = 1-br-pes-cl; pn = suave(.97, .84, y)*tr; cadeia(y, [1.0, 1.12, 1.26, 1.40], ['quadril', 'coluna1', 'coluna2', 'peito'], tr-pn)
+    W[:, I['mut_corcova']] += cz*(1-br-pes-cl); tr = (1-br-pes-cl)*(1-cz); pn = suave(.97, .84, y)*tr; cadeia(y, [1.0, 1.12, 1.26, 1.40], ['quadril', 'coluna1', 'coluna2', 'peito'], tr-pn)
     cadeia(y, [.12, .05], ['canela_e', 'pe_e'], pn*suave(.56, .42, y), -1); W[:, I['coxa_e']] += pn*(1-suave(.56, .42, y))
     if dono is not None:
         for n in set(dono):
@@ -734,17 +796,17 @@ def encolhe(C, P, peca):
         q = P.copy(); q[:, 1] = np.where(P[:, 1] > 1.28, 1.28+(P[:, 1]-1.28)*.30, P[:, 1]); q[:, 0] = P[:, 0]*.50; f = (P[:, 2] > -.13)*.6
         zs = np.linspace(-.30, .02, 65); D = C(np.concatenate([np.c_[q[:, 0], q[:, 1], np.full(len(q), zz)] for zz in zs])).reshape(65, -1)
         q[:, 2] = zs[np.argmax(D < -.010, 0)]+.02*(f > 0)*np.clip(P[:, 2]+.13, 0, .1)*3; return q
-    y = P[:, 1]; S = encosta(C, P, -.018, 22)
+    y = P[:, 1]; A0 = P.copy(); A0[:, 1] = np.where(y > 1.52, 1.52+(y-1.52)*.08, y); S = encosta(C, A0, -.018, 22); cz = nas_costas(P)[:, None]
     ep = np.c_[np.interp(y, [.09, .5, .92], [.135, .105, .10]), y, np.interp(y, [.09, .5, .92], [-.006, 0, .01])]; v = P-ep; v[:, 1] = 0      # perna: em volta do osso, nunca na outra
     pe = ep+nrm(v)*np.interp(y, [.09, .5, .9], [.034, .046, .058])[:, None]; m = suave(1.02, .90, y)[:, None]; S = S*(1-m)+pe*m
     x = P[:, 0]; b = suave(.17, .27, x)*(P[:, 1] > 1.2)
     e, R = eixo(x); v = P-e; dist = np.linalg.norm(v[:, 1:], axis=1); alvo = np.interp(x, [.15, .45, .80, .84, .95, 1.10], [.040, .030, .018, .014, .012, .004])
-    xs = np.where(x > .80, .665+(x-.80)*.05, .17+(x-.17)*.495/.63); q = np.c_[xs, np.interp(x, [.15, .8, 1.1], [1.48, 1.48, 1.474])+v[:, 1]*alvo/np.maximum(dist, .03), -.018+v[:, 2]*alvo*1.1/np.maximum(dist, .03)]
-    return S*(1-b[:, None])+q*b[:, None]
+    xs = np.where(x > .80, .700+(x-.80)*.05, .17+(x-.17)*.53/.63); q = np.c_[xs, np.interp(x, [.15, .8, 1.1], [1.50, 1.50, 1.498])+v[:, 1]*alvo/np.maximum(dist, .03), -.018+v[:, 2]*alvo*1.1/np.maximum(dist, .03)]
+    S = S*(1-b[:, None])+q*b[:, None]; return S*(1-cz)+encolhe(C, P, 'corcova')*cz if cz.any() else S
 
 def pulso(P, N, peca):
     """onda de inchaço que anda do tronco para a mão"""
-    a = dict(carne=.007, pelicula=.010, corcova=.016, caps=.0, fios=.0)[peca]; f = .55+.45*np.sin(P[:, 0]*15-P[:, 1]*9)+.18*ruido(P, 9)
+    a = dict(carne=.007, pelicula=.010, corcova=.016, caps=.0, fios=.0, pano=.008)[peca]; f = .55+.45*np.sin(P[:, 0]*15-P[:, 1]*9)+.18*ruido(P, 9)
     return N*(a*np.clip(f, 0, 1.3))[:, None]
 
 def espessura(Fc, C, P, peca):
@@ -768,7 +830,7 @@ def escreve_glb(arq, pecas, O):
         acc.append(d); return len(acc)-1
     nomes = [o['nome'] for o in O]; nos = []
     for o in O:
-        p = O[nomes.index(o['pai'])]['pos'] if o['pai'] else np.zeros(3); nos.append(dict(name=o['nome'], translation=np.round(o['pos']-p, 6).tolist()))
+        q = O[nomes.index(o['pai'])] if o['pai'] else dict(RT=np.eye(3), pT=np.zeros(3)); nos.append(dict(name=o['nome'], translation=np.round(q['RT'].T@(o['pT']-q['pT']), 6).tolist(), rotation=quat(q['RT'].T@o['RT'])))
         if 'raiz' in o: nos[-1]['extras'] = dict(encolhido=np.round(o['raiz'], 5).tolist())
         fi = [i for i, q in enumerate(O) if q['pai'] == o['nome']]
         if fi: nos[-1]['children'] = fi
@@ -778,7 +840,8 @@ def escreve_glb(arq, pecas, O):
     J['materials'] = [dict(name='mut_carne', pbrMetallicRoughness=dict(baseColorFactor=[.07, .025, .016, 1], metallicFactor=0, roughnessFactor=.25)),
                       dict(name='mut_gosma', alphaMode='BLEND', pbrMetallicRoughness=dict(baseColorFactor=[.18, .19, .02, .6], metallicFactor=0, roughnessFactor=.1)),
                       dict(name='mut_vidro', alphaMode='BLEND', pbrMetallicRoughness=dict(baseColorFactor=[.38, .5, .03, .55], metallicFactor=0, roughnessFactor=.05)),
-                      dict(name='mut_latao', pbrMetallicRoughness=dict(baseColorFactor=[.55, .27, .05, 1], metallicFactor=1, roughnessFactor=.3))]
+                      dict(name='mut_latao', pbrMetallicRoughness=dict(baseColorFactor=[.55, .27, .05, 1], metallicFactor=1, roughnessFactor=.3)),
+                      dict(name='mut_pano', doubleSided=True, pbrMetallicRoughness=dict(baseColorFactor=[.4, .32, .2, 1], metallicFactor=0, roughnessFactor=.5))]
     J['meshes'] = []; tot = 0
     for nome in NOMES_SAIDA:
         ps = []
@@ -804,7 +867,7 @@ def etapa_glb():
         for d, a in zip(D, A):
             if d.startswith('mut_fio') and d not in [q[0] for q in pf]: pf.append((d, a))
         O = ossos_todos(pf); nomes = [o['nome'] for o in O]; pc = {n: [] for n in NOMES_SAIDA}
-        for n in ('carne', 'pelicula', 'corcova', 'caps', 'fios'):
+        for n in ('carne', 'pelicula', 'corcova', 'caps', 'fios', 'pano'):
             V, F, U = z[n+'_V'], z[n+'_F'], z[n+'_U']; N = normais(V, F); wn = {'caps': 'capsulas', 'corcova': 'corcova'}.get(n, n)
             if n == 'caps':
                 cc = capsulas(); k = np.argmin([np.linalg.norm(V-c[0], axis=1) for c in cc], 0); ce = np.array([c[0] for c in cc])[k]; ce2 = ce*[.5, .0, 1]+[0, 1.34, 0]; ce2 = encolhe(C, ce2, 'caps')+[0, 0, .03]; S = ce2+(V-ce)*.12
@@ -816,9 +879,9 @@ def etapa_glb():
             def junta(nome, m, mat):
                 if not m.any(): return
                 vi, u, f = solda(V, F[m], U[m], N, None); pc[nome].append(dict(P=V[vi], S=S[vi], N=N[vi], U=u, F=f, W=W[vi], D=Dp[vi], M=mat, E=Es[vi] if mat == GEL else None))
-            if n == 'carne':
+            if n in ('carne', 'pano'):
                 r = regiao(V[F].mean(1))
-                for k, nm in enumerate(('ombro', 'braco', 'tronco', 'perna')): junta(nm, r == k, CARNE)
+                for k, nm in enumerate(('ombro', 'braco', 'tronco', 'perna')): junta(nm, r == k, CARNE if n == 'carne' else PANO)
             elif n == 'caps':
                 for mt in (VIDRO, LATAO): junta('capsulas', z['caps_M'] == mt, mt)
             else: junta('corcova' if n == 'corcova' else 'gosma', np.ones(len(F), bool), GEL)

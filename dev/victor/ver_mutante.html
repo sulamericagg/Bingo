@@ -37,7 +37,8 @@ const gel=m=>{m.onBeforeCompile=h=>{h.fragmentShader=h.fragmentShader.replace('#
 const mats={mut_carne:new THREE.MeshStandardMaterial({...base,emissiveMap:em,emissive:0xd2e01c,emissiveIntensity:1.25}),
  mut_gosma:gel(new THREE.MeshStandardMaterial({...base,transparent:true,opacity:.74,vertexColors:true})),
  mut_vidro:gel(new THREE.MeshStandardMaterial({color:0x8fb010,roughness:.06,transparent:true,opacity:.5,emissive:0x8fb010,emissiveIntensity:.35})),
- mut_latao:new THREE.MeshStandardMaterial({...base,metalness:1})};
+ mut_latao:new THREE.MeshStandardMaterial({...base,metalness:1}),
+ mut_pano:new THREE.MeshStandardMaterial({...base,side:THREE.DoubleSide})};
 const g=await new GLTFLoader().loadAsync(M+(q.has('lod')?'victor_mutante_lod.glb':'victor_mutante.glb')); s.add(g.scene); window.g=g;
 const os={}, ms=[]; let tri=0; g.scene.traverse(o=>{if(o.isBone)os[o.name]=o; if(o.isMesh){tri+=o.geometry.index.count/3;o.frustumCulled=false;ms.push(o);o.material=mats[o.material.name];o.renderOrder={mut_gosma:2,mut_vidro:1}[Object.keys(mats).find(k=>mats[k]==o.material)]||0}});
 console.log('triangulos',tri);
@@ -54,12 +55,19 @@ const qa=new THREE.Quaternion(); function pende(raiz,cresce=1){raiz.updateMatrix
 let corpo=null; const pano=new THREE.MeshStandardMaterial({color:0x2c2c2f,roughness:.9});
 if(q.get('corpo')!='0') try{corpo=await new GLTFLoader().loadAsync(q.get('corpo')||M+'victor_corpo.glb'); corpo.scene.traverse(o=>{if(o.isMesh){if(!o.material.map)o.material=pano;o.frustumCulled=false}}); s.add(corpo.scene); corpo.scene.updateMatrixWorld(true); if(corpo.scene.getObjectByName('braco_e'))prende(g.scene,corpo.scene)}catch(e){console.log('sem corpo',e.message)}
 g.scene.updateMatrixWorld(true);
-const raiz=corpo?.scene.getObjectByName('braco_e')?corpo.scene:g.scene, osso=k=>raiz.getObjectByName(k), vx=new THREE.Vector3(1,0,0), q0=new THREE.Quaternion(), qT={};
-{const qb=new THREE.Quaternion().setFromUnitVectors(osso('antebraco_e').position.clone().normalize(),vx), qf=new THREE.Quaternion().setFromUnitVectors(osso('mao_e').position.clone().normalize(),vx); qT.braco_e=qb; qT.antebraco_e=qb.clone().invert().multiply(qf)}
-// braco: 0 = pose em T (como foi modelado), 75 = repouso do corpo; dir=1 abre também o outro braço
-const est={cresce:n('cresce',1),pulsa:n('pulsa',0),braco:n('braco',75)}; let mx=null; if(q.get('anim')&&corpo){mx=new THREE.AnimationMixer(corpo.scene);mx.clipAction(THREE.AnimationClip.findByName(corpo.animations,q.get('anim'))).play();mx.setTime(n('t',0))}
+const raiz=corpo?.scene.getObjectByName('braco_e')?corpo.scene:g.scene, osso=k=>raiz.getObjectByName(k);
+// braco: graus que os braços baixam a partir do T, que é o repouso do corpo
+const est={cresce:n('cresce',1),pulsa:n('pulsa',0),braco:n('braco',0)}; let mx=null; if(q.get('anim')&&corpo){mx=new THREE.AnimationMixer(corpo.scene);mx.clipAction(THREE.AnimationClip.findByName(corpo.animations,q.get('anim'))).play();mx.setTime(n('t',0))}
+const some=[]; // peças de pano e mão humana que a mutação engole: somem quando a massa já as cobre
+if(corpo){for(const k of ['manga_e','ombro_e','perna_e']){const o=corpo.scene.getObjectByName(k);if(o)some.push(o)}
+  const pega=async(a,pai,f)=>{try{const c=await new GLTFLoader().loadAsync(M+a);c.scene.traverse(o=>{if(o.isMesh)o.frustumCulled=false});osso(pai).add(c.scene);f(c.scene);return c.scene}catch(e){console.log('sem',a)}};
+  raiz.updateMatrixWorld(true); await pega('victor_cabeca.glb','cabeca',o=>o.position.set(0,1.590-1.645,.001));
+  const mq=k=>o=>o.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),new THREE.Vector3(k*.10,-.96,.25).normalize());
+  const me=await pega('victor_mao_e.glb','mao_e',mq(1)); if(me)some.push(me); await pega('victor_mao_d.glb','mao_d',mq(-1))}
+const r0={},qp=new THREE.Quaternion(),ez=new THREE.Vector3(0,0,1); for(const k of ['braco_e','braco_d'])if(osso(k))r0[k]=osso(k).quaternion.clone();
 const poe=()=>{for(const m of ms){m.morphTargetInfluences[0]=est.cresce;m.morphTargetInfluences[1]=est.pulsa}
-  if(!mx)for(const k in qT){osso(k).quaternion.copy(qT[k]).slerp(q0,est.braco/75); const d=osso(k.replace('_e','_d')); if(d){const a=osso(k).quaternion;d.quaternion.set(a.x,-a.y,-a.z,a.w)}}
+  for(const o of some)o.visible=est.cresce<.35;
+  if(!mx)for(const k in r0){const o=osso(k);o.parent.getWorldQuaternion(qp);const g=new THREE.Quaternion().setFromAxisAngle(ez,(k=='braco_e'?-1:1)*est.braco*Math.PI/180);o.quaternion.copy(qp.clone().invert()).multiply(g).multiply(qp).multiply(r0[k])}
   pende(raiz,est.cresce)};
 poe();
 const larg=n('larg',1774*1.86/866), cam=new THREE.OrthographicCamera(-larg/2,larg/2,larg/2*innerHeight/innerWidth,-larg/2*innerHeight/innerWidth,.1,20);
