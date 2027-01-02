@@ -1,5 +1,5 @@
 // Victor Blackwood: corpo com ossos, cabeca e maos encaixadas quando existirem, animacoes com mistura, gravata com peso e gosma que escorre pela roupa.
-import * as THREE from 'three'; import {U,Q,textura} from './motor.js'; import * as X from './efeitos.js'; import {P3} from './mundo.js'; import {veste,dobra,Rosto} from './pele.js'; import {Mutante} from './mutante.js';
+import * as THREE from 'three'; import {U,Q,textura} from './motor.js'; import * as X from './efeitos.js'; import {P3} from './mundo.js'; import {veste,dobra,Rosto} from './pele.js'; import {Mutante} from './mutante.js'; import {Pes} from './pes.js';
 const V=THREE.Vector3,G2=Math.PI/180,ex=(k,dt)=>1-Math.exp(-dt*k),existe=async f=>{ try{ return (await fetch('assets/modelos/'+f,{method:'HEAD'})).ok; }catch{ return false; } };
 export class Victor{
  constructor(){ this.raiz=new THREE.Group; this.raiz.visible=false; this.gel={value:0}; this.mut={value:0}; this.ac={}; this.at=null; this.x=this.y=this.z=0; this.ang=0; this.os={}; this.gv=[new V,new V]; this.vel=new V; this.ant=new V; this.olho=null; this.peca={}; }
@@ -21,6 +21,7 @@ export class Victor{
  osso(n,o=new V){ return this.os[n].getWorldPosition(o); }
  passo(dt){ if(!this.raiz.visible) return; const c=this.cam; if(c){ c.t+=dt; const k=Math.min(1,c.t/c.d),q=k*k*(3-2*k),L=i=>c.de[i]+((c.a[i]??c.de[i])-c.de[i])*(c.reto?k:q); this.x=L(0);this.y=L(1);this.z=L(2);this.ang=L(3); if(k>=1) this.cam=null; }
   this.raiz.position.set(...P3(this.x,this.y,this.z)); this.raiz.rotation.y=this.ang*G2+Math.PI*0; this.mx.update(dt); this.extra?.(dt);
+  if(this.chao){ const P=this.pes??=new Pes(this.os,this.chao),em=/^(cambaleia|anda_pesado|grita)$/.test(this.nome)?1:0; P.peso+=(em-P.peso)*ex(8,dt); this.raiz.updateMatrixWorld(true); P.passo(dt,this.z); }
   // gravata: dois pesos presos ao peito, com a inercia do corpo
   const p=this.os.peito; if(p&&dt>0){ this.raiz.updateMatrixWorld(true); const w=p.getWorldPosition(new V); if(w.distanceToSquared(this.ant)>.16){ this.ant.copy(w); this.vel.set(0,0,0); } const ac=w.clone().sub(this.ant).divideScalar(Math.max(dt,1/120)).sub(this.vel); this.vel.add(ac.clone().multiplyScalar(ex(14,dt))); this.ant.copy(w); const q=p.getWorldQuaternion(new THREE.Quaternion).invert(),fo=new V(0,-9.8,0).addScaledVector(ac.clampLength(0,4),-1.2).applyQuaternion(q); for(let i=0;i<2;i++){ const b=this.os['gravata'+(i+1)],g=this.gv[i],ax=Math.atan2(-fo.z,-fo.y),az=Math.atan2(fo.x,-fo.y); const fr=i?.45:.65,vx=Math.min(.04,Math.max(-1.1,ax))*fr*-1,vz=Math.min(.6,Math.max(-.6,az))*fr; g.x+=(vx-g.x)*ex(i?5:8,dt); g.z+=(vz-g.z)*ex(i?5:8,dt); b.rotation.x+=g.x*.6; b.rotation.z+=g.z*.6; } }
   this.raiz.updateMatrixWorld(true); this.mu?.passo(); this.dob?.passo(); this.rosto?.passo(dt,U.uT.value); }

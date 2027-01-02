@@ -23,3 +23,4 @@ Coordenadas: planta em metros, x leste, y norte, z altura; no three é (x, z, -y
 - Nada tirado de outros jogos, filmes ou pessoas reais. Textura de fora só CC0 (Poly Haven), anotando o nome para `jogo/LICENCAS.txt`.
 - Nenhuma senha ou chave. Nenhum nome de modelo de IA em arquivo.
 - Meta: 30 quadros por segundo num Samsung A32. Triângulos, texturas e chamadas de desenho perto da sala G.
+- Criatura com pernas usa `jogo/js/pes.js`: cada pé acha a altura do piso, o quadril desce e o pé acompanha a rampa.
