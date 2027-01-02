@@ -31,7 +31,7 @@ export function aplica(){ J.style.setProperty('--ob',op.opbotao/100);J.style.set
 // duas linhas, cada uma com o seu nome, so quando duas pessoas falam ao mesmo tempo
 let lgQ='',lgF=0; export function legenda(quem,txt,s){ if(!op.legendas&&quem!=='!') return; const L=$('legenda'),ag=performance.now(),dura=s*10*op.legtempo,junto=ag<lgF-250&&quem!==lgQ&&quem!=='!'&&lgQ!=='!'&&L.lastChild,mudou=quem!==lgQ||ag-lgF>7000,p=el('p'); if(quem&&quem!=='!') p.append(el('b',{textContent:quem,hidden:!mudou})); p.append(txt); if(junto){ while(L.children.length>1) L.firstChild.remove(); for(const b of L.querySelectorAll('b')) b.hidden=false; L.append(p); } else L.replaceChildren(p); lgQ=quem; lgF=ag+dura; setTimeout(()=>p.remove(),dura); }
 let avT; export function aviso(t,s=4.5){ const a=$('aviso2'); avU=t; a.replaceChildren(...C.rico(t)); a.classList.add('on'); clearTimeout(avT); avT=setTimeout(()=>a.classList.remove('on'),s*1000); }
-let obT; export function objetivo(t){ $('o_txt').textContent=t; const o=$('objetivo'); o.classList.add('novo'); clearTimeout(obT); obT=setTimeout(()=>o.classList.remove('novo'),7000); }
+let obT; export function objetivo(t){ $('o_txt').textContent=t; const o=$('objetivo'); o.hidden=!t; o.classList.add('novo'); clearTimeout(obT); obT=setTimeout(()=>o.classList.remove('novo'),7000); }
 export const pecas=(n,nova)=>{ const e=$('pecas'); e.hidden=!n; e.replaceChildren(); for(let i=0;i<7;i++) e.append(el('i',{className:(i<n?'tem':'')+(nova&&i===n-1?' nova':'')})); };
 export const objTxt=()=>$('o_txt').textContent; export const bateria=v=>{ $('bat').firstElementChild.style.width=v+'%'; $('bat').classList.toggle('baixa',v<22); };
 // pontos
