@@ -48,26 +48,29 @@ def bd(Dd):
     # o pescoco extrudado nao mexe; some suave perto do laco
     return r
 def bochecha(s):
-    p=foto(V1);cx_=430 if s<0 else 1022;w=np.exp(-((p[:,0]-cx_-s*-25)/95)**2-((p[:,1]-940)/95)**2)*(V1[:,2]>.03)*(~inte);return w[:,None]*np.array([0,.0042,.0030])
+    p=foto(V1);cx_,cy_=mv((430 if s<0 else 1022,940));w=np.exp(-((p[:,0]-cx_-s*-25)/95)**2-((p[:,1]-cy_)/95)**2)*(V1[:,2]>.03)*(~inte);return w[:,None]*np.array([0,.0042,.0030])
 def expressoes():
     E={}
-    E['jawOpen']={'mouth-open':.46}
-    E['mouthClose']={'mouth-open':-.20}
+    E['jawOpen']={'mouth-open':.55}
+    E['mouthClose']={'mouth-compression':.55}
     E['mouthFrownLeft']=({'mouth-depression':.9},1);E['mouthFrownRight']=({'mouth-depression':.9},-1)
     E['mouthStretchLeft']=({'mouth-retraction':.9,'neck-platysma':.5},1);E['mouthStretchRight']=({'mouth-retraction':.9,'neck-platysma':.5},-1)
     E['mouthPucker']={'mouth-protusion':.9,'mouth-pursing':.25}
     E['browDownLeft']={'eyebrows-left-down':1.};E['browDownRight']={'eyebrows-right-down':1.}
     E['browInnerUp']={'eyebrows-left-inner-up':1.,'eyebrows-right-inner-up':1.}
     E['noseSneerLeft']=({'nose-left-elevation':.9,'mouth-elevation':.25},1);E['noseSneerRight']=({'nose-right-elevation':.9,'mouth-elevation':.25},-1)
-    G={'mouth-open':.72,'mouth-upward-retraction':.55,'mouth-retraction':.45,'nose-left-elevation':.7,'nose-right-elevation':.7,'eyebrows-left-down':.7,'eyebrows-right-down':.7,'neck-platysma':.9}
-    Ch={'mouth-open':.28,'mouth-depression':.85,'mouth-retraction':.55,'eyebrows-left-inner-up':1.,'eyebrows-right-inner-up':1.,'nose-left-elevation':.3,'nose-right-elevation':.3,'neck-platysma':.4}
+    G={'mouth-open':.95,'mouth-upward-retraction':.95,'mouth-elevation':.35,'mouth-retraction':.35,'nose-left-elevation':.7,'nose-right-elevation':.7,'eyebrows-left-down':.7,'eyebrows-right-down':.7,'neck-platysma':.9}
+    Ch={'mouth-open':.34,'mouth-depression':.85,'mouth-retraction':.55,'eyebrows-left-inner-up':1.,'eyebrows-right-inner-up':1.,'nose-left-elevation':.3,'nose-right-elevation':.3,'neck-platysma':.4}
     R={};cheio={}
     for n,d in {**E,'grito':G,'choro':Ch}.items(): cheio[n]=mistura(*(d if isinstance(d,tuple) else (d,)));R[n]=bd(cheio[n])
     pr=np.zeros(NV,bool);pr[[int(inv[i]) for s in J['AO'] for r in J['AO'][s][0][:4]+J['AO'][s][1][:3] for i in r if inv[i]>=0]]=True
     for n in R: R[n][pr]=0                     # palpebra so se mexe pelas formas dela
     fundo=np.array([int(inv[i]) for r in J['AB'][1][2:] for i in r if inv[i]>=0])
+    gr=np.zeros(NV)
+    for k_,r in enumerate(J['AB'][1]): gr[[int(inv[i]) for i in r if inv[i]>=0]]=min(max(k_-1,0)/3.,1)
+    gr=gr[fundo]
     for n in R:                                # parede da boca nunca passa para fora da bochecha
-        d=R[n][fundo];x=V1[fundo][:,0];fo=np.sign(x)*d[:,0];am_=np.clip(np.linalg.norm(d,axis=1)/.010,0,1);d[:,0]=np.where(fo>0,0,d[:,0])-x*.22*am_;R[n][fundo]=d
+        d=R[n][fundo];x=V1[fundo][:,0];fo=np.sign(x)*d[:,0];am_=np.clip(np.linalg.norm(d,axis=1)/.010,0,1);d[:,0]=np.where(fo>0,0,d[:,0])-x*.22*am_;ba=ss(-d[:,1],.002,.012);d[:,1]*=(1-.22*ba*gr);d[:,2]-=.013*ba*gr;R[n][fundo]=d
     a=pisca('1');b=pisca('-1');R['eyeBlinkLeft'],R['eyeBlinkRight']=a,b
     R['cheekSquintLeft']=bochecha(1)+pisca('1',.16);R['cheekSquintRight']=bochecha(-1)+pisca('-1',.16)
     R['grito']=R['grito']+.25*(a+b)+.7*(bochecha(1)+bochecha(-1));R['choro']=R['choro']+.30*(a+b)+.6*(bochecha(1)+bochecha(-1))

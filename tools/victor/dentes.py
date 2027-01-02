@@ -38,22 +38,24 @@ def pecas():
     print('dentes cima',sum(up.values()))
     tv=np.where(r!=gum)[0];tu=np.array([up[r[i]] for i in tv]);kd=cKDTree(V0_[tv]);gu=np.zeros(len(V),bool);gu[tv]=tu;gi=np.where(r==gum)[0];gu[gi]=tu[kd.query(V0_[gi])[1]]
     def rec(V):  # recua um pouco: na prancha o dente mal aparece
-        return V+np.array([0,0,-.0078])
+        V=V*[.84,1,1]+np.array([0,0,-.0070]);V[:,2]-=.0065*np.clip(abs(V[:,0])/.022,0,1.2)**2;return V
     quais=['jawOpen','mouthClose','grito','choro','mouthPucker']
     Dd={n:mhclo(cam+'.mhclo',B+cheio[n])-V for n in quais}
     for nome,lado in(('dentes_cima',True),('dentes_baixo',False)):
         pt=[]
         for gg,rz in((False,.32),(True,.18)):
             fs=[(f,t) for g,f,t in F if (r[f[0]]==gum)==gg and (gu[f].mean()>.5)==lado];ix=np.unique([f for f,_ in fs]);iv={a:b for b,a in enumerate(ix)}
-            p,tr,uv=dec(V[ix],[[iv[i] for i in f] for f,_ in fs],T,[t for _,t in fs],rz);w=cKDTree(V[ix]).query(p)[1];pt.append((rec(p)+[0,-.0030 if lado else -.0058,-.002],tr,uv,{n:Dd[n][ix][w] for n in quais}))
+            p,tr,uv=dec(V[ix],[[iv[i] for i in f] for f,_ in fs],T,[t for _,t in fs],rz);w=cKDTree(V[ix]).query(p)[1];pt.append((rec(p)+[0,-.0042 if lado else -.0015,-.001 if lado else -.003],tr,uv,{n:Dd[n][ix][w] for n in quais}))
         a,b=pt;nA=len(a[0]);d={n:np.r_[a[3][n],b[3][n]] for n in quais}
         if lado: d={}
         else: # mandibula: o queixo de cima nao anda; tira o deslize dos dentes para a frente no bico
             d.pop('mouthPucker')
         if d: d={n:rig(np.r_[a[0],b[0]],v) for n,v in d.items()}
+        if not lado:
+            for q_ in(a,b): q_[0][:,2]-=.013*np.clip((.100-q_[0][:,1])/.026,0,1)   # gengiva de baixo nao atravessa o queixo
         out[nome]=(np.r_[a[0],b[0]],np.r_[a[1],b[1]+nA],np.r_[a[2],b[2]],d)
     cam=A+'tongue/tongue01/tongue01';_,T,F=obj(cam+'.obj');V=mhclo(cam+'.mhclo',B);p,tr,uv=dec(V,[f for _,f,_ in F],T,[t for _,_,t in F],.8);w=cKDTree(V).query(p)[1]
-    pl=rec(p)+[0,-.0085,-.008];nq=[n for n in quais if n!='mouthPucker'];k=(.35+.65*ss(pl[:,2],.03,.08))[:,None];out['lingua']=(pl,tr,uv,{n:MOV[i](pl)*k for i,n in enumerate(nq)})
+    pl=rec(p)+[0,-.0055,-.006];nq=[n for n in quais if n!='mouthPucker'];k=(.35+.65*ss(pl[:,2],.03,.08))[:,None];out['lingua']=(pl,tr,uv,{n:MOV[i](pl)*k for i,n in enumerate(nq)})
     return out,R
 if __name__=='__main__':
     o,R=pecas()

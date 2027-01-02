@@ -18,7 +18,7 @@ def raio(x,y):
 raioi=lambda x,y:int(us[np.argmin(np.linalg.norm(V[us]-raio(x,y),axis=1))])
 Lf=np.array(json.load(open(S+'w/foto.json')));Ln=np.array(json.load(open(S+'w/neutro.json')))
 # profundidade de contorno no meio do rosto
-MEIO={10:None,151:None,9:None,8:None,168:None,6:None,197:None,195:None,5:None,4:pz(1371.5),1:pz(1370.5),19:pz(1368.5),94:pz(1364),2:pz(1361.5),164:pz(1360),18:pz(1351),200:pz(1352.3),199:pz(1353),175:pz(1351),152:pz(1343)}
+MEIO={10:None,151:None,9:None,8:None,168:None,6:None,197:None,195:None,5:None,4:pz(168),1:pz(169.5),19:pz(178),94:pz(208),2:pz(233),164:pz(238.5),18:pz(264.5),200:pz(256),199:pz(252.5),175:pz(262),152:pz(292)}
 olho=set([33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246,263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466]+list(range(468,478))+[130,25,110,24,23,22,26,112,243,190,56,28,27,29,30,247,359,255,339,254,253,252,256,341,463,414,286,258,257,259,260,467,113,225,224,223,222,221,189,342,445,444,443,442,441,413])
 boca=set([61,146,91,181,84,17,314,405,321,375,291,308,324,318,402,317,14,87,178,88,95,78,185,40,39,37,0,267,269,270,409,415,310,311,312,13,82,81,80,191,76,77,90,180,85,16,315,404,320,307,306,408,304,303,302,11,72,73,74,184,62,96,89,179,86,15,316,403,319,325,292,407,272,271,268,12,38,41,42,183])
 fora=set([127,234,93,356,454,323,162,21,389,251,34,227,137,264,447,366])
@@ -29,7 +29,7 @@ for k in range(468):
     if p is None: continue
     yy=fy(Lf[k][1])
     if k in MEIO:
-        z=MEIO[k] if MEIO[k] is not None else perfz(yy);anc(raio(0,y),[0. if k in(152,175,199,200) else 0.,yy,z],1e-6,True,f'm{k}')
+        z=MEIO[k] if MEIO[k] is not None else perfz(yy);yy={4:py(660),1:py(675),19:py(687),94:py(693.5),2:py(696)}.get(k,yy);anc(raio(0,y),[0. if k in(152,175,199,200) else 0.,yy,z],1e-6,True,f'm{k}')
     elif k in(109,338,108,337,67,297,69,299,103,332,104,333,54,284,68,298,71,301,63,293,105,334,66,296,107,336):
         z=.10;
         for _ in range(4): z=perfz(yy)-np.interp(abs(fx(Lf[k][0],z))*1000,[0,10,20,30,40,50,58,66],[0,.5,2,5,9.5,17,26,38])/1000
@@ -77,7 +77,7 @@ RO=.0128
 Mc=Mv|{i for g in ilha.values() if len(g)==624 for i in g for i in i} if False else Mv|{j for g in ilha.values() if len(g)==624 for f in g for j in f}
 OC={};LID={}
 for s,o in OLHO.items():
-    zc=.0885;OC[s]=np.array([fx(o['c'][0],zc+RO),fy(o['c'][1]),zc])
+    zc=.0830;OC[s]=np.array([fx(o['c'][0],zc+RO),fy(o['c'][1]),zc])
     c=ordem(IO[s][0][3],pele);X=V[c];ex=int(np.argmax(X[:,0]*s));c=c[ex:]+c[:ex];X=V[c];inn=int(np.argmin(X[:,0]*s))
     a,b=c[:inn+1],[c[0]]+c[inn:][::-1]
     if V[a[len(a)//2]][1]<V[b[len(b)//2]][1]: a,b=b,a
@@ -96,22 +96,23 @@ def labio(k,sup,inf,zf):
     for ids,cc,su in((a,sup,1),(b,inf,0)):
         X=V[ids][:,:2];t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))];t/=t[-1];q=reamostra(cc,t=t)
         for i,(px,pyy),tt in zip(ids,q,t): z=zf(su,abs(2*tt-1));LAB[i]=(fx(px,z),fy(pyy),z);anc(V[i],list(LAB[i]),3e-6,True,'lab')
-zca=pz(1345.5);zl=lambda m:lambda su,u:zca+(m[0 if su else 1]-zca)*(1-u**2.2)
-labio(1,BOCA['in_s'],BOCA['in_i'],zl((pz(1355.5),pz(1352.))));labio(7,BOCA['ex_s'],BOCA['ex_i'],zl((pz(1360),pz(1354.))))
+zca=pz(325);zl=lambda m:lambda su,u:zca+(m[0 if su else 1]-zca)*(1-u**2.2)
+labio(1,BOCA['in_s'],BOCA['in_i'],zl((pz(249),pz(253.))));labio(7,BOCA['ex_s'],BOCA['ex_i'],zl((pz(240),pz(259.))))
 # orelha
 OR=[(12025,1124,758,12),(12024,1145,730,8),(12014,1190,704,2),(12012,1245,694,-4),(12037,1277,702,None),(12043,1292,725,None),(12038,1301,775,None),(12044,1301,815,None),(12040,1283,865,None),(12039,1262,900,None),(12073,1245,945,None),(12168,1230,975,None),(12074,1205,1002,None),(12052,1190,1015,None),(12075,1172,1033,None),(12053,1155,1048,None),(12050,1130,1065,None),(12027,1105,1079,None),(12329,1080,1085,None),(12358,1064,1072,17),(12349,1056,1050,19)]
 ORI=[(12055,1126,885,16),(12270,1097,965,14),(12231,1142,840,2),(12117,1205,900,-9),(12181,1172,955,0)]
 c1=np.array(ORELHA[1],float);c2=np.array(ORELHA[-1],float);arc=lambda C:np.r_[0,np.cumsum(np.linalg.norm(np.diff(C,axis=0),axis=1))]/np.linalg.norm(np.diff(C,axis=0),axis=1).sum()
 d1=reamostra(c1,t=np.linspace(0,1,2000))
 for v,x,y,z in OR+ORI:
-    f=(y-694)/391;z=(np.interp(f,[0,.14,.36,.57,.77,.93,1],[-3,-16,-21,-18,-10,3,15]) if z is None else z)/1000;y=694+f*391
-    anc(V[v],[fx(x,z),fy(y),z],1e-6,True,'ore')
-    if (v,x,int(y),0)[0] in [o[0] for o in OR]:
-        t=np.argmin(np.hypot(*(d1-[x,y]).T))/1999;X,Y=reamostra(c2,t=[t])[0]
-    else: X,Y=1424-x,y+2
-    anc(V[mir[v]],[fx(X,z),fy(Y),z],1e-6,True,'ore')
+    f=(y-694)/391;z=(np.interp(f,[0,.14,.36,.57,.77,.93,1],[-8,-21,-26,-23,-11,3,11]) if z is None else z-3)/1000
+    X1,Y1=mv((x,y));X2,Y2=mv((1424-x,y+2))
+    if v in [o[0] for o in OR]:
+        t=np.argmin(np.hypot(*(reamostra(ORELHA_02[1],t=np.linspace(0,1,2000))-[x,y]).T))/1999;X1,Y1=reamostra(ORELHA[1],t=[t])[0];X2,Y2=reamostra(ORELHA[-1],t=[t])[0]
+    anc(V[v],[fx(X1,z),fy(Y1),z],1e-6,True,'ore');anc(V[mir[v]],[fx(X2,z),fy(Y2),z],1e-6,True,'ore')
 # cranio: contorno de perfil (z,y) da linha do cabelo ate a nuca e largura por altura
-CR=np.array([(93,271),(78,284),(55,294),(25,299),(-10,296),(-38,285),(-58,265),(-72,238),(-78,208),(-76,180),(-66,155),(-52,135),(-44,115),(-42,90),(-43,60),(-48,20),(-52,-20),(-54,-50)])/1000
+_h=np.array([(322,197),(345,145),(385,90),(435,52),(510,27),(600,14),(700,17),(800,42),(880,84),(942,145),(985,205),(1012,265),(1029,330),(1037,400),(1030,470),(1010,540),(978,603),(938,662),(903,722),(880,772),(862,815)],float);_hz=np.stack([pz(_h[:,0]),py(_h[:,1])],1);_t=np.gradient(_hz,axis=0);_t/=np.linalg.norm(_t,axis=1)[:,None];_ins=np.interp(np.arange(len(_h)),[0,2,4,12,17,20],[.0,.0070,.0095,.0095,.008,.003])
+CR=np.r_[_hz+np.stack([_t[:,1],-_t[:,0]],1)*_ins[:,None],[(-.0385,.083),(-.0365,.065),(-.040,.02),(-.046,-.04),(-.05,-.09)]];NC=len(_h)-1
+if CR[6,1]>_hz[6,1]: CR[:NC+1]=_hz-np.stack([_t[:,1],-_t[:,0]],1)*_ins[:,None]
 sag=[i for i in us if abs(VB[i][0])<1e-6 and i in Mv];sag=np.array(sag)
 yb=V[sag];top=sag[np.argmax(yb[:,1])]
 p10=raio(0,.14-(Ln[10][1]-500)*.00036)
@@ -123,27 +124,27 @@ X=V[cad];print('sagital',len(cad),X[0].round(3),X[-1].round(3))
 # nuca: ponto mais fundo do pescoco do MakeHuman
 t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))]
 kn=int(np.argmin(abs(X[:,1]-.135)+(X[:,2]>0)));tn=t[kn];ta=np.where(t<=tn,t/tn,1+(t-tn)/max(t[-1]-tn,1e-6))
-cr1=reamostra(CR[:13],t=np.clip(ta,0,1));cr2=reamostra([CR[12],CR[13],(-.0425,.063)],t=np.clip(ta-1,0,1));al=np.where((ta<=1)[:,None],cr1,cr2)
+cr1=reamostra(CR[:NC+1],t=np.clip(ta,0,1));cr2=reamostra([CR[NC],CR[NC+1],(-.0365,.063)],t=np.clip(ta-1,0,1));al=np.where((ta<=1)[:,None],cr1,cr2)
 for i,(z,y) in zip(cad[1:-1],al[1:-1]): anc(V[i],[0,y,z],1e-5,True,'sag')
 # largura: cabeca vista de cima em fatias; alvo = superelipse com a linha sagital
-LW=np.array([(296,18),(290,35),(280,48),(262,61),(240,70),(215,75.5),(190,76),(165,72),(150,68)])/1000 # y -> meia largura maxima (z perto de -10)
+LW=np.array([(291,16),(285,35),(275,49),(258,62),(238,71),(215,76.5),(190,76.5),(165,71),(150,66)])/1000 # y -> meia largura maxima (z perto de -10)
 def sagz(y):
-    c=CR[CR[:,1]>=0];i=np.argmax(c[:,1]);f=np.interp(y,c[:i+1,1],c[:i+1,0]);b=np.interp(-y,-c[i:,1],c[i:,0]);return f,b
+    c=CR[CR[:,1]>=0];i=int(np.argmax(c[:,1]));f=np.interp(y,c[:i+1,1],c[:i+1,0]);b=np.interp(-y,-c[i:,1],c[i:,0]);return f,b
 pf=PERFIL.copy()
-def frente(y): return np.interp(-y,np.r_[-.299,-.294,-.284,-.271,-py(PERFIL[3:,1])],np.r_[.025,.055,.078,.093,pz(PERFIL[3:,0])])
+def frente(y): return np.interp(-y,np.r_[-CR[6:0:-1,1],-py(PERFIL[:,1])],np.r_[CR[6:0:-1,0],pz(PERFIL[:,0])])
 LWi=lambda y:np.interp(y,LW[::-1,0],LW[::-1,1])
 sc=[i for i in us if i in Mv and V[i][1]>.255 and abs(VB[i][0])>1e-6]
 skullz=V[sc]
 # do MakeHuman: mesma fracao de altura -> mesma fracao de largura
 ys=np.array([p[1] for p in V[cad[:kn]]]);ymax=V[top][1];W=lambda y:max(abs(V[us][abs(V[us][:,1]-y)<.006][:,0]).max(),.01)
 def ymap(y): # altura no MakeHuman -> altura no Victor, pelo olho e topo
-    e0=V[IO[1][0][3]][:,1].mean();return fy(791)+(y-e0)/(ymax-e0)*(.299-fy(791))
+    e0=V[IO[1][0][3]][:,1].mean();yo=fy(OLHO[1]['c'][1]);return yo+(y-e0)/(ymax-e0)*(CR[:,1].max()-yo)
 rng=np.random.RandomState(3);esc=[i for i in sc if V[i][2]<.055]
 ini=[esc[0]];Xs=V[esc];d=np.linalg.norm(Xs-V[esc[0]],axis=1)
 while len(ini)<70: k=int(np.argmax(d));ini.append(esc[k]);d=np.minimum(d,np.linalg.norm(Xs-Xs[k],axis=1))
 Wt={}
 for i in ini:
-    y=V[i][1];yy=min(ymap(y),.2985);fat=V[us][(abs(V[us][:,1]-y)<.006)];zf0,zb0=fat[:,2].max(),fat[:,2].min();u=(V[i][2]-zb0)/(zf0-zb0);b=sagz(yy)[1];f=frente(yy);x=V[i][0]/abs(fat[:,0]).max()
+    y=V[i][1];yy=min(ymap(y),CR[:,1].max()-.0005);fat=V[us][(abs(V[us][:,1]-y)<.006)];zf0,zb0=fat[:,2].max(),fat[:,2].min();u=(V[i][2]-zb0)/(zf0-zb0);b=sagz(yy)[1];f=frente(yy);x=V[i][0]/abs(fat[:,0]).max()
     anc(V[i],[x*LWi(yy),yy,b+u*(f-b)],2e-5,True,'cra')
 # pescoco: aneis -> elipse
 yq=V[[i for i in us if abs(V[i][0])<.01 and V[i][2]>.05]][:,1].min()
@@ -159,14 +160,14 @@ while True:
 X=V[laco];print('laco',len(laco),X.min(0).round(3),X.max(0).round(3),'frente',V[st].round(3),'nuca',V[min(laco,key=lambda i:V[i][2])].round(3))
 def elip(a,yt,tilt):
     y=yt
-    for _ in range(6): fr,tr=np.interp(-y,[-.05,-.02,.005,.06],[.0545,.0515,.050,.048]),np.interp(-y,[-.09,-.06,-.02,.02,.05],[-.042,-.043,-.048,-.052,-.054]);z=(fr+tr)/2+(fr-tr)/2*np.cos(a);y=yt+tilt*z
-    return np.array([.0490*np.sin(a),y,z])
+    for _ in range(6): fr,tr=np.interp(-y,[-.06,-.035,-.015,.02,.09],[.0615,.0585,.0485,.0455,.042]),np.interp(-y,[-.085,-.063,-.045,0,.06,.09],[-.0385,-.0365,-.0375,-.044,-.050,-.052]);z=(fr+tr)/2+(fr-tr)/2*np.cos(a);y=yt+tilt*z
+    return np.array([.0458*np.sin(a),y,z])
 cz=(X[:,2].max()+X[:,2].min())/2;hz=(X[:,2].max()-X[:,2].min())/2;hx=abs(X[:,0]).max();TL=-.40
 ANL={}
 for i in laco: a=np.arctan2(V[i][0]/hx,(V[i][2]-cz)/hz);ANL[i]=a;anc(V[i],elip(a,.046,TL),2e-5,True,'pes')
 # garganta
 gs=[i for i in sag if V[i][1]<V[raioi(0,.14-(Ln[152][1]-500)*.00036)][1] and V[i][2]>.0];gs=sorted(gs,key=lambda i:-V[i][2]-0*V[i][1]);gs=sorted(gs,key=lambda i:-V[i][1]+.0*V[i][2])
-X=V[gs];t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))];t/=t[-1];fe=elip(0,.046,TL);tg=reamostra([(pz(1343),py(136.6)),(pz(1330),py(138.2)),(pz(1325),py(143)),(fe[2],fe[1])],t=t)
+X=V[gs];t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))];t/=t[-1];fe=elip(0,.046,TL);tg=reamostra([(pz(300),py(914)),(pz(395),py(909)),(pz(430),py(922)),(pz(443),py(965)),(fe[2],fe[1])],t=t)
 print('garganta',len(gs),X[0],X[-1])
 for i,(z,y) in zip(gs[1:-1],tg[1:-1]): anc(V[i],[0,y,z],2e-5,True,'gar')
 P=np.array(P);L=np.array(L);Zc=np.array(Zc);nome=np.array(nome)

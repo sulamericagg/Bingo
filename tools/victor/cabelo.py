@@ -66,26 +66,26 @@ def cartas():
             if all(np.linalg.norm(p-r)>md*rng.uniform(.45,1.1) for r in R): R.append(p)
             if len(R)>=n: break
         return R
-    ct=P1[tr].mean(1);borda=sorteia(165,(dt>-1.2)*(dt<5)*(1-(ct[:,2]>.015)*(ct[:,1]<.216)*(abs(ct[:,0])>.045))*1.0,.0058);meio=sorteia(70,(dt>6)*1.0,.0090)
-    lado=sorteia(50,(dt>1)*(abs(ct[:,0])>.040)*(ct[:,2]>-.022)*(ct[:,1]>.176)*(ct[:,1]<.275)*1.,.0065);cost_=sorteia(26,(dt>-.5)*(ct[:,2]>.018)*(ct[:,1]<.216)*(ct[:,1]>.172)*1.,.0028)
+    ct=P1[tr].mean(1);borda=sorteia(120,(dt>-1.2)*(dt<5)*(1-(ct[:,2]>.015)*(ct[:,1]<.216)*(abs(ct[:,0])>.045))*(1-(ct[:,2]<0)*(ct[:,1]<.150))*1.0,.0058);meio=sorteia(26,(dt>6)*1.0,.0090)
+    lado=sorteia(20,(dt>1)*(abs(ct[:,0])>.040)*(ct[:,2]>-.022)*(ct[:,1]>.176)*(ct[:,1]<.275)*1.,.0065);cost_=sorteia(26,(dt>-.5)*(ct[:,2]>.018)*(ct[:,1]<.216)*(ct[:,1]>.172)*1.,.0028)
     def comp(p):
         x,y,z=p
         if z>.024 and y<.215 and abs(x)>.045: return max(.016,(y-.158))*rng.uniform(.85,1.1)       # costeleta
         L=.165 if y>.27 else .135 if y>.24 else .10
         fim=max(.0,(y-.092)) if z<-.03 else 9
         return max(.022,min(L,fim*1.12+.006))*rng.uniform(.85,1.1)
-    bico=sorteia(34,(dt>-1.)*(dt<6)*(abs(ct[:,0])<.030)*(ct[:,2]>.06)*1.,.0030);lim=lambda p:float(altcab(p[None],np.array([30.]))[0])
-    for R,h0,h1,cols,w in [(borda,1.0,1.10,(4,5,3),.0080),(bico,.9,1.05,(5,4,5),.0055),(meio,1.05,1.2,(3,4,4,1),.0100),(lado,1.05,1.25,(4,2,3,3),.0080),(cost_,.9,1.1,(2,3,4),.0060)]:
+    bico=sorteia(16,(dt>-1.)*(dt<6)*(abs(ct[:,0])<.030)*(ct[:,2]>.06)*1.,.0030);lim=lambda p:float(altcab(p[None],np.array([30.]))[0])
+    for R,h0,h1,cols,w in [(borda,1.0,1.10,(4,5,3),.0080),(bico,.55,.95,(5,4,5),.0055),(meio,1.05,1.2,(4,5,4,5),.0085),(lado,1.05,1.25,(4,5,5,4),.0075)]:
         for p in R:
             L=comp(p);n=max(3,int(L/.0165));c=rng.choice(cols);q=max(.25,min(1,L/.05));H_=lim(p)*q
             P_,N_,D_=traca(p,L,n,H_*h0*rng.uniform(.85,1.15),H_*h1*rng.uniform(.8,1.2),rng,.12,rng.uniform(.05,.25));tira(P_,N_,D_,w*rng.uniform(.7,1.2)*(q*.4+.6),(c*.125+.003,c*.125+.122),rng,rng.normal(0,.18))
-    for p in sorteia(44,((dt>1)*(dt<45))*1.0,.005):   # mechas soltas
-        L=comp(p)*1.05;n=max(4,int(L/.014));k=max(.25,min(1,L/.06))*lim(p)/.0078;P_,N_,D_=traca(p,L,n,.0092*k,rng.uniform(.0085,.0125)*k,rng,.30,.45);c=rng.choice([4,5,3,4]);tira(P_,N_,D_,rng.uniform(.005,.010),(c*.125+.003,c*.125+.122),rng,rng.normal(0,.6))
+    for p in sorteia(40,((dt>1)*(dt<45))*1.0,.005):   # mechas soltas
+        L=comp(p)*1.05;n=max(4,int(L/.014));k=max(.25,min(1,L/.06))*lim(p)/.0078;P_,N_,D_=traca(p,L,n,.0079*k,rng.uniform(.0080,.0094)*k,rng,.18,.55);c=rng.choice([4,5,5,4]);tira(P_,N_,D_,rng.uniform(.005,.010),(c*.125+.003,c*.125+.122),rng,rng.normal(0,.6))
     global NCR;NCR=len(Vc)
     # pontas molhadas que enrolam para fora em cima das orelhas, como na prancha
-    for s,G in((-1,[(330,300),(262,400),(222,500),(208,590),(176,632),(156,668),(170,700),(196,694)]),(1,[(1095,300),(1160,400),(1192,500),(1204,585),(1228,628),(1250,662),(1240,695),(1214,688)])):
+    for s,G in((-1,L20([(345,200),(300,270),(275,330),(262,375),(256,410),(252,440)])),(1,L20([(900,200),(935,270),(962,325),(978,372),(988,410),(990,440)]))):
         for i in range(8):
-            z0=rng.uniform(-.012,.020);a=rng.randint(0,3);b=len(G)-rng.randint(0,4);g=np.array(G[a:b],float);g[:,0]+=s*rng.normal(-24,15);g[:,1]+=rng.normal(0,26);g=reamostra(g,10);g+=np.cumsum(rng.normal(0,2.2,(10,2)),0)
+            z0=rng.uniform(-.012,.020);a=rng.randint(0,2);b=len(G)-rng.randint(0,2);g=np.array(G[a:b],float);g[:,0]+=s*rng.normal(-16,14);g[:,1]+=rng.normal(0,26);g=reamostra(g,10);g+=np.cumsum(rng.normal(0,2.2,(10,2)),0)
             for _ in range(2):
                 pass
             Q_=np.stack([fx(g[:,0],z0),fy(g[:,1]),z0+.012-np.linspace(0,1,10)*rng.uniform(.020,.045)],1);N_=[]

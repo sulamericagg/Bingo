@@ -5,18 +5,18 @@ from scipy import sparse as sp
 J=json.load(open(S+'w/aux.json'));_,_,Fm=obj(D+'3dobjs/base.obj')
 def elip(a,yt,tilt):
     y=yt
-    for _ in range(6): fr,tr=np.interp(-y,[-.05,-.02,.005,.06],[.0545,.0515,.050,.048]),np.interp(-y,[-.09,-.06,-.02,.02,.05],[-.042,-.043,-.048,-.052,-.054]);z=(fr+tr)/2+(fr-tr)/2*np.cos(a);y=yt+tilt*z
-    return np.array([.0490*np.sin(a),y,z])
+    for _ in range(6): fr,tr=np.interp(-y,[-.06,-.035,-.015,.02,.09],[.0615,.0585,.0485,.0455,.042]),np.interp(-y,[-.085,-.063,-.045,0,.06,.09],[-.0385,-.0365,-.0375,-.044,-.050,-.052]);z=(fr+tr)/2+(fr-tr)/2*np.cos(a);y=yt+tilt*z
+    return np.array([.0458*np.sin(a),y,z])
 US=set(J['pele']);OI={i for s in J['AO'] for r in J['AO'][s][1][3:] for i in r};
 BI={i for r in J['AB'][1][7:] for i in r}
 F0=[f[1] for f in Fm if f[0]=='body' and set(f[1])<=US and not set(f[1])&OI]
-laco=J['laco'];ANL=J['ANL'];n0=19158;AN=8
+laco=J['laco'];ANL=J['ANL'];n0=19158;AN=9
 extra=[];F1=list(F0)
 # sentido do laco
 ed=set();
 for f in F0:
     for a in range(4): ed.add((f[a],f[(a+1)%4]))
-yts=np.linspace(.046,-.056,AN+1)[1:];ant=laco;NL=len(laco)
+yts=np.linspace(.046,-.084,AN+1)[1:];ant=laco;NL=len(laco)
 for r,yt in enumerate(yts):
     novo=[n0+r*NL+i for i in range(NL)]
     for i in laco: extra.append(elip(ANL[str(i)],yt,-.40+.25*(r+1)/AN))

@@ -22,7 +22,7 @@ def gel(det=1):
             z=h[0][2]
         return np.array([fx(px,z),fy(pyy),z]),h[2]
     # fios: (x,y da prancha), comprimento ate a gota, raio de cima, do fio e da gota, em px
-    for x,y,x2,y2,r0,r1,rg,ac in [(203,960,216,1288,17,4.2,13.5,1.9),(333,1072,333,1128,10,4,9,1.3),(367,1065,370,1246,9,3,11,1.3),(1218,960,1192,1312,16,4.2,14.5,1.9),(1090,1068,1090,1142,12,5,12,1.3),(1012,1238,1007,1272,7,4,8.5,1.1),(706,1462,706,1476,6,5,5,1.1),(846,1444,844,1458,6,5,5,1.1),(182,905,188,985,6,2.5,3,1.5),(1240,925,1232,985,6,2.5,3,1.5)]:
+    for x,y,x2,y2,r0,r1,rg,ac in [(*mv((a_,b_)),*(mv((a_,b_))+[c_-a_,d_-b_]),*resto) for a_,b_,c_,d_,*resto in [(203,960,216,1288,17,4.2,13.5,1.9),(333,1072,333,1128,10,4,9,1.3),(367,1065,370,1246,9,3,11,1.3),(1218,960,1192,1312,16,4.2,14.5,1.9),(1090,1068,1090,1142,12,5,12,1.3),(706,1462,706,1476,6,5,5,1.1),(846,1444,844,1458,6,5,5,1.1),(182,905,188,985,6,2.5,3,1.5),(1240,925,1232,985,6,2.5,3,1.5)]]:
         a=frente(x,y);z=a[0][2] if a else -.012
         if z<-.03: z=-.015
         n=13;t=np.linspace(0,1,n);yy=y+(y2-y)*t;xx=x+(x2-x)*t**.7;L=abs(y2-y)
@@ -47,7 +47,7 @@ def gel(det=1):
             for k in range(4): p=b+i*5+k;F.append([p,p+1,p+6]);F.append([p,p+6,p+5])
     # contas
     for i in range(84):
-        x,y=[(rng.uniform(430,1010),rng.uniform(290,680)),(rng.uniform(400,620),rng.uniform(900,1380)),(rng.uniform(860,1040),rng.uniform(900,1380)),(rng.uniform(450,960),rng.uniform(1500,1780))][i%4];h=frente(x,y,.08)
+        x,y=[(rng.uniform(430,1010),rng.uniform(290,680)),(rng.uniform(400,620),rng.uniform(900,1380)),(rng.uniform(860,1040),rng.uniform(900,1380)),(rng.uniform(450,960),rng.uniform(1500,1780))][i%4];x,y=mv((x,y));h=frente(x,y,.08)
         if h is None: continue
         c,nn=perto(h[0]);r=rng.uniform(.0005,.0012);a=np.cross(nn,[0,1,0]);a/=np.linalg.norm(a);e=np.cross(nn,a);b=len(V);V.append(c+nn*r*.55);N.append(nn)
         for k in range(6): t=k*np.pi/3;u=a*np.cos(t)+e*np.sin(t)*1.35;V.append(c+u*r-nn*.0001);N.append((u+nn*.6)/np.linalg.norm(u+nn*.6))

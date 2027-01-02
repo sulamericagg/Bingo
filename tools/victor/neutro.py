@@ -1,6 +1,6 @@
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from nucleo import *;import rend
-ALV={'head/head-age-incr':.3,'head/head-fat-decr':.6,'head/head-scale-vert-incr':.5,'nose/nose-scale-vert-incr':.5,'nose/nose-hump-incr':.5,'nose/nose-point-down':.5,'ears/*-ear-scale-incr':.3,'ears/*-ear-wing-incr':.8,'expression/units/caucasian/mouth-open':.22,'eyes/*-eye-bag-incr':.3}
+ALV={'head/head-age-incr':.3,'head/head-fat-decr':.6,'head/head-scale-vert-incr':.5,'nose/nose-scale-vert-incr':.5,'nose/nose-hump-incr':.5,'nose/nose-point-down':.5,'ears/*-ear-scale-incr':.3,'ears/*-ear-wing-incr':.8,'eyes/*-eye-bag-incr':.3}
 V,T,F=corpo(ALV);np.save(S+'w/V0.npy',V)
 if len(sys.argv)<2: sys.exit()   # com um argumento, desenha a base para detectar os pontos de novo
 print({k:V[sorted({i for f in F if f[0]==k for i in f[1]})].mean(0).round(3) for k in('helper-l-eye','helper-r-eye','helper-upper-teeth')})

@@ -131,7 +131,7 @@ def gera(lod=False):
     nome='victor_cabeca_lod.glb' if lod else 'victor_cabeca.glb';print(nome,'triangulos',tot,'bytes',g.grava(DEST+nome))
 if __name__=='__main__':
     os.makedirs(DEST,exist_ok=True);import shutil
-    d=cv2.imread(A+'teeth/teeth_base/teeth.png')[...,:3];d=cv2.resize(d,(1024,1024),interpolation=cv2.INTER_AREA).astype('f');cv2.imwrite(DEST+'victor_dentes_cor.jpg',(d*np.array([.52,.61,.66])).clip(0,255).astype('u1'),[1,90])
+    d=cv2.imread(A+'teeth/teeth_base/teeth.png')[...,:3];d=cv2.resize(d,(1024,1024),interpolation=cv2.INTER_AREA).astype('f');cv2.imwrite(DEST+'victor_dentes_cor.jpg',(d*np.array([.86,.97,1.03])).clip(0,255).astype('u1'),[1,90])
     d=cv2.resize(cv2.imread(A+'tongue/tongue01/tongue01_diffuse.png')[...,:3],(512,512),interpolation=cv2.INTER_AREA).astype('f');cv2.imwrite(DEST+'victor_lingua_cor.jpg',(d*.72).astype('u1'),[1,90])
     for f in('rosto_cor_molhado.jpg','rosto_cor_seco.jpg','rosto_normal.jpg','rosto_rug_molhado.jpg','rosto_rug_seco.jpg','olho_cor.jpg','cabelo_cor.png','cabelo_normal.jpg'): shutil.copy(S+'w/victor_'+f,DEST)
     gera();gera(True)

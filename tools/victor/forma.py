@@ -7,7 +7,7 @@ def _d(P,fecha=False):
 _yy,_xx=np.mgrid[:ALT,:LAR].astype('f')
 def traco(P,mm,w,pont=.0):
     """sulco (mm<0) ou crista ao longo da linha, afinando nas pontas"""
-    P=np.array(P,float);q=reamostra(P,60);d=np.full((ALT,LAR),1e9,'f');t=np.zeros((ALT,LAR),'f')
+    P=mv(np.array(P,float));q=reamostra(P,60);d=np.full((ALT,LAR),1e9,'f');t=np.zeros((ALT,LAR),'f')
     x0,x1=int(max(q[:,0].min()-4*w,0)),int(min(q[:,0].max()+4*w,LAR));y0,y1=int(max(q[:,1].min()-4*w,0)),int(min(q[:,1].max()+4*w,ALT))
     X=_xx[y0:y1,x0:x1];Y=_yy[y0:y1,x0:x1];D=np.full(X.shape,1e9,'f');T=np.zeros(X.shape,'f')
     for a in range(59):
@@ -15,6 +15,7 @@ def traco(P,mm,w,pont=.0):
     am=np.clip(np.minimum(T,1-T)/max(pont,1e-3),0,1) if pont else 1
     H=np.zeros((ALT,LAR),'f');H[y0:y1,x0:x1]=mm*am*np.exp(-(D/w)**2);return H
 def monte(x,y,rx,ry,mm,ang=0):
+    x,y=mv((x,y))
     a=np.radians(ang);u=(_xx-x)*np.cos(a)+(_yy-y)*np.sin(a);v=-(_xx-x)*np.sin(a)+(_yy-y)*np.cos(a);return mm*np.exp(-((u/rx)**2+(v/ry)**2))
 def grosso():
     """volumes: entram na malha e no normal"""

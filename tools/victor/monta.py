@@ -57,5 +57,5 @@ if __name__=='__main__':
         bpy.ops.mesh.primitive_uv_sphere_add(segments=48,ring_count=24,radius=J['RO'],location=(c[0],-c[2],c[1]));bpy.context.object.data.materials.append(rend.mat('o',(.75,.75,.75),rug=.2));bpy.ops.object.shade_smooth()
         bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,radius=.0058,location=(c[0],-c[2]-J['RO']+.0012,c[1]));bpy.context.object.scale=(1,.35,1);bpy.context.object.data.materials.append(rend.mat('i',(.08,.04,.02),rug=.2));bpy.ops.object.shade_smooth()
     import math
-    for n,a in(('f',-math.degrees(math.atan(SH))),('p',90),('t',40)):
-        if n in sys.argv[1]: rend.cam(a,(0,.13,0),.40,800,1000);rend.tira(S+f'w/c_{n}.png',12)
+    for n,a in(('f',-math.degrees(math.atan(SH))),('p',90),('t',-38),('b',180)):
+        if n in sys.argv[1]: rend.cam(a,(0,.11,0),.40,800,1000);rend.tira(S+f'w/c_{n}.png',8)
