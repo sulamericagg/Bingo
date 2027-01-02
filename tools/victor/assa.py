@@ -129,12 +129,12 @@ def tecido_camisa(p,P,N,u,v,s,t,M):
         d=np.abs(v-p['_bar']);e=np.abs(v-p['_top']);f=(t>.24)&(t<.80);pesp(np.where(f,np.abs(d-.0055),1),u);pesp(np.where(f,np.abs(e-.0045),1),u);pesp(np.where(f,np.abs(de-.0055),1),v)
     elif nm=='vista': pesp(np.abs(np.minimum(dd,de)-.0085),v)
     linha=nonlocal_[0];h=h+linha*.00022-sulco*.00032-.00012*nd.gaussian_filter(linha,3)
-    R=mancha_em(M,P,N);suj=np.clip(rn(u,v,.05,.09,20,4)*1.7-.45,0,1);esc=rn(x+P[...,2]*.7,y,.014,.16,23,3);esc=suave(.50,.72,esc)
+    R=mancha_em(M,P,N);suj=np.clip(rn(u,v,.05,.09,20,4)*1.7-.45,0,1);esc=rn(u+sum(map(ord,nm))*.53,v,.014,.18,23,3);esc=suave(.50,.72,esc)
     seca=H_(213,203,182)*np.ones_like(P);seca=seca*(1+.055*trama+.05*(rn(u,v,.06,.06,30,3)-.5))[...,None]
     seca=seca*(R**.55);seca=tinge(seca,H_(150,124,86),.22*suj*suave(.45,.75,rn(u,v,.02,.03,33,3)));seca=seca*(1-.25*sulco)[...,None];seca=tinge(seca,H_(196,183,158),linha*.6)
     # molhada: o pano escurece, puxa para o verde amarelado do gel e cola
-    molh=np.clip(.62+.55*(rn(u,v,.10,.16,40,3)-.5)+.45*esc,0,1);cor=H_(182,165,145)*np.ones_like(P)*(1+.05*trama)[...,None];cor=cor*(R**1.05);cor=cor*(1-.16*molh)[...,None];cor=tinge(cor,H_(156,146,106),.20*esc);cor=tinge(cor,H_(128,98,60),.34*suj*suave(.45,.72,rn(u,v,.02,.035,33,3)));cor=cor*(1-.3*sulco)[...,None];cor=tinge(cor,H_(176,164,134),linha*.6)
-    gel=suave(.635,.70,rn(x+P[...,2]*.7,y+.02*rn(u,v,.05,.05,24,2),.0078,.13,25,2));hg=nd.gaussian_filter(gel,2.2);hm=hg*.00060;cor=tinge(cor,H_(178,172,122),.26*gel)
+    molh=np.clip(.62+.55*(rn(u,v,.10,.16,40,3)-.5)+.45*esc,0,1);cor=H_(186,169,145)*np.ones_like(P)*(1+.05*trama)[...,None];cor=cor*(R**1.05);cor=cor*(1-.16*molh)[...,None];cor=tinge(cor,H_(156,146,106),.20*esc);cor=tinge(cor,H_(128,98,60),.34*suj*suave(.45,.72,rn(u,v,.02,.035,33,3)));cor=cor*(1-.3*sulco)[...,None];cor=tinge(cor,H_(176,164,134),linha*.6)
+    lu=u+sum(map(ord,nm))*.37+.005*rn(u,v,.05,.08,24,2);gel=suave(.66,.72,rn(lu,v,.0060,.13,25,2));gel=np.maximum(gel,suave(.70,.75,rn(lu,v,.0036,.22,26,2)));hg=nd.gaussian_filter(gel,2.0);hm=hg*.00060;cor=tinge(cor,H_(182,160,104),.32*gel)
     rug=.50-.22*molh-.10*esc-.34*gel+.10*(rn(u,v,.003,.02,45,2)-.5)+.10*(rn(u,v,.006,.006,44,2)-.5);rs=.86+.06*trama
     h=h+hm
     return h,cor,np.clip(rug,.07,1),0*u,seca,rs
@@ -155,8 +155,9 @@ def pano_la(p,P,N,u,v,s,t,M):
             X=np.abs(np.abs(x)-.078);d=y-1.030-(np.abs(x)-.078)*.06;f=1-suave(.058,.060,X);h=h+.0009*f*(1-suave(.0050,.0056,np.abs(d)));sul=np.maximum(sul,f*faixa(d,.0009));X=np.abs(np.abs(x)-.062);f=suave(1.045,1.05,y)*(1-suave(1.098,1.1,y));sul=np.maximum(sul,.7*f*faixa(X,.0012))
         d=np.abs(moldes.barra(P)-.136);lin=np.maximum(lin,.35*costura(d,u,.005))
     h=h-sul*.00038+lin*.0002
-    cor=H_(56,53,54)*np.ones_like(P);mes=rn(u,v,.0013,.0021,70,2);cor=cor*(1+.34*tr+.55*(mes-.5))[...,None]*(1+.28*(rn(u,v,.05,.12,71,3)-.5))[...,None];cor=tinge(cor,H_(92,84,76),.16*suave(.55,.75,rn(u,v,.004,.006,73,2)))
-    esc=suave(.57,.80,rn(x+z*.8,y,.016,.24,75,3));gel=suave(.70,.76,rn(x+z*.8,y,.0062,.11,76,2));h=h+.0005*nd.gaussian_filter(gel,1.5);cor=cor*(1-.22*esc-.35*sul)[...,None];cor=tinge(cor,H_(74,76,46),.22*gel);pc=rn(u,v,.05,.2,77,2)
+    cor=H_(62,61,58)*np.ones_like(P);mes=rn(u,v,.0013,.0021,70,2);cor=cor*(1+.34*tr+.55*(mes-.5))[...,None]*(1+.28*(rn(u,v,.05,.12,71,3)-.5))[...,None];cor=tinge(cor,H_(92,84,76),.16*suave(.55,.75,rn(u,v,.004,.006,73,2)))
+    lu=(s-.5)*wu+{'c_frente_e':0,'c_frente_d':3.1,'c_costas_e':6.7,'c_costas_d':9.9}.get(nm,0)+.004*rn(u,v,.05,.10,79,2);esc=suave(.57,.80,rn(lu,v,.016,.30,75,3));gel=suave(.70,.75,rn(lu,v,.0034,.10,76,2));h=h+.0005*nd.gaussian_filter(gel,1.5);cor=cor*(1-.22*esc-.35*sul)[...,None];cor=tinge(cor,H_(118,114,90),.34*gel);pc=rn(u,v,.05,.2,77,2)
+    uv_=(s-.5)*wu;ris=faixa(np.mod(uv_+.0065,.013)-.0065,.00055)*(.55+.45*np.sin(v/.0011));cor=tinge(cor,H_(126,121,116),.34*ris.clip(0)*(1-.4*esc))   # risca de giz
     return h,cor,np.clip(.80-.36*esc-.16*suave(.5,.7,pc)+.08*tr-.5*gel,.09,1),0*u,cor,None
 def simples(p,P,N,u,v,s,t,M):
     m=p['mat'];nm=p['nome'];wu=p['_wu'];dd=s*wu;de=(1-s)*wu;um=np.ones_like(P);esc=suave(.56,.72,rn(u,v,.012,.12,80,3));met=0*u;y=P[...,1]

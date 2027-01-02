@@ -26,11 +26,11 @@ def pesos(PC,q):
     for p in PC:
         k=p[st];G=p['G'][::k[0],::k[1]];nm=p['nome'];pe=p['peso'];W=None
         if nm[:3] in('fre','cos'):   # cava: o braco leva pouco da lateral, para a axila nao abrir em asa
-            W=corpo_pesos(G,'tronco',0);a,b=ix('braco_e'),ix('braco_d');s_=W[...,a]+W[...,b];x=np.abs(G[...,0]);n=cava_(G[...,1])*suave(.085,.155,x);n=np.where(G[...,1]<1.37,n*0,n);W[...,[a,b]]=0;r=W.sum(-1);W*=((1-n)/np.maximum(r,1e-6))[...,None];e=G[...,0].mean()>0;W[...,a if e else b]=n;W=cintura(G,W)
+            W=corpo_pesos(G,'tronco',0);a,b=ix('braco_e'),ix('braco_d');s_=W[...,a]+W[...,b];x=np.abs(G[...,0]);n=cava_(G[...,1])*suave(.075,.155,x);W[...,[a,b]]=0;r=W.sum(-1);W*=((1-n)/np.maximum(r,1e-6))[...,None];e=G[...,0].mean()>0;W[...,a if e else b]=n;W=cintura(G,W)
         elif nm.startswith('manga'):
             lado=np.sign(G[-1,0,0]);W=corpo_pesos(G,'manga',lado);t=np.linspace(0,1,G.shape[0])[:,None,None];s='_e' if lado>0 else '_d'
             # cotovelo: dobra repartida ao longo do braco, igual em toda a volta
-            c,_=__import__('moldes').manga_eixo(t[:,0,0]);e=suave(-.060,.060,1.212-c[:,1])[:,None,None];a=W[...,[ix('antebraco'+s)]]+W[...,[ix('braco'+s)]];f=suave(.20,.34,t);br=ix('braco'+s);an=ix('antebraco'+s);x=W.copy();x[...,br]=(a*(1-e))[...,0];x[...,an]=(a*e)[...,0];W=x;f=suave(.16,.34,t);y=np.zeros_like(W);y[...,br]=(1-e)[...,0];y[...,an]=e[...,0];n=cava_(G[0,:,1])[None,:];n=n+(1-n)*suave(-.01,.20,t[...,0]);x=W.copy();x[...,[br,an]]=0;x/=np.maximum(x.sum(-1,keepdims=True),1e-6);W=x*(1-n[...,None])+y*n[...,None]
+            c,_=__import__('moldes').manga_eixo(t[:,0,0]);e=suave(-.060,.060,1.1919-c[:,1])[:,None,None];a=W[...,[ix('antebraco'+s)]]+W[...,[ix('braco'+s)]];f=suave(.20,.34,t);br=ix('braco'+s);an=ix('antebraco'+s);x=W.copy();x[...,br]=(a*(1-e))[...,0];x[...,an]=(a*e)[...,0];W=x;f=suave(.16,.34,t);y=np.zeros_like(W);y[...,br]=(1-e)[...,0];y[...,an]=e[...,0];n=cava_(G[0,:,1])[None,:];n=n+(1-n)*suave(-.01,.20,t[...,0]);x=W.copy();x[...,[br,an]]=0;x/=np.maximum(x.sum(-1,keepdims=True),1e-6);W=x*(1-n[...,None])+y*n[...,None]
         elif nm=='vista': W=cintura(G,corpo_pesos(G[:,[G.shape[1]//2]],'faixa',0).repeat(G.shape[1],1))
         elif nm.startswith('c_'): W=corpo_pesos(G,'calca',0);W=joelho(G,W);W=cintura(G,W)
         elif pe=='fita': W=corpo_pesos(G[:,[G.shape[1]//2]],'faixa',0);W=cintura(G[:,[G.shape[1]//2]],W);from scipy.ndimage import gaussian_filter1d as g1;W=g1(W,2.5/p[st][0]*2,axis=0,mode='nearest').repeat(G.shape[1],1)
@@ -46,7 +46,7 @@ def pesos(PC,q):
         elif pe[0]=='ponto': w=cintura(pe[1][None],corpo_pesos(pe[1][None],'faixa',0))[0];W=np.zeros((*G.shape[:2],B))+w
         R.append((p,G,W))
     return R
-def cava_(h): return .06+.50*suave(1.40,1.525,h)
+def cava_(h): return .38*suave(1.275,1.395,h)+.20*suave(1.40,1.525,h)
 def joelho(G,W):
     """coxa e canela: reparte o joelho por altura e separa os lados no gancho"""
     h=G[...,1];x=G[...,0]
@@ -58,11 +58,13 @@ def joelho(G,W):
     k=suave(.80,1.0,h)
     for a in (ce,cd): W[...,ix('quadril')]+=W[...,a]*k*.55;W[...,a]*=1-.55*k
     return W
+SEPARA=dict(camisa=dict(manga_e=lambda c,d,T:(c[:,0]>0)&(d['M'][T].min(1)>0),ombro_e=lambda c,d,T:(c[:,0]>.098)&(c[:,1]>1.395)),calca=dict(perna_e=lambda c,d,T:(c[:,0]>0)&(c[:,1]<.80)))
 def malha(PC,uvs,q):
     """por no: posicao, normal, uv, pesos, triangulos, ja soldados"""
     R=pesos(PC,q);S={}
     for no in ('camisa','calca','suspensorio','gravata','sapatos','cinto','broche'):
         I=[r for r in R if r[0]['no']==no and not(q=='longe' and r[0].get('lod',True) is False)];V,F,inv,N=solda([r[0] for r in I],q);W=np.concatenate([r[2].reshape(-1,B) for r in I]);U=[]
+        MA=np.concatenate([np.full(G.shape[0]*G.shape[1],1 if p['nome'] in('manga_e','punho_e','botao_punho_e') else 0) for p,G,_ in I])
         for (p,G,_) in I:
             k=p[{'leve':'k','longe':'k2'}[q]];b=uvs[chave(p)];r_,c_=np.meshgrid(np.arange(0,p['G'].shape[0],k[0]),np.arange(0,p['G'].shape[1],k[1]),indexing='ij');U.append(uv_de(p,b,r_,c_,p.get('vira',False)).reshape(-1,2))
         U=np.concatenate(U);N=np.concatenate([n.reshape(-1,3) for n in N]);
@@ -79,9 +81,13 @@ def malha(PC,uvs,q):
                 Sm=np.stack([np.bincount(E[:,0],Wm[E[:,1],k],m)+np.bincount(E[:,1],Wm[E[:,0],k],m) for k in range(B)],1)/g;Wm=np.where(fixo[:,None],Wm,.5*Wm+.5*Sm)
         W=Wm[inv];T=np.concatenate([F[:,[0,1,2]],F[:,[0,2,3]]]);a=np.linalg.norm(np.cross(V[T[:,1]]-V[T[:,0]],V[T[:,2]]-V[T[:,0]]),axis=1);T=T[a>1e-11]
         # junta repetidos (mesma posicao e mesma uv)
-        ky=np.round(np.concatenate([V/2e-5,U*16384],1)).astype(np.int64);_,pr,iv=np.unique(ky,axis=0,return_index=True,return_inverse=True);T=iv.ravel()[T];V,U,W,N=V[pr],U[pr],W[pr],N[pr]
+        ky=np.round(np.concatenate([V/2e-5,U*16384],1)).astype(np.int64);_,pr,iv=np.unique(np.concatenate([ky,MA[:,None]],1),axis=0,return_index=True,return_inverse=True);T=iv.ravel()[T];V,U,W,N,MA=V[pr],U[pr],W[pr],N[pr],MA[pr]
         o=np.argsort(-W,1)[:,:4];w=np.take_along_axis(W,o,1);w[w<.004]=0;w/=w.sum(1,keepdims=True);o=np.where(w>0,o,0);w8=np.rint(w*255).astype(int);w8[:,0]+=255-w8.sum(1)
-        S[no]=dict(V=V,N=N,U=U,J=o,W=w8,T=T)
+        S[no]=dict(V=V,N=N,U=U,J=o,W=w8,T=T,M=MA)
+        for peca in SEPARA.get(no,()):   # lado esquerdo dele em nos proprios, com a mesma normal na emenda
+            f,d=SEPARA[no][peca],S[no];c=d['V'][d['T']].mean(1);m=f(c,d,d['T'])
+            for nome,qt in ((peca,m),(no,~m)):
+                u,iv=np.unique(d['T'][qt],return_inverse=True);S[nome]={k:d[k][u] for k in'VNUJWM'}|dict(T=iv.reshape(-1,3))
     return S
 class Glb:
     def __init__(s): s.b=b'';s.j=dict(asset=dict(version='2.0',generator='tools/victor_corpo.py'),bufferViews=[],accessors=[],scene=0)
@@ -95,9 +101,9 @@ def quat(R):
     """matrizes [n,3,3] -> quaternios xyzw"""
     from scipy.spatial.transform import Rotation;return Rotation.from_matrix(R).as_quat()
 def escreve(arq,S,anim=None):
-    g=Glb();j=g.j;j['nodes']=[];loc=[POS[i]-(POS[p] if p>=0 else 0) for i,p in enumerate(PAI)]
+    GT=pose_t();g=Glb();j=g.j;j['nodes']=[];loc=[POS[i]-(POS[p] if p>=0 else 0) for i,p in enumerate(PAI)]
     for i,n in enumerate(NO):
-        d=dict(name=n,translation=[round(float(x),6) for x in loc[i]]);c=[k for k,p in enumerate(PAI) if p==i];d|=dict(children=c) if c else {};j['nodes'].append(d)
+        d=dict(name=n,translation=[round(float(x),6) for x in loc[i]],rotation=[round(float(x),6) for x in quat((GT[i] if PAI[i]<0 else GT[PAI[i]].T@GT[i])[None])[0]]);c=[k for k,p in enumerate(PAI) if p==i];d|=dict(children=c) if c else {};j['nodes'].append(d)
     M=np.tile(np.eye(4,dtype='f'),(B,1,1));M[:,3,:3]=-POS
     j['skins']=[dict(name='victor',joints=list(range(B)),skeleton=0,inverseBindMatrices=g.acc(M.reshape(B,16).astype('<f4'),5126,'MAT4'))]
     im=['camisa_molhada_cor','camisa_normal','camisa_molhada_rugosidade','pecas_cor','pecas_normal','pecas_rugosidade'];j['images']=[dict(uri=f'victor_corpo_{n}.jpg') for n in im];j['samplers']=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=10497)];j['textures']=[dict(source=i,sampler=0) for i in range(6)]
@@ -105,7 +111,7 @@ def escreve(arq,S,anim=None):
     j['meshes']=[];ms=[]
     for n,d in S.items():
         a=dict(POSITION=g.acc(d['V'].astype('<f4'),5126,'VEC3',34962,True),NORMAL=g.acc(d['N'].astype('<f4'),5126,'VEC3',34962),TEXCOORD_0=g.acc(d['U'].astype('<f4'),5126,'VEC2',34962),JOINTS_0=g.acc(d['J'].astype('u1'),5121,'VEC4',34962),WEIGHTS_0=g.acc(d['W'].astype('u1'),5121,'VEC4',34962));j['accessors'][a['WEIGHTS_0']]['normalized']=True
-        j['meshes'].append(dict(name=n,primitives=[dict(attributes=a,indices=g.acc(d['T'].reshape(-1).astype('<u2'),5123,'SCALAR',34963),material=0 if n=='camisa' else 1)]));j['nodes'].append(dict(name=n,mesh=len(j['meshes'])-1,skin=0));ms.append(len(j['nodes'])-1)
+        j['meshes'].append(dict(name=n,primitives=[dict(attributes=a,indices=g.acc(d['T'].reshape(-1).astype('<u2'),5123,'SCALAR',34963),material=0 if n in('camisa','manga_e','ombro_e') else 1)]));j['nodes'].append(dict(name=n,mesh=len(j['meshes'])-1,skin=0));ms.append(len(j['nodes'])-1)
     j['nodes'].append(dict(name='victor_corpo',children=[0]+ms));j['scenes']=[dict(nodes=[len(j['nodes'])-1])]
     if anim:
         j['animations']=[]

@@ -7,13 +7,19 @@ ESC=617.;CHAO=1151.;CX=(757.,1278.,1863.)   # prancha 03: pixels por metro, chao
 L=lambda *a:np.array(a,float)
 # juntas medidas na prancha (lado esquerdo)
 J={'quadril':L(0,.965,.012),'coluna1':L(0,1.07,.012),'coluna2':L(0,1.19,-.008),'peito':L(0,1.33,-.030),'pescoco':L(0,1.545,-.030),'cabeca':L(0,1.645,.004),
- 'clavicula':L(.022,1.495,.0),'braco':L(.152,1.480,-.020),'antebraco':L(.224,1.212,-.022),'mao':L(.266,.950,.030),'mao_fim':L(.285,.80,.045),
+ 'clavicula':L(.022,1.495,.0),'braco':L(.152,1.480,-.020),'antebraco':L(.2294,1.1919,-.0222),'mao':L(.2746,.9103,.0338),'mao_fim':L(.294,.760,.049),
  'coxa':L(.086,.925,.008),'canela':L(.108,.505,.010),'pe':L(.136,.092,-.022),'dedos':L(.150,.030,.100),'dedos_fim':L(.158,.022,.175)}
 OSSOS=[('quadril',None),('coluna1','quadril'),('coluna2','coluna1'),('peito','coluna2'),('pescoco','peito'),('cabeca','pescoco')]
 for s in 'ed': OSSOS+=[('clavicula_'+s,'peito'),('braco_'+s,'clavicula_'+s),('antebraco_'+s,'braco_'+s),('mao_'+s,'antebraco_'+s)]
 for s in 'ed': OSSOS+=[('coxa_'+s,'quadril'),('canela_'+s,'coxa_'+s),('pe_'+s,'canela_'+s),('dedos_'+s,'pe_'+s)]
 OSSOS+=[('gravata1','peito'),('gravata2','gravata1')]
 J['gravata1']=L(0,1.478,.085);J['gravata2']=L(0,1.30,.112)
+def pose_t():
+    """rotacoes globais da pose em T (bracos na horizontal): e como o esqueleto abre no glb; a malha foi presa na pose A"""
+    G=[np.eye(3)]*len(NO)
+    for s,m in (('e',1),('d',-1)):
+        c,b,a,h=(NO.index(x+s) for x in('clavicula_','braco_','antebraco_','mao_'));G[c]=rot([0,0,1],9*m);G[b]=mira(POS[a]-POS[b],L(m,0,0));G[a]=mira(POS[h]-POS[a],L(m,0,0));G[h]=G[a]
+    return np.array(G)
 def junta(n):
     if n.endswith('_e'): return J[n[:-2]].copy()
     if n.endswith('_d'): return J[n[:-2]]*[-1,1,1]

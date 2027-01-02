@@ -3,8 +3,12 @@ from pecas import *
 from anima import *
 import anima
 S=pickle.load(open(SAI+'malha_leve.pkl','rb'));A=pickle.load(open(SAI+'anim_bruta.pkl','rb'));nomes=list(S)
+def reune(P,a,bs):
+    V=[P[a]];T=[S[a]['T']];n=len(P[a])
+    for b in bs: V.append(P[b]);T.append(S[b]['T']+n);n+=len(P[b])
+    return BVHTree.FromPolygons([Vector(v) for v in np.concatenate(V)],np.concatenate(T).tolist())
 def olha(rot,G,X):
-    P=dict(zip(nomes,pele(S,np.array(G),X)));T={k:BVHTree.FromPolygons([Vector(v) for v in P[k]],S[k]['T'].tolist()) for k in('camisa','calca')};r=[]
+    P=dict(zip(nomes,pele(S,np.array(G),X)));T=dict(camisa=reune(P,'camisa',('manga_e','ombro_e')),calca=reune(P,'calca',('perna_e',)));r=[]
     for a,b in(('suspensorio','camisa'),('gravata','camisa'),('cinto','calca')):
         d=[]
         for v in P[a]:
