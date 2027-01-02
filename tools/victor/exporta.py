@@ -90,9 +90,9 @@ def gera(lod=False):
     H=np.load(S+'w/cabelo.npz')
     if lod:
         import bpy,rend;rend.limpa()
-        o=rend.malha('d',P1[:NV],FB,uv=UB.reshape(-1,2),T=np.arange(len(FB)*4).reshape(-1,4));vg=o.vertex_groups.new(name='g');fz=np.zeros(NV);fz[FB[(cl==0)&(c[:,2]>.06)&(c[:,1]>.07)&(c[:,1]<.2)].ravel()]=1
-        for i in range(NV): vg.add([i],float(.15 if fz[i] else 1.),'REPLACE')
-        m=o.modifiers.new('d','DECIMATE');m.ratio=.50;m.vertex_group='g';m.vertex_group_factor=1.0;me=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();me.calc_loop_triangles();p=np.array([v.co for v in me.vertices])[:,[0,2,1]]*[1,1,-1]
+        o=rend.malha('d',P1[:NV],FB,uv=UB.reshape(-1,2),T=np.arange(len(FB)*4).reshape(-1,4));vg=o.vertex_groups.new(name='g');fz=np.zeros(NV);fz[FB[cl==3].ravel()]=.9;fz[FB[(cl==0)&(c[:,2]>.06)&(c[:,1]>.07)&(c[:,1]<.2)].ravel()]=1
+        for i in range(NV): vg.add([i],float(1-.85*fz[i]),'REPLACE')
+        m=o.modifiers.new('d','DECIMATE');m.ratio=.44;m.vertex_group='g';m.vertex_group_factor=1.0;me=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();me.calc_loop_triangles();p=np.array([v.co for v in me.vertices])[:,[0,2,1]]*[1,1,-1]
         from scipy.spatial import cKDTree
         w=cKDTree(P1).query(p)[1];uvl=me.uv_layers[0].data;CV=np.array([[w[me.loops[l].vertex_index] for l in t.loops] for t in me.loop_triangles]);CU=np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles]);print('rosto lod',len(CV))
     pele=g.mat('pele',pre+'rosto_cor_molhado.jpg',pre+'rosto_normal.jpg',pre+'rosto_rug_molhado.jpg');fio=g.mat('fios',pre+'cabelo_cor.png',pre+'cabelo_normal.jpg',None,.34,1.,alfa='MASK',corte=.30,dupla=True,ext=dict(KHR_materials_specular=dict(specularFactor=.55)))

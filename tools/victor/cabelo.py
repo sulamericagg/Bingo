@@ -150,5 +150,5 @@ if __name__=='__main__':
     # tira a que cada triangulo pertence: metade das tiras fica na versao leve
     Vc[:NCR]=list(cresce(np.array(Vc[:NCR])))
     b=nb;ld=np.ones(len(FC),bool)
-    lig=np.r_[True,np.array([len(set(FC[i])&set(FC[i-1]))<1 for i in range(1,len(FC))])];tid=np.cumsum(lig);ld=(rl.rand(tid.max()+1)<.40)[tid]
+    lig=np.r_[True,np.array([len(set(FC[i])&set(FC[i-1]))<1 for i in range(1,len(FC))])];tid=np.cumsum(lig);ld=(rl.rand(tid.max()+1)<.33)[tid]
     np.savez(S+'w/cabelo.npz',nbase=nb,lod=ld,base_V=BS[0],base_F=BS[1],base_U=BS[2],base_N=BS[3],cab_V=np.array(Vc),cab_F=vira(Vc,Fc,un(Nc)),cab_U=np.array(Uc),cab_N=un(Nc),pelo_V=np.array(PV),pelo_F=vira(PV,PF,un(PN)),pelo_U=np.array(PU),pelo_N=un(PN));print('tri base',len(BS[1]),'cabelo',len(Fc),'pelos',len(PF),time.time()-t)
