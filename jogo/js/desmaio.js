@@ -1,0 +1,17 @@
+// O corpo do jogador cai de verdade: joelho, depois tomba para o lado que tem espaco, e a cabeca assenta no chao sem entrar em parede nem em degrau.
+import * as THREE from 'three'; import * as M from './mundo.js'; import {P3} from './mundo.js';
+const cl=(x,a=0,b=1)=>Math.min(Math.max(x,a),b),sm=x=>{x=cl(x);return x*x*(3-2*x);},H1=.82,AL=.92,CAB=.15; // altura da cabeca de joelhos, quanto ela anda ao tombar, e altura dela deitada
+export class Desmaio{
+ constructor(){ this.on=0; }
+ // cabe deitado a partir de (x,y) na direcao (dx,dy)?
+ cabe(x,y,z,dx,dy,r=.24){ const p={x,y,z}; M.move(p,0,0,r,.9); if(Math.hypot(p.x-x,p.y-y)>.02) return false; for(let d=.1;d<=AL+.14;d+=.1){ const q={x:x+dx*d,y:y+dy*d,z}; M.move(q,1e-6,0,r,.9); if(Math.hypot(q.x-x-dx*d,q.y-y-dy*d)>.02||Math.abs(M.chao(x+dx*d,y+dy*d,z+.3)-z)>.05) return false; } return true; }
+ acha(x,y,a){ for(let R=0;R<=2.4;R+=.3) for(let k=0;k<(R?12:1);k++){ const t=k*Math.PI/6,q={x,y,z:M.chao(x,y,0)}; if(R){ M.move(q,Math.cos(t)*R,Math.sin(t)*R,.3,1.7); if(Math.hypot(q.x-x-Math.cos(t)*R,q.y-y-Math.sin(t)*R)>.05) continue; q.z=M.chao(q.x,q.y,q.z); } let m=null; for(let i=0;i<16;i++){ const g=i*Math.PI/8,lado=Math.sin(g),fr=Math.cos(g),b=a+g,dx=Math.sin(b),dy=Math.cos(b),n=Math.abs(lado)-.45*Math.max(0,fr)-.15*Math.max(0,-fr); if((!m||n>m.n)&&this.cabe(q.x,q.y,q.z,dx,dy)) m={n,dx,dy,lado,fr}; } if(m) return {x:q.x,y:q.y,z:q.z,...m}; } return null; }
+ comeca(j,{rapido=0}={}){ const a=this.acha(j.x,j.y,j.a)||{x:j.x,y:j.y,z:j.z,dx:0,dy:0,lado:1,fr:0,justo:1}; Object.assign(this,{on:1,t:0,al:a,x0:j.x,y0:j.y,h0:j.alt,p0:j.p,a0:j.a,w:0,th:0,bat:0,jo:0,rap:rapido}); j.preso=2; j.vx=j.vy=0; }
+ // devolve 'joelho', 'chao' ou nada, para o som e o tremor
+ passo(dt,j){ if(!this.on) return ''; this.t+=dt; const t=this.t,a=this.al,T1=this.rap?.35:.75,T2=this.rap?.5:1.9; let ev=''; const k=sm(t/T1); j.x=this.x0+(a.x-this.x0)*sm(t/T2); j.y=this.y0+(a.y-this.y0)*sm(t/T2); j.z=M.chao(j.x,j.y,a.z); this.h=this.h0+(H1-this.h0)*k*k; if(t>T1&&!this.jo){ this.jo=1; ev='joelho'; } j.p=this.p0+((this.rap?-.1:-.55)-this.p0)*k*(1-sm((t-T2)/.8))+ -.05*sm((t-T2)/.8);
+  if(t>T2){ const lim=1.47; if(!this.th) this.th=.03; this.w+=(9.8/H1*.85*Math.sin(this.th)+.5)*dt; this.th+=this.w*dt; if(this.th>lim){ this.th=lim; if(this.w>.6){ if(!this.bat) ev='chao'; this.bat++; this.w*=-.16; } else this.w=0; } } this.deitado=this.bat?(this.td=(this.td||t),t-this.td):0; return ev; }
+ camera(cam){ if(!this.on) return; const a=this.al,s=Math.sin(this.th)/Math.sin(1.47),c=Math.cos(this.th),k=a.justo?0:1; const h=CAB+(this.h-CAB)*(this.th?Math.max(0,(c-.1006)/(1-.1006)):1),bal=(this.th?0:1)*.02*Math.sin(this.t*2.1); const x=(this.x||0),j=this.j; cam.position.set(...P3(j.x+a.dx*AL*s*k,j.y+a.dy*AL*s*k,j.z+h)); const d=new THREE.Vector3(...P3(a.dx,a.dy,0)),e=new THREE.Vector3(0,1,0).cross(d); if(e.lengthSq()>.01) cam.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(e.normalize(),this.th*.93)); cam.rotateZ(bal); }
+ // a mao que segura o corpo no chao enquanto ele esta de joelhos
+ toq(){ if(!this.on||this.rap) return null; const a=this.al,t=this.t,k=sm((t-.45)/.35)*(1-sm((t-2.0)/.45)); if(k<=0) return null; const s=Math.sin(this.a0),c=Math.cos(this.a0),f=.40,l=-.20; const x=this.j.x+s*f+c*l,y=this.j.y+c*f-s*l; return {pg:{t:'palma',c:P3(x,y,a.z+.012),n:[0,1,0]},k,q:0,st:'toca',tt:1,ap:0}; }
+ zera(){ this.on=0; this.td=0; this.th=0; }
+}

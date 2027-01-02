@@ -61,4 +61,6 @@ export async function despertar(c,si,G,o,CAPS){ const {dep,fala,treme}=c,V=await
   po.un.uV.value=e.poc?(e.pR||1)*(1-Math.exp(-(T-e.poc)*.55)):0; po.un.uPu.value=e.pul?Math.exp(-(T-e.pul)*4)*.55:0; V.mut.value=e.pul?1:0;
   // mutacao em tempo real: comeca dentro do monte, salta quando ele rompe e vai enchendo aos trancos
   if(e.mu){ let k=.25*sm((T-e.mu)/1.5); if(e.exp){ const t=T-e.exp; k=.25+.22*sm(t/.25)+.20*sm((t-.7)/.35)+.18*sm((t-1.9)/.3)+.15*sm((t-2.8)/.5); } const p=Math.max(0,Math.sin(T*5.2))**3*.8,rs=V.muta(Math.min(1,k),p); if(rs&&rs!=='victor_mao_e'){ som('fio'+(Math.random()*3|0),{v:1,r:.6}); som('molhado1',{v:.8,r:.7}); } } }
- return {V,zera,dentro,planos,passo:passoD,get e(){ return e; }}; }
+ // como a sala fica depois que ele mudou: parede aberta, fios soltos, cano no chao, portas abertas
+ function depois(){ T=c.T(); V.cam=null; V.raiz.visible=true; V.muta(1); V.mela(1); e.exp=T-9; e.cano=T-20; e.fios=T-9; e.fx=T+1; pa.estoura(hp.point,hn,F0); pa.passou?.(); for(const f of fios){ f.poe(f.a,f.a.clone().add(new V3(rnd(-.1,.1),-f.comp*.8,f.comp*.3))); f.pino.clear(); f.prende(0,f.a); f.o.visible=true; } po.o.position.set(...P3(111.9,.1,F0+.006)); po.o.visible=true; e.poc=T-9; e.pR=.9; }
+ return {V,zera,depois,dentro,planos,passo:passoD,get e(){ return e; }}; }

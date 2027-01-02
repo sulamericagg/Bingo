@@ -28,14 +28,27 @@ def alt(x,y):
         if r<q: return FU+.18*i
     return .18 if r>=RE and a>AE else 0.
 LUZ=[];COL=[]
+_q=lambda a,b,c,d:(a/1024,1-d/1024,c/1024,1-b/1024)
+MODULO={'paine_a':(1.5,.30,[_q(a,c,b,d) for c,d in ((16,330),(346,660),(676,1008)) for a,b in ((16,500),(516,1008))]),'paine_d':(1.,.32,[_q(16+334*i,16+334*k,340+334*i,340+334*k) for k in range(3) for i in range(3)]),'paine_c':(1.,.8,[(0,0,1,1)])}
+def relogios(P,M,x0,x1,z0,z1,rg,mat='petroleo'):
+    """painel so de relogios modelados: chapa, aro, mostrador, ponteiro e plaqueta. Nenhum encosta na borda"""
+    w,h=x1-x0,z1-z0;quad_M(P,mat,M,[(x0,0,z0),(x1,0,z0),(x1,0,z1),(x0,0,z1)],[(0,0),(w,0),(w,h),(0,h)]);nz=max(1,round(h/.30));ph=h/nz;nx=max(1,int(w/(ph*.92)));pw=w/nx
+    for k in range(nz):
+        for i in range(nx): r=min(pw,ph)*rg.choice((.30,.345,.345,.37))/1.0;x,z=x0+pw*(i+.5),z0+ph*(k+.5);r=min(r,ph*.345);relog(P,M@T(x,-.002,z+ph*.07),r,rg.randrange(12),rg.uniform(-120,95));etiq(P,M@T(x,-.002,z+ph*.07-r*1.2-.022),rg.randrange(16),min(.085,pw*.5))
+    for x in (x0+.018,x1-.018):
+        for z in (z0+.018,z1-.018): rebites(P,M,[(x,0,z)],.008,'latao')
 def tela(P,M,x0,x1,z0,z1,mat,esc=.9,u0=0.,v0=0.,rg=random.Random(5),quantas=.55):
-    """chapa de painel com as lampadas certas por cima"""
-    w,h=(x1-x0)/esc,(z1-z0)/esc;quad_M(P,mat,M,[(x0,0,z0),(x1,0,z0),(x1,0,z1),(x0,0,z1)],[(u0,v0),(u0+w,v0),(u0+w,v0+h),(u0,v0+h)]);n=(M.to_3x3()@Vector((0,-1,0))).normalized()
-    for u,v,c,r in LP[mat]:
-        for i in range(int(u0)-1,int(u0+w)+2):
-            for j in range(int(v0)-1,int(v0+h)+2):
-                U,V_=u+i,v+j
-                if u0+.01<U<u0+w-.01 and v0+.01<V_<v0+h-.01 and c<3 and rg.random()<quantas: p=M@Vector((x0+(U-u0)*esc,-.006,z0+(V_-v0)*esc));LUZ.append([round(k,4) for k in (*p,*n)]+[c,round(r/1024*esc,4)])
+    """chapa de painel. So entra MODULO INTEIRO da folha, em plaquinha propria: nada fica cortado na borda"""
+    if mat=='paine_b': return relogios(P,M,x0,x1,z0,z1,rg)
+    w,h=x1-x0,z1-z0;asp,alvo,cel=MODULO[mat];n=(M.to_3x3()@Vector((0,-1,0))).normalized();nz=max(1,round(h/alvo));ch=h/nz-.012;cw=ch*asp;nx=max(1,int(w/(cw*.88+.012)))
+    if mat=='paine_c' and nx>1: nx=2
+    cw=min(cw,w/nx-.012);sobra=w-nx*(cw+.012);meio=sobra>.30 and nx%2==0;gap=0 if meio else sobra/(nx+1);quad_M(P,'chapaverde',M,[(x0,0,z0),(x1,0,z0),(x1,0,z1),(x0,0,z1)],[(0,0),(w,0),(w,h),(0,h)]);b0=int((u0+v0)*7)
+    if meio: relogios(P,M@T(0,-.003,0),x0+(w-sobra)/2+.01,x1-(w-sobra)/2-.01,z0+.006,z1-.006,rg)
+    for k in range(nz):
+        for i in range(nx):
+            a=x0+.006+gap+i*(cw+.012+gap)+(sobra if meio and i>=nx//2 else 0);b=z0+.006+k*(ch+.012);ua,va,ub,vb=cel[(b0+i+k*(nx+1))%len(cel)];caixa(P,'ferro',a,-.007,b,a+cw,.002,b+ch,.002,1,M);quad_M(P,mat,M,[(a+.002,-.0078,b+.002),(a+cw-.002,-.0078,b+.002),(a+cw-.002,-.0078,b+ch-.002),(a+.002,-.0078,b+ch-.002)],[(ua,va),(ub,va),(ub,vb),(ua,vb)])
+            for u,v,c,r in LP[mat]:
+                if ua<u<ub and va<v<vb and c<3 and rg.random()<quantas: q=M@Vector((a+(u-ua)/(ub-ua)*cw,-.014,b+(v-va)/(vb-va)*ch));LUZ.append([round(t,4) for t in (*q,*n)]+[c,round(r/1024/(ub-ua)*cw,4)])
 def quad_M(P,mat,M,v,uv): P.add(v,[(0,1,2,3)],[uv],mat,M)
 def rebites(P,M,pts,r=.017,mat='ferro'):
     for x,y,z in pts: P.add([(r*c_(60*k),0,r*s_(60*k)) for k in range(6)]+[(0,-r*.7,0)],[(k,(k+1)%6,6) for k in range(6)],[[(0,0),(.02,0),(.01,.02)]]*6,mat,M@T(x,y,z))

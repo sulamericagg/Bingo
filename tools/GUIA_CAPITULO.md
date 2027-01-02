@@ -24,3 +24,6 @@ Coordenadas: planta em metros, x leste, y norte, z altura; no three é (x, z, -y
 - Nenhuma senha ou chave. Nenhum nome de modelo de IA em arquivo.
 - Meta: 30 quadros por segundo num Samsung A32. Triângulos, texturas e chamadas de desenho perto da sala G.
 - Criatura com pernas usa `jogo/js/pes.js`: cada pé acha a altura do piso, o quadril desce e o pé acompanha a rampa.
+
+## Cada chefe é diferente (pedido do dono, 2027-01-02)
+Nenhum capítulo repete a forma do outro. Vale fuga em vagão, barco, puzzle de energia. Referência de nível: Poppy Playtime, sem copiar.

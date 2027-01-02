@@ -9,6 +9,7 @@ export const NOMES={
  fundador:{nome:'Victor Blackwood',sem:'o fundador',segredo:true},
  esposa:{nome:'Eleanor Blackwood',sem:'a esposa',segredo:true},
  filho:{nome:'Oliver Blackwood',sem:'o filho',segredo:true},
+ socorro:{nome:'',sem:'Voz'},                         // quem acha ele no fim
  cacau:{nome:'',sem:'a coisa de cacau'},
  chiclete:{nome:'',sem:'a coisa rosa'},
 };
