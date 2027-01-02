@@ -102,11 +102,14 @@ def embala():
     rt=np.array([fd(k) for k in range(len(Q))]);g=sorted([((rt==r).sum(),r) for r in np.unique(rt)])[::-1];print('ilhas',[int(a) for a,_ in g]);O=np.zeros_like(U);x=.004
     q=U[rt==g[0][1]];bst=None
     for a in np.linspace(0,np.pi,90):
-        M=np.array([[np.cos(a),-np.sin(a)],[np.sin(a),np.cos(a)]]);z=q@M.T;w,h=np.ptp(z.reshape(-1,2),axis=0);e=min(.99/w,.89/h)
+        M=np.array([[np.cos(a),-np.sin(a)],[np.sin(a),np.cos(a)]]);z=q@M.T;w,h=np.ptp(z.reshape(-1,2),axis=0);e=min(.99/w,.83/h)
         if bst is None or e>bst[0]: bst=(e,M)
     z=q@bst[1].T;O[rt==g[0][1]]=(z-z.reshape(-1,2).min(0))*bst[0]+[.004,.004]
     x=.004
-    for c,r in g[1:]: z=U[rt==r];z=z-z.reshape(-1,2).min(0);w,h=np.ptp(z.reshape(-1,2),axis=0);f=min(.5/w,.085/h);O[rt==r]=z*f+[x,.91];x+=.09
+    for c,r in g[1:]:
+        z=U[rt==r]
+        if np.ptp(z[...,1])>np.ptp(z[...,0]): z=z[...,::-1]*[1,-1]
+        z=z-z.reshape(-1,2).min(0);w,h=np.ptp(z.reshape(-1,2),axis=0);f=min(.9/w,.15/h);O[rt==r]=z*f+[x,.842];x+=.09
     return O
 def uvsub(U):
     c=U.mean(1);return np.stack([np.stack([U[:,a],(U[:,a]+U[:,(a+1)%4])/2,c,(U[:,a]+U[:,(a-1)%4])/2],1) for a in range(4)],1).reshape(-1,4,2)
@@ -132,8 +135,34 @@ def misto(FB,F1q,U,U1,marca,P1):
 M1,F1,_=catmull(Q,len(P));U_B=embala();UE=uvsub(U_B);P1=M1@P;N1=normais(P1,F1);h1,_m=relevo(P1,N1,False);P1=P1+N1*(h1*.85)[:,None];W1=np.asarray(M1@W);N1=normais(P1,F1)
 SINAL=1
 POSE=dict(polegar=[(0,-8),(0,-10),(0,-12)],indicador=[(-10,-3),(-20,0),(-14,0)],medio=[(-14,0),(-24,0),(-16,0)],anelar=[(-20,3),(-28,0),(-18,0)],minimo=[(-24,6),(-30,0),(-18,0)])
-def textura(T=1024):
-    from textura import raster,interp,sangra,normal,LINm
+# prancha 27, mao esquerda: ponta, DIP, PIP, base do dedo (px) e meia largura em cada um
+F27=dict(dorso=dict(medio=[(947,20),(948,90),(946,158),(938,280)],indicador=[(1030,50),(1026,112),(1018,173),(995,280)],anelar=[(866,50),(870,115),(880,186),(890,283)],minimo=[(797,135),(805,175),(823,232),(842,310)],polegar=[(1172,255),(1118,305),(1062,375),(1010,455)],extra=[((.5,0),(853,478)),((-.5,0),(1005,478)),((.5,.035),(853,600)),((-.5,.035),(1003,600))]),
+ palma=dict(medio=[(336,25),(328,98),(325,158),(324,290)],indicador=[(238,55),(240,125),(247,180),(266,300)],anelar=[(416,57),(402,130),(388,187),(378,300)],minimo=[(506,150),(480,205),(455,245),(412,335)],polegar=[(80,275),(140,335),(190,400),(238,460)],extra=[((.5,0),(385,500)),((-.5,0),(240,490)),((.5,.035),(377,605)),((-.5,.035),(230,605))]))
+LAR27=dict(medio=(20,23,27),indicador=(20,22,25),anelar=(20,21,24),minimo=(15,17,20),polegar=(19,25,28))
+def mapa27(v):
+    """(z,y) da mao -> px da prancha 27, por dedo e por junta"""
+    from scipy.interpolate import RBFInterpolator
+    A=[];B=[];q=F27[v]
+    for n in NO:
+        c=[PONTA[n],J_[f'{n}_3'],J_[f'{n}_2'],J_[f'{n}_1']];f=[np.array(x,float) for x in q[n]]
+        for i in range(4): A.append(c[i][[2,1]]);B.append(f[i])
+        for i,w in((0,LAR27[n][0]),(1,LAR27[n][1]),(2,LAR27[n][2])):
+            d=(c[0]-c[3])[[2,1]];d/=np.linalg.norm(d);s_=np.array([-d[1],d[0]]);pc=c[i][[2,1]]-(d*.011 if i==0 else 0);X=P1[:,[2,1]]-pc;dd=abs(X@d)<.003;lat=X[dd]@s_;lat=lat[abs(lat)<.0125]
+            g=f[0]-f[3];g/=np.linalg.norm(g);t_=np.array([-g[1],g[0]]);fc=f[i]-(g*22*(1 if n!='minimo' else .8) if i==0 else 0);sg=1 if (np.array([d[0],-d[1]])@np.array([1,0]))*0+1>0 else 1
+            # mesmo lado: compara o sentido do polegar
+            pol=np.sign((J_['polegar_3']-J_['minimo_1'])[[2,1]]@s_);pf=np.sign((np.array(q['polegar'][1],float)-np.array(q['minimo'][3],float))@t_)
+            for e in(-1,1): A.append(pc+s_*(lat.max() if e>0 else lat.min()));B.append(fc+t_*w*e*pol*pf)
+    y0=P1[abs(P1[:,1])<.004][:,2];y1=P1[abs(P1[:,1]-.030)<.005][:,2]
+    for (s_,y),b in q['extra']: z=(y0 if y==0 else y1);A.append([z.min() if s_>0 else z.max(),y if y==0 else .030]);B.append(b)
+    return RBFInterpolator(np.array(A)*1000,np.array(B,float),kernel='thin_plate_spline',smoothing=2.)
+def foto27(PP,NN,m,X):
+    g=cv2.imread(S+'ref/27-maos-palma-dorso.jpg').astype('f');C=np.zeros(PP.shape,'f');W=np.zeros(m.shape,'f');hsv=cv2.cvtColor(g.astype('u1'),cv2.COLOR_BGR2HSV);pel=cv2.erode(((hsv[...,1]>45)|(hsv[...,2]>138)).astype('u1'),np.ones((7,7)));pel=cv2.GaussianBlur(pel.astype('f'),(0,0),2)
+    gz,gy_=np.meshgrid(np.linspace(-90,110,101),np.linspace(-215,55,136))
+    for v,nx in(('dorso',NN[...,0]),('palma',-NN[...,0])):
+        G=mapa27(v)(np.stack([gz.ravel(),gy_.ravel()],1)).reshape(136,101,2).astype('f');u=((PP[...,2]*1000+90)/2).astype('f');w=((PP[...,1]*1000+215)/2).astype('f');q=cv2.remap(G,u,w,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
+        if v=='dorso' : nx=nx+.35*np.clip(NN[...,2],0,1)*(PP[...,2]>.03)
+        a=cv2.remap(pel,q[...,0],q[...,1],cv2.INTER_LINEAR)*ss(nx,.02,.45)*m;C+=(np.clip(cv2.remap(g,q[...,0],q[...,1],cv2.INTER_CUBIC)/255.,0,1)**2.2)*a[...,None];W+=a
+    return C/np.maximum(W,1e-4)[...,None],np.clip(W,0,1)
 def grava(DEST):
     import textura as X;from exporta import GLB,solda
     T_=1024;tri=np.r_[F1[:,[0,1,2]],F1[:,[0,2,3]]];ut=np.r_[UE[:,[0,1,2]],UE[:,[0,2,3]]];um=uvsub(UQ);um=np.r_[um[:,[0,1,2]],um[:,[0,2,3]]];idx,B=X.raster(ut,T_);m=idx>=0;PP=X.interp(P1[tri],idx,B).astype(float);NN=X.interp(N1[tri],idx,B).astype(float);NN/=np.maximum(np.linalg.norm(NN,axis=2,keepdims=True),1e-9)
@@ -153,8 +182,10 @@ def grava(DEST):
         y,x=yy[i],xx[i];d=np.array([0,-1,-.7+r2.normal(0,.3)]);a=np.array([gx[y,x]@d/(gx[y,x]@gx[y,x]+1e-12),gy[y,x]@d/(gy[y,x]@gy[y,x]+1e-12)]);a/=np.linalg.norm(a);l=r2.uniform(9,22);cv2.line(fi,(int(x*16),int(y*16)),(int((x+a[0]*l)*16),int((y+a[1]*l)*16)),float(r2.uniform(.3,.7)),1,cv2.LINE_AA,4)
     C=C*(1-.42*cv2.GaussianBlur(fi,(0,0),.5)*m)[...,None]
     u=K['unha'][...,None];un=np.array([.275,.325,.560])*(1+.025*K['est'])[...,None];un=un*(1-K['lun'][...,None]*.45)+np.array([.42,.45,.58])*K['lun'][...,None]*.45;un=un*(1-K['livre'][...,None])+np.array([.34,.43,.50])*K['livre'][...,None];C=C*(1-u)+un*u
-    h2=(h-gb(h,22)*0)*1000;h_=(relevo(PP,NN,False)[0]*1000*m);hf=(h2-h_*.70+.030*poro*(1-K['unha'])+np.clip(Ld,-.4,.3)*.16*(1-K['unha'])+.006*K['est']);n=X.normal(dict(h=hf.astype('f')*1.0,P=PP.astype('f'),m=m),T_)
-    ro=.50+.05*man-.03*K['verm']+.05*poro*.5;ro=ro*(1-K['unha'])+.27*K['unha'];sv=lambda nome,I,ql=92:cv2.imwrite(DEST+nome,X.sangra(I,m,12)[::-1].clip(0,255).astype('u1'),[1,ql]);SR=lambda A_:np.clip(A_,0,1)**(1/2.2)*255
+    Cf_,Wf_=foto27(PP,NN,m,X);lf=np.maximum(Cf_@np.array([.07,.72,.21]),1e-3).astype('f');lg=np.log(lf);mw=(Wf_>.4).astype('f');bl=cv2.GaussianBlur((lg*mw).astype('f'),(0,0),45)/np.maximum(cv2.GaussianBlur(mw,(0,0),45),1e-3);med=np.median(lg[Wf_>.6]);Cf_=Cf_*np.exp(-np.clip(bl-med,-.8,.8)*.55)[...,None]*(.37/np.exp(med))
+    Cx=X.puxa((Cf_*m[...,None]).astype('f'),Wf_*m,None);a_=ss(Wf_,.05,.7)[...,None];C=Cf_*a_+Cx*np.exp(poro*.05)[...,None]*(1-a_);hf_=np.clip(lg-cv2.GaussianBlur(lg.astype('f'),(0,0),5),-.4,.4)*ss(Wf_,.3,.9)*cv2.erode(mk,np.ones((7,7)))
+    h2=(h-gb(h,22)*0)*1000;h_=(relevo(PP,NN,False)[0]*1000*m);hf=(.018*poro+hf_*.17+.16*K['veia']*ss(-PP[...,1],.0,.02));n=X.normal(dict(h=hf.astype('f')*1.0,P=PP.astype('f'),m=m),T_)
+    ro=.50+.05*man-.03*K['verm']+.05*poro*.5;ro=ro*(1-.25*K['unha']);sv=lambda nome,I,ql=92:cv2.imwrite(DEST+nome,X.sangra(I,m,12)[::-1].clip(0,255).astype('u1'),[1,ql]);SR=lambda A_:np.clip(A_,0,1)**(1/2.2)*255
     sv('victor_mao_cor.jpg',SR(C));sv('victor_mao_normal.jpg',(n[...,::-1]*.5+.5)*255);sv('victor_mao_rug.jpg',np.repeat((np.clip(ro,0,1)*255)[...,None],3,2))
     c=P[Q].mean(1);nn=normais(P,Q)[Q].mean(1);mc=(nn[:,0]>.55)&(c[:,1]<-.022)&(c[:,1]>-.104)&(abs(c[:,2])<.034);pd=np.zeros(len(Q),bool)
     for n in NO: a=J_[f'{n}_3'];d=PONTA[n]-a;t=((c-a)@d)/(d@d);pd|=(W[Q][:,:,nm.index(f'{n}_3')].mean(1)>.6)&(t>.60)
@@ -166,10 +197,12 @@ def grava(DEST):
             pos=(J_[k]-(J_[pai] if pai else 0))*E;nd=dict(name=k+suf,translation=[float(x) for x in pos])
             if k!='pulso':
                 from scipy.spatial.transform import Rotation as Ro
-                fn,i=k.split('_');i=int(i);fim=J_[f'{fn}_{i+1}'] if i<3 else PONTA[fn];dd=fim-J_[k];dd/=np.linalg.norm(dd);dv=orto(DORSO[fn],dd);ex=np.cross(dd,dv);fl=dict(polegar=(3,5,8),indicador=(1,8,5),medio=(3,10,6),anelar=(5,12,7),minimo=(7,13,8))[fn][i-1];ro=Ro.from_rotvec(ex*np.radians(-fl)*SINAL)
-                if i==1 and fn!='polegar': an=np.arctan2(dd[2],-dd[1]);ro=Ro.from_rotvec([np.radians(1)*np.degrees(an)*.72,0,0])*ro
-                if i==1 and fn=='polegar': ro=Ro.from_rotvec([np.radians(16),0,np.radians(0)])*ro
-                qn=ro.as_quat()
+                # pose de repouso: cada osso gira o bastante para o dedo ficar reto, junto dos outros (prancha 40)
+                fn,i=k.split('_');i=int(i);seg_=lambda q:(J_[f'{fn}_{q+1}'] if q<3 else PONTA[fn])-J_[f'{fn}_{q}'];alv=dict(polegar=[(-.30,-.80,.52),(-.28,-.90,.33),(-.28,-.93,.24)],indicador=[(-.02,-1,.035),(-.05,-1,.02),(-.07,-1,.0)],medio=[(-.02,-1,.008),(-.05,-1,.006),(-.07,-1,.0)],anelar=[(-.02,-1,-.02),(-.05,-1,-.01),(-.07,-1,.0)],minimo=[(-.02,-1,-.06),(-.05,-1,-.03),(-.07,-1,.0)])[fn]
+                def mundo(q):
+                    if q==0: return Ro.identity()
+                    u_=seg_(q)/np.linalg.norm(seg_(q));v_=np.array(alv[q-1],float);v_/=np.linalg.norm(v_);e_=np.cross(u_,v_);n_=np.linalg.norm(e_);return Ro.from_rotvec(e_/max(n_,1e-9)*np.arctan2(n_,u_@v_))
+                qn=(mundo(i-1).inv()*mundo(i)).as_quat()
                 if sx<0: qn=qn*[1,-1,-1,1]
                 nd['rotation']=[float(x) for x in qn]
             ch=[ix[a] for a,b in OSS if b==k]

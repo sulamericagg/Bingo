@@ -14,9 +14,12 @@ def mhclo(p,V):
         if len(s)==1: R.append(V[int(s[0])]);continue
         w=[float(x) for x in s[3:9]];R.append(sum(V[int(s[k])]*w[k] for k in range(3))+np.array(w[3:6])*esc)
     return np.array(R)
-def dec(V,F,U,T,razao):
+def dec(V,F,U,T,razao,solto=None):
     """reduz triangulos no Blender e devolve cantos com uv, e de qual vertice original cada um veio"""
-    rend.limpa();o=rend.malha('d',V,F,uv=U,T=T);m=o.modifiers.new('d','DECIMATE');m.ratio=razao;g=bpy.context.evaluated_depsgraph_get();me=o.evaluated_get(g).to_mesh();me.calc_loop_triangles()
+    rend.limpa();o=rend.malha('d',V,F,uv=U,T=T);m=o.modifiers.new('d','DECIMATE');m.ratio=razao
+    if solto is not None:
+        g_=o.vertex_groups.new(name='g');[g_.add([i],float(w),'REPLACE') for i,w in enumerate(solto)];m.vertex_group='g'
+    g=bpy.context.evaluated_depsgraph_get();me=o.evaluated_get(g).to_mesh();me.calc_loop_triangles()
     P=np.array([v.co for v in me.vertices])[:,[0,2,1]]*[1,1,-1];L=me.loops;uv=me.uv_layers[0].data;tr=[[l for l in t.loops] for t in me.loop_triangles];return P,np.array([[L[l].vertex_index for l in t] for t in tr]),np.array([[uv[l].uv[:] for l in t] for t in tr])
 def rot(P,D_):
     Q=P+D_;a,b=P.mean(0),Q.mean(0);U_,_,Vt=np.linalg.svd((P-a).T@(Q-b));R=Vt.T@np.diag([1,1,np.sign(np.linalg.det(Vt.T@U_.T))])@U_.T;return lambda X:(X-a)@R.T+b-X

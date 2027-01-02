@@ -5,7 +5,7 @@ Malha humana de base, alvos de forma e de expressao, pesos dos ossos da mao
 Dentes (teeth_base), lingua (tongue01), pele old_caucasian_male (so poros e ruguinhas do rosto e da mao)
   makehuman_system_assets_cc0.zip, MakeHuman Community. CC0 1.0. https://files.makehumancommunity.org/asset_packs/
 Cor do rosto, das orelhas e do cabelo
-  projetada das pranchas do autor do jogo. As pranchas nao estao no repositorio.
+  projetada das pranchas do autor do jogo (rosto, orelhas, cabelo e maos). As pranchas nao estao no repositorio.
 Olhos, cilios, mechas, gel, unhas, veias e relevo
   gerados pelos scripts em tools/victor.
 Ferramentas usadas, sem arquivo delas no jogo

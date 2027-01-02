@@ -6,7 +6,7 @@
 - `rosto` e `cabelo` têm duas partes cada (pele e fios). No three.js viram um grupo com duas malhas: aplique a expressão em todas as malhas com `morphTargetDictionary`, inclusive `dentes_baixo`, `lingua` e `gel`.
 - `olho_e` e `olho_d` giram em volta da própria origem. Esquerda e direita são as do personagem (esquerda = +x).
 - Fios: `alphaToCoverage = true` com antialias deixa a borda mais macia.
-- Mãos: origem no pulso, dedos para -y, polegar para +z, dorso para fora. Abrem já na pose relaxada; `skeleton.pose()` volta à pose aberta. Ossos `pulso`, `polegar_1..3`, `indicador_1..3`, `medio_1..3`, `anelar_1..3`, `minimo_1..3`, com `_e` ou `_d`.
+- Mãos: origem no pulso, dedos para -y, polegar para +z, dorso para fora. Abrem com os dedos retos e juntos, como na prancha 40; `skeleton.pose()` volta à pose aberta em que a malha foi presa. Presas como filhas de `mao_e` e `mao_d` do corpo, gire cada uma com `quaternion.setFromUnitVectors((0,-1,0), (±0.10,-0.96,0.25) normalizado)`, sinal + na esquerda: a palma fica para baixo na pose T. Ossos `pulso`, `polegar_1..3`, `indicador_1..3`, `medio_1..3`, `anelar_1..3`, `minimo_1..3`, com `_e` ou `_d`.
 
 Brilho do gel: no modo transparente comum o three.js apaga o reflexo junto com a transparência. Isto mantém o reflexo:
 
