@@ -6,7 +6,7 @@
 import math,random
 from geo import *
 from mathutils.bvhtree import BVHTree
-CANO={'latao','ferro','vinho','turquesa','petroleo','vermelho','amarelo','zinco','aco'}
+CANO={'latao','cobrevivo','ferro','vinho','turquesa','petroleo','vermelho','amarelo','zinco','aco'}
 def base(p,n): return T(*p)@Vector(n).to_track_quat('Z','Y').to_matrix().to_4x4()
 def massa(P,mat,M,r0,r1,seed):
     """massa em volta: alta junto do cano e sumindo na parede, com borda irregular"""

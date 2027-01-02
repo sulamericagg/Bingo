@@ -50,6 +50,21 @@ if 't' in so:
         for ox in (0,-S if px>S/2 else S):
             for oy in (0,-S if py>S/2 else S): cv2.line(g,(int(px+ox),int(py+oy)),(int(px+ox+l*math.cos(a)),int(py+oy+l*math.sin(a))),float(q),1,cv2.LINE_AA)
     w=ruido(8,5);w3=ruido(120,2);gr=np.clip(bor(g,.6)*.7+.5*w3*w,0,1);cor=C(150,178,178)*(.62+.34*w[...,None])+C(96,92,90)*gr[...,None];bu=sm(.66,.86,ruido(5,5))[...,None]*.55;cor=cor*(1-bu)+C(74,96,92)*bu;grava('geada',cor,bor(np.clip(.30*w+.72*gr,0,1),.7),.62+.30*gr-.25*bu[...,0],30)
+    # ---------- geada em folha no vidro: ramos que nascem da beirada e dividem. So um canal
+    n=768;g=np.zeros((n,n),np.float32);r_=np.random.default_rng(31)
+    def ramo(px,py,an,l,w,niv):
+        k=max(3,int(l/7))
+        for i in range(k):
+            t=i/k;qx,qy=px+l/k*math.cos(an),py+l/k*math.sin(an);cv2.line(g,(int(px*8),int(py*8)),(int(qx*8),int(qy*8)),float(w*(1-.55*t)),1 if niv else 2,cv2.LINE_AA,3);an+=r_.uniform(-.05,.05)
+            if niv<2:
+                for s in (-1,1): ramo(qx,qy,an+s*(1.0-.12*niv),l*(.42 if niv==0 else .30)*(1-t*.85)*r_.uniform(.6,1.1),w*.78,niv+1)
+            px,py=qx,qy
+    for k in range(46):
+        s=k%4;u=r_.uniform(0,n);px,py,an=((u,0,1.57),(u,n,-1.57),(0,u,0),(n,u,3.14))[s];ramo(px,py,an+r_.uniform(-.7,.7),r_.uniform(90,250),r_.uniform(.55,1.),0)
+    g=np.clip(g*.85+bor(g,3)*1.1+bor(g,14)*.7,0,1);cv2.imwrite(TX+'geadafolha.jpg',(g*255).astype(np.uint8),[1,86])
+    # ---------- cobre vivo: o latao da casa, avermelhado, com pouco azinhavre
+    la=cv2.imread(TX+'latao_c.jpg').astype(np.float32);lu=la.mean(2,keepdims=True);lu/=lu.mean();cb=np.array([44,82,150.])*lu**.85;s_=cb.shape[0];az=sm(.66,.84,ruido(7,5,s_))[...,None]*.5;cb=cb*(1-az)+np.array([96,118,70.])*az
+    cv2.imwrite(TX+'cobrevivo_c.jpg',np.clip(cb,0,255).astype(np.uint8),[1,88]);import shutil;[shutil.copy(TX+'latao_'+k+'.jpg',TX+'cobrevivo_'+k+'.jpg') for k in 'nh']
     # ---------- manta termica acolchoada: losangos costurados, lona verde encardida
     n=8;a=(x+y)/S*n;b=(x-y)/S*n;da=np.abs(a-np.round(a));db=np.abs(b-np.round(b));co=np.minimum(da,db);pt=(np.sin(np.where(da<db,b,a)*2*np.pi*7)>.0)*sm(.030,.014,co);al=np.sqrt(np.abs(np.sin(a*np.pi)*np.sin(b*np.pi)))**.8;w=ruido(5,5);w2=ruido(40,3);tec=.5+.5*np.sin(x*1.57)*np.sin(y*1.57)
     cor=C(96,118,106)*(.60+.40*al[...,None])*(.80+.34*w2[...,None])+C(160,160,140)*.35*pt[...,None];su=sm(.50,.84,w)[...,None]*.60;cor=cor*(1-su)+C(54,44,30)*su;ne=sm(.60,.85,ruido(9,4))[...,None]*.38;cor=cor*(1-ne)+C(198,212,212)*ne;grava('manta',cor,np.clip(.10+.78*al+.06*tec+.05*w2-.1*pt,0,1),.66+.24*w2,40)
