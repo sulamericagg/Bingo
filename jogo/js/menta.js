@@ -39,6 +39,7 @@ const FRAG=CAB+`
  vec3 ge_=mix(vec3(.018,.040,.040),vec3(.105,.170,.168),smoothstep(.25,.75,dot(fu,vec3(.33)))); ge_=mix(ge_,mi*2.0,.45*uVerde*pow(nv,1.5)*(1.-vK*.55));
  vec3 cor=mix(mi,ge_,smoothstep(.10,.55,vK))*uCor; cor=mix(cor,vec3(.30,.37,.37),ge*.58); float ro=mix(mix(.30,.10,vK),.85,ge); vec3 f0=vec3(.045);
  vec3 c=cor*uAmb*(1.25+.55*n.y)+ceu(reflect(-v,n),ro*5.)*F*(1.-.6*ge)*3.0; c+=ceu(rt,2.)*(1.-F)*.55*vK*(1.-ge)*vec3(.55,.92,.84);   // o que se ve atraves
+ c+=ge_*uAmb*vec3(1.5,1.75,1.8)*vK;
  c+=lanterna(vP,n,v,cor*1.1,ro,f0)+ponto(vP,n,cor)+lanterna(vP,-n,v,ge_*.9*vK*(1.-ge*.5),1.,vec3(0.))+ponto(vP,-n,ge_*.7*vK);
  { vec3 l=uPp-vP; float d2=dot(l,l); l/=sqrt(d2); c+=uPc*.35*pow(max(dot(reflect(-v,n),l),0.),30.)/(.3+d2); }
 #ifndef PAREDE
@@ -77,7 +78,7 @@ const PO={ // giros [x,y,z] por osso; x negativo inclina o tronco para a frente,
  crava:{d:.42,tronco:[-.95,0,.10],peito:[-.40,0,0],pescoco:[.20,0,0],cabeca:[.10,0,.2],bracoE:[1.35,0,-.35],bracoD:[1.55,0,.30],anteE:[-.10,0,0],anteD:[-.10,0,0],coxa_e:[1.05,0,0],canela_e:[-1.45,0,0],pe_e:[.40,0,0],coxa_d:[.30,0,0],canela_d:[-1.35,0,0],pe_d:[.55,0,0]},
  luz:{tronco:[.04,0,0],peito:[.08,0,0],pescoco:[.22,0,0],cabeca:[.34,0,0],bracoE:[.85,0,-.22],bracoD:[.70,0,.22],anteE:[.85,0,0],anteD:[.95,0,0],maoE:[.2,0,0],maoD:[.2,0,0],coxa_e:[.06,0,0],canela_e:[-.10,0,0]},
  pega:{d:.10,tronco:[-.20,0,0],peito:[-.22,0,0],pescoco:[-.05,0,0],cabeca:[-.16,0,.12],bracoE:[1.50,0,.08],bracoD:[1.50,0,-.08],anteE:[.30,0,0],anteD:[.30,0,0],maoE:[.55,0,0],maoD:[.55,0,0]},
- bate:{tronco:[-.10,0,0],peito:[-.10,0,0],pescoco:[.1,0,0],cabeca:[.1,0,0],bracoE:[2.3,0,-.15],bracoD:[2.3,0,.15],anteE:[.55,0,0],anteD:[.55,0,0]},
+ bate:{tronco:[-.10,0,0],peito:[-.10,0,0],pescoco:[.1,0,0],cabeca:[.1,0,0],bracoE:[2.55,0,-.12],bracoD:[2.55,0,.12],anteE:[.35,0,0],anteD:[.35,0,0]},
  nasce:{d:.55,tronco:[-.85,0,0],peito:[-.55,0,0],pescoco:[-.35,0,0],cabeca:[-.45,0,0],bracoE:[.95,0,-.2],bracoD:[.95,0,.2],anteE:[.30,0,0],anteD:[.30,0,0],coxa_e:[1.35,0,0],canela_e:[-1.85,0,0],pe_e:[.50,0,0],coxa_d:[1.15,0,0],canela_d:[-1.90,0,0],pe_d:[.72,0,0]}};
 export class Menta{
  constructor(chao){ Object.assign(this,{x:0,y:0,z:0,dir:0,v:0,ph:0,pose:'estatua',rap:6,forma:1,gea:.7,bri:0,olhaA:0,trem:0}); this.raiz=new THREE.Group; this.chao=chao; this.pisa=null; }

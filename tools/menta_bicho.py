@@ -70,6 +70,7 @@ for k in range(20): a=rg.uniform(-1.5,1.5);h=math.cos(a*.9);lasca((.055*math.sin
 for s in (-1,1):   # placas que formam o cranio comprido, abertas no meio
     for k in range(9): h=rg.random();lasca((s*(.060+.020*math.sin(3*h)),.12-.10*rg.random(),2.02+.20*h),(s*rg.uniform(-.05,.22),rg.uniform(-.15,.25),rg.choice((1,1,-.8))),rg.uniform(.14,.27),.032,'cabeca')
     lasca((s*.050,.13,2.08),(s*-.02,.10,1),.30,.030,'cabeca')
+    for k in range(7): lasca((s*(.040+.016*(k%3)),.185-.012*(k%3)-.016*max(0,k-4),1.985+.046*k),(s*rg.uniform(.0,.22),rg.uniform(-.05,.16),1),rg.uniform(.10,.17),.026,'cabeca')   # mascara de gelo partida ao meio
 for s in (-1,1):
     for k in range(6): lasca((s*(.030+.003*k),.19-.006*k,2.00+.035*k),(s*.32,1,-.25+.12*k),rg.uniform(.035,.07),.012,'cabeca')                 # beirada do corte
     for k in range(5): lasca((s*.07,.06+.02*k,2.08+.03*k),(s*1,rg.uniform(-.5,.2),rg.uniform(-.3,.4)),rg.uniform(.05,.10),.018,'cabeca')
